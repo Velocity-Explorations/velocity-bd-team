@@ -9,6 +9,31 @@ portal content.
 
 ## Current Session
 
+**Date**: 2026-11-29
+**Focus**: The gate review for one DSIP Release 2 pursuit; how DSIP topic questions work
+
+### What Was Done
+- A review pack for one Release 2 pursuit waiting at Go or no-go: the Writer's 10 Nov brief rechecked against the live Company Reference, updated dated conditions, and questions for the topic authors for David to send. It stays local in data/dsip/, with a pointer in data/tasks/decisions-2026-11-18.md.
+- `docs/research/explorations/2026-11-29_dsip-topic-questions.md`: when topic authors may be emailed, when DSIP Topic Q&A closes, the 2027 release dates, and what the BAA already answers.
+- No code changes.
+
+### Key Decisions
+- None new.
+
+### Key Files Modified
+| File | Change |
+|------|--------|
+| `docs/research/explorations/2026-11-29_dsip-topic-questions.md` | New |
+| `docs/research/INDEX.md` | Its row |
+
+### In Progress
+- David: send the questions by 1 Dec (pre-release contact ends when Release 2 opens on 2 Dec), then apply the three Release 2 gates on the dashboard; none was applied on 29 Nov.
+
+### Blockers
+- Unchanged: PRO-477 waits on Alec; the Gmail API grant waits on a Workspace super admin.
+
+## Session: 2026-11-19
+
 **Date**: 2026-11-19 (the evening of 18 Nov, after the nine-task entry below)
 **Focus**: The fit score's rules on Fit ratings, closed calls off the open lists, DSIP go/no-go work
 

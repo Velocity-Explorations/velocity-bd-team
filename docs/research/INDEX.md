@@ -33,4 +33,5 @@ instead of restating it.
 
 | Date | Document | Summary | Tags |
 |---|---|---|---|
+| 2026-11-29 | [Asking DSIP topic questions under the 2027 BAA](explorations/2026-11-29_dsip-topic-questions.md) | Topic authors by email only during pre-release, then DSIP Topic Q&A until two weeks before close; the 12 release dates; what the BAA already answers (SI, CMMC, Volume 7, the PI rule) | dsip, sbir, topic-qa, pre-release, baa |
 | 2026-11-10 | [Putting a call no scanner found through the pursuit flow](explorations/2026-11-10_manual-call-to-pursuit.md) | upsert_call under its own run, kept and reviewed, then Pursue on the dashboard; solicitation files to 00_solicitation, facts as workspace material | pursuits, drafting, dsip, manual-call, worker |
