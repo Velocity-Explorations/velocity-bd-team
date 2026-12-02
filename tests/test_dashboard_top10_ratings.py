@@ -1,10 +1,9 @@
-"""Rating the Top 10's picks (Task 5 of the 9 Nov call, 18 Nov 2026), in a browser against a throwaway Postgres, never the
-live ledger.
+"""Past ratings of the Top 10's picks (Task 5 of the 9 Nov call, 18 Nov 2026), in a browser against a throwaway Postgres,
+never the live ledger.
 
-On Home each pick in this week's Top 10 takes Good pick, Not a fit or Unsure, with a reason if wanted, from the person
-signed in, apart from their decision on the call. Rating again replaces their rating. Everyone else's shows beside it.
-Automation's Top 10 reviews lists each week's Top 10 with every reviewer's rating and comment, and whether they agree;
-each week keeps its own.
+Until 2 Dec 2026 each pick in the week's Top 10 took Good pick, Not a fit or Unsure on Home. Home records nothing since
+Shaun's round (H5, PRO-899): new calls are rated in Automation, Fit review. Top 10 reviews still lists each past week's
+Top 10 with every reviewer's rating and comment, and whether they agree; each week keeps its own.
 
 Opt in with WORKSPACE_TESTS=1 after `npm run build` in dashboard/. The tests start a postgres:17-alpine container
 (Docker) and the built dashboard on port 8012 against it, and remove both at the end.
@@ -12,7 +11,6 @@ Opt in with WORKSPACE_TESTS=1 after `npm run build` in dashboard/. The tests sta
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 import sys
 import time
@@ -104,8 +102,13 @@ def seed() -> None:
     lq.save_brief(WEEK, None, {"top": [{"id": FIRST, "title": "First pick call", "portal": "SAM.gov"},
                                        {"id": SECOND, "title": "Second pick call", "portal": "SAM.gov"}], "watch": [],
                                "ranked_by": "seeded"}, "tests")
-    _sql("INSERT INTO top10_ratings (week_of, call_id, rated_by, rating, comment, rated_at) "
-         "VALUES (%s, %s, 'Shaun Jones', 'not_a_fit', 'too broad', '2026-11-10T09:00:00Z')", (LAST_WEEK, SECOND))
+    for week, call_id, by, rating, comment, at in (
+        (LAST_WEEK, SECOND, "Shaun Jones", "not_a_fit", "too broad", "2026-11-10T09:00:00Z"),
+        (WEEK, FIRST, "David Wood", "good_pick", "fits our C2 work", "2026-11-17T09:00:00Z"),
+        (WEEK, FIRST, "Shaun Jones", "not_a_fit", None, "2026-11-17T10:00:00Z"),
+    ):
+        _sql("INSERT INTO top10_ratings (week_of, call_id, rated_by, rating, comment, rated_at) VALUES (%s, %s, %s, %s, %s, %s)",
+             (week, call_id, by, rating, comment, at))
 
 
 @pytest.fixture(scope="module")
@@ -154,59 +157,11 @@ def as_person(browser: Any, name: str) -> Any:
     return page
 
 
-def home_row(page: Any, call_id: str) -> Any:
+def test_home_takes_no_pick_rating(browser: Any) -> None:
+    page = as_person(browser, "David Wood")
     page.goto(f"{WEB}/", wait_until="load", timeout=120_000)
-    page.wait_for_timeout(1200)
-    return page.locator(f"#top-panel-calls tr[data-call-id='{call_id}']")
-
-
-def rate(page: Any, row: Any, rating: str, why: str = "") -> None:
-    if why:
-        row.locator("details.pick-why > summary").click()
-        row.locator("details.pick-why textarea[name=comment]").fill(why)
-    row.locator(f".pick-form button[name=rating][value={rating}]").click()
-    page.wait_for_url(re.compile(r"[?&](notice|error)="), timeout=30_000)
-    page.wait_for_timeout(600)
-
-
-def ratings_of(call_id: str, week: str = WEEK) -> list[tuple[str, str, str | None]]:
-    return [(r[0], r[1], r[2]) for r in _sql("SELECT rated_by, rating, comment FROM top10_ratings WHERE week_of = %s AND call_id = %s "
-                                             "ORDER BY rated_by", (week, call_id))]
-
-
-def test_two_people_rate_a_pick_on_home_apart_from_their_decisions(browser: Any) -> None:
-    from playwright.sync_api import expect
-
-    david = as_person(browser, "David Wood")
-    row = home_row(david, FIRST)
-    rate(david, row, "good_pick", "fits our C2 work")
-    row = david.locator(f"#top-panel-calls tr[data-call-id='{FIRST}']")
-    expect(row.locator(".pick-outcome")).to_have_text("Saved")
-    expect(row.locator(".pick-form button[name=rating][value=good_pick]")).to_have_attribute("aria-pressed", "true")
-    assert ratings_of(FIRST) == [("David Wood", "good_pick", "fits our C2 work")]
-    assert _sql("SELECT COUNT(*) FROM decisions WHERE call_id = %s", (FIRST,)) == [(0,)]   # a rating is not a decision
-    assert _sql("SELECT human_status FROM calls WHERE id = %s", (FIRST,)) == [(None,)]
-
-    shaun = as_person(browser, "Shaun Jones")
-    row = home_row(shaun, FIRST)
-    expect(row.locator(".pick-others")).to_contain_text("David Wood")
-    expect(row.locator(".pick-others")).to_contain_text("Good pick")
-    expect(row.locator(".pick-others")).to_contain_text("fits our C2 work")
-    rate(shaun, row, "not_a_fit")
-    assert ratings_of(FIRST) == [("David Wood", "good_pick", "fits our C2 work"), ("Shaun Jones", "not_a_fit", None)]
-
-
-def test_rating_again_replaces_your_rating_for_that_week(browser: Any) -> None:
-    from playwright.sync_api import expect
-
-    david = as_person(browser, "David Wood")
-    row = home_row(david, SECOND)
-    rate(david, row, "good_pick")
-    row = home_row(david, SECOND)   # a reload keeps it
-    expect(row.locator(".pick-form button[name=rating][value=good_pick]")).to_have_attribute("aria-pressed", "true")
-    rate(david, row, "unsure", "depends on the teaming partner")
-    assert ratings_of(SECOND) == [("David Wood", "unsure", "depends on the teaming partner")]
-    assert ratings_of(SECOND, LAST_WEEK) == [("Shaun Jones", "not_a_fit", "too broad")]   # last week's stays its own
+    page.wait_for_selector(".home-cards", timeout=60_000)
+    assert page.locator("main .pick-form, main button[name=rating]").count() == 0
 
 
 def test_top_10_reviews_lists_each_week_with_every_rating_and_whether_people_agree(browser: Any) -> None:

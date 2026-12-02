@@ -49,3 +49,16 @@ export function stageTrack(stage: string | null | undefined): TrackGate[] {
   const at = isStage(stage) ? REVIEW_STAGES.indexOf(stage) : -1;
   return REVIEW_STAGES.map((key, i) => ({ key, label: LABELS[key][0], short: LABELS[key][1], done: i <= at, now: i === at }));
 }
+
+/** Home's Drafting card (H2, PRO-899): how many drafts stand at each stage, Not started first, then the gates in order,
+ *  leaving out the empty ones. */
+export function stageCounts(stages: (string | null | undefined)[]): { key: string; label: string; count: number }[] {
+  const out: { key: string; label: string; count: number }[] = [];
+  const unstarted = stages.filter((s) => !isStage(s)).length;
+  if (unstarted) out.push({ key: "not-started", label: "Not started", count: unstarted });
+  for (const stage of REVIEW_STAGES) {
+    const count = stages.filter((s) => s === stage).length;
+    if (count) out.push({ key: stage, label: stageLabel(stage), count });
+  }
+  return out;
+}

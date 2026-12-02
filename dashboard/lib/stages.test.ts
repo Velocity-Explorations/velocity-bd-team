@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BLOCKER_MAX, isStage, nextStage, nextStageLabel, REVIEW_STAGES, stageLabel, stageTrack } from "./stages.ts";
+import { BLOCKER_MAX, isStage, nextStage, nextStageLabel, REVIEW_STAGES, stageCounts, stageLabel, stageTrack } from "./stages.ts";
 
 test("the stages are the seven gates of Shaun's color team white paper, in its order", () => {
   assert.deepEqual([...REVIEW_STAGES], ["blue", "black_hat", "pink", "red", "green", "gold", "white_glove"]);
@@ -30,4 +30,14 @@ test("the track fills each gate up to the current one and marks it", () => {
   assert.deepEqual(stageTrack(null).map((g) => g.done), Array(7).fill(false));
   assert.equal(track[0].short, "Blue");
   assert.equal(track[6].short, "White glove");
+});
+
+test("Home counts the drafts at each stage, in the gates' order, Not started first, leaving out empty stages", () => {
+  assert.deepEqual(stageCounts(["red", null, "blue", "red", "bogus", "white_glove"]), [
+    { key: "not-started", label: "Not started", count: 2 },
+    { key: "blue", label: "Blue team", count: 1 },
+    { key: "red", label: "Red team", count: 2 },
+    { key: "white_glove", label: "White glove", count: 1 },
+  ]);
+  assert.deepEqual(stageCounts([]), []);
 });

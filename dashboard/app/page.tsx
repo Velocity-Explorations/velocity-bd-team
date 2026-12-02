@@ -1,35 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { DraftingCard, PipelineCard, ResultsCard } from "@/components/HomeCards";
 import { preloadShell, Shell } from "@/components/Shell";
-import { TopTabs } from "@/components/TopTabs";
-import { preloadTopTen, TopTenTable } from "@/components/TopTenTable";
-import { ViewCards } from "@/components/ViewCards";
 import { Flash } from "@/components/bits";
-import { topTenLine, weekLabel } from "@/lib/brief";
-import { formatAgo, formatTime } from "@/lib/format";
-import { dayMonth, kindsLine } from "@/lib/home";
-import { topTab } from "@/lib/listing";
-import { overdueCount, sortIntoViews } from "@/lib/proposals";
-import { aliasesFor, displayPerson } from "@/lib/people";
-import {
-  countScannedPortals,
-  hasTopRatings,
-  judgeAgreement,
-  lastCompletedRun,
-  listRuns,
-  proposalCalls,
-  queueCounts,
-  topPickRatings,
-  topTenIds,
-  waitingRequests,
-} from "@/lib/queries";
-import { picksFor } from "@/lib/toppicks";
-import { drafting, labeler, openingRedirect, timeZone } from "@/lib/me";
-import { queueMode } from "@/lib/settings";
+import { formatAgo, formatTime, localDay } from "@/lib/format";
+import { labeler, openingRedirect, timeZone } from "@/lib/me";
+import { pickPeriod } from "@/lib/outcomes";
+import { displayPerson } from "@/lib/people";
+import { judgeAgreement, lastCompletedRun, listProposals, listRuns, proposalCalls, rankingCandidates, waitingRequests } from "@/lib/queries";
 import { firstParam } from "@/lib/text";
-import { DUE_SOON_DAYS, type ViewCard } from "@/lib/views";
-import { allowlist, currentViewer } from "@/lib/viewer";
+import { allowlist } from "@/lib/viewer";
 
 export const dynamic = "force-dynamic";
 // The title template in layout.tsx only applies below the root segment, so this one is spelled out.
@@ -37,15 +18,11 @@ export const metadata: Metadata = { title: "Home | BD Team" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-/** What the list to watch holds, in one line (David, 7 Nov 2026). */
-function watchSource(week: string | null): string {
-  const what = "Umbrellas (standing CSOs, BAAs and cycles whose calls come under them) and announcements (nothing to submit yet), ranked like the Top 10";
-  return week ? `${what}, from the Monday brief, ${weekLabel(week)}.` : `${what}.`;
-}
-
 /**
- * Home (H1 to H5, PRO-570): five link cards, the Top 10, a status line and the briefs. It reads the
- * ledger live; the only thing it records is a decision from the Top 10's Decide menus (H5, David 5 Nov).
+ * Home (H1 to H5, PRO-570; option A of Shaun's round since 2 Dec 2026, PRO-899): three content cards, Qualified
+ * pipeline, Drafting, and Submitted and results, each opening its view; then the status line and the briefs. It reads the
+ * ledger live and records nothing (H5): the Top 10, its Decide menus and its pick ratings left Home, and /brief keeps the
+ * Monday list and the list to watch.
  */
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   preloadShell("home");   // the frame's queries run beside this page's
@@ -53,101 +30,30 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const opening = await openingRedirect();
   if (opening) redirect(opening);
   const users = allowlist();
-  const viewer = await currentViewer();
-  const waitingFor = queueMode() === "each" && viewer ? aliasesFor(viewer, users) : null;
-  const tz = await timeZone();
-  const label = await labeler();
-  const [queue, requests, proposals, top, latest, lastRun, agreement, worker, scanned] = await Promise.all([
-    queueCounts({ portals: [], state: "", tag: "" }, waitingFor),
+  const [tz, label, candidates, rows, register, requests, latest, lastRun, agreement] = await Promise.all([
+    timeZone(),
+    labeler(),
+    rankingCandidates(),
+    proposalCalls({ portals: [], state: "", tag: "" }),
+    listProposals(),
     waitingRequests(),
-    proposalCalls({ portals: [], state: "", tag: "" }).then(sortIntoViews),
-    topTenIds().then((top) => {
-      preloadTopTen(top.ids);   // its rows, judges and drafts, beside the rest
-      preloadTopTen(top.watch);
-      return top;
-    }),
     listRuns(1),
     lastCompletedRun(),
     judgeAgreement(),
-    drafting(),
-    countScannedPortals(),
   ]);
   const run = latest[0];
-  const overdue = overdueCount(proposals.submitted, new Date().toISOString().slice(0, 10));
-  const decide = { viewer, keep: Boolean(waitingFor?.length), drafting: worker.readiness !== "not set up" };
-  // Rating this week's picks (Task 5, 18 Nov 2026): only a Monday brief's Top 10 has a week to rate, and only after 022.
-  const rate = top.week && (await hasTopRatings())
-    ? { week: top.week, ...picksFor(await topPickRatings([top.week]), top.week, viewer) }
-    : undefined;
-
-  const cards: ViewCard[] = [
-    {
-      key: "needs-review",
-      label: "Needs review",
-      count: queue.waiting,
-      description: `${queue.yes} yes, ${queue.waiting - queue.yes} maybe${waitingFor ? ", waiting for you" : ""}`,
-      href: "/review",
-      current: false,
-      needsYou: true,
-    },
-    {
-      key: "due-soon",
-      label: "Due soon",
-      count: queue.dueSoon,
-      description: `closing by ${dayMonth(new Date(Date.now() + DUE_SOON_DAYS * 24 * 3600 * 1000), tz)}`,
-      href: "/review?view=due-soon",
-      current: false,
-      needsYou: false,
-    },
-    {
-      key: "requests",
-      label: "Agent update requests",
-      count: requests.length,
-      description: requests.length ? kindsLine(requests.map((r) => r.kind)) : "nothing waiting",
-      href: "/requests",
-      current: false,
-      needsYou: false,
-    },
-    { key: "to-draft", label: "Proposals to draft", count: proposals["to-draft"].length, description: "pursued, open, no draft yet", href: "/proposals", current: false, needsYou: false },
-    {
-      key: "submitted",
-      label: "Submitted and waiting",
-      count: proposals.submitted.length,
-      description: overdue ? `${overdue} ${overdue === 1 ? "result" : "results"} overdue` : "waiting on a result",
-      href: "/proposals/submitted",
-      current: false,
-      needsYou: overdue > 0,
-    },
-  ];
+  const day = localDay(new Date().toISOString(), tz);
+  const nameOf = (by: string | null) => label(displayPerson(by, users));
 
   return (
     <Shell section="home">
       <h1 className="sr-only">Home</h1>
       <Flash notice={firstParam(sp.notice, 300)} error={firstParam(sp.error, 300)} />
-      <ViewCards label="Where to go next" cards={cards} opens />
-
-      <section className="top-ten" aria-labelledby="top-ten-title">
-        <h2 id="top-ten-title" className="sr-only">Top 10</h2>
-        <TopTabs
-          initial={topTab(sp.top)}
-          tabs={[
-            {
-              key: "calls",
-              label: "Top 10 calls",
-              count: top.ids.length,
-              note: topTenLine({ madeAt: top.madeAt ? formatTime(top.madeAt, tz) : null, rankedBy: top.rankedBy, portals: scanned }),
-              panel: <TopTenTable ids={top.ids} description tz={tz} nameOf={(by) => label(displayPerson(by, users))} decide={decide} rate={rate} />,
-            },
-            {
-              key: "watch",
-              label: "Top 10 to watch",
-              count: top.watch.length,
-              note: watchSource(top.week),
-              panel: <TopTenTable ids={top.watch} description tz={tz} nameOf={(by) => label(displayPerson(by, users))} decide={decide} watch />,
-            },
-          ]}
-        />
-      </section>
+      <div className="home-cards">
+        <PipelineCard candidates={candidates} />
+        <DraftingCard rows={rows} candidates={candidates} nameOf={nameOf} />
+        <ResultsCard rows={rows} register={register} tz={tz} day={day} period={pickPeriod(firstParam(sp.period, 10))} />
+      </div>
 
       <p className="status-line">
         <Link href="/requests">

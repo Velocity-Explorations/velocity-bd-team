@@ -2584,7 +2584,7 @@ tr.panel-row > td {
   color: var(--ink-2);
 }
 
-/* The row whose panel is open, and the call opened from Home's Top 10 (Q15). */
+/* The row whose panel is open, and the focused row. */
 tbody tr.panel-open {
   background: #232323;
 }
@@ -2645,7 +2645,7 @@ tr.row-link:focus-visible .row-arrow {
   table-layout: fixed;
 }
 
-/* Home's two top 10s as tabs, between the cards and the table (David, 7 Nov 2026). */
+/* Tabs between the cards and a table: Calls, Top 10's call types and Fit ratings' sections (David, 7 Nov 2026). */
 .top-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -2949,10 +2949,6 @@ td.blocker {
   width: 104px;
 }
 
-.top-ten th.row-arrow {
-  width: 28px;
-}
-
 .top-ten td.call {
   max-width: none;
 }
@@ -2996,7 +2992,7 @@ td.blocker {
   -webkit-line-clamp: 6;
 }
 
-/* A summary is short by design, so Home's Top 10 shows it whole. */
+/* A summary is short by design, so it shows whole. */
 .clamp.whole {
   display: block;
   overflow: visible;
@@ -3329,6 +3325,283 @@ a.content-card__label:hover {
 
 .how-counted li + li {
   margin-top: 6px;
+}
+
+/* ------------------------------------------------------------------ Home, option A of Shaun's round
+   H1, H2 and VC3 (PRO-899): three content cards, each with a band that opens its view and a foot that links to it. */
+.home-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.home-card {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.home-card > .content-card__body {
+  flex: 1;
+}
+
+a.home-band {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+a.home-band h2 {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+a.home-band svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-3);
+}
+
+a.home-band:hover,
+a.home-band:hover svg {
+  color: var(--ink);
+}
+
+a.home-band:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.home-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 12px;
+}
+
+.home-headline b {
+  font: 700 30px/1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-headline span {
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
+.home-headline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+
+.home-headline-row .home-headline {
+  margin: 0;
+}
+
+.home-card .home-sub {
+  margin: 16px 0 8px;
+}
+
+.stat-cells.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stat-cells.two > div:nth-child(3) {
+  border-left: 0;
+}
+
+.stat-cells.two > div:nth-child(n + 3) {
+  border-top: 1px solid var(--card-band-line);
+}
+
+/* The proposals' fit mix: one bar, a part per band in the badge's tone, 2px apart, rounded at its ends; the badges
+   under it name each part and its count. (Fit ratings owns .fit-mix.) */
+.home-fit-bar {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 8px;
+}
+
+.home-fit-bar > span {
+  flex-basis: 0;
+  min-width: 2px;
+  background: var(--tone);
+}
+
+.home-fit-bar > span.tone-grey {
+  background: var(--ink-4);
+}
+
+.home-fit-bar > span:first-child {
+  border-top-left-radius: 4px;
+  border-bottom-left-radius: 4px;
+}
+
+.home-fit-bar > span:last-child {
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 4px;
+}
+
+.home-fit-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.content-card__body .home-top,
+.content-card__body .home-drafts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-top li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--card-band-line);
+}
+
+.home-top li:first-child {
+  border-top: 0;
+}
+
+.home-top .rank {
+  padding-top: 2px;
+  font: var(--type-code);
+  color: var(--ink-3);
+}
+
+.home-top-call {
+  min-width: 0;
+}
+
+.home-title {
+  font: var(--type-row-title);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.home-title:hover {
+  text-decoration: underline;
+}
+
+.home-top-call .home-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content-card__body .home-drafts {
+  margin-top: 4px;
+}
+
+.home-drafts li {
+  padding: 10px 0;
+  border-top: 1px solid var(--card-band-line);
+}
+
+.home-drafts li:first-child {
+  border-top: 0;
+}
+
+.home-draft-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.home-draft-head > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+.home-drafts .stage-track {
+  margin-top: 8px;
+}
+
+.home-blocker {
+  margin: 6px 0 0;
+  font: var(--type-small);
+}
+
+.home-note {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--info-line);
+  border-radius: var(--radius-card);
+  background: var(--info-wash);
+  font: var(--type-small);
+}
+
+.home-note .notice-word {
+  color: var(--info);
+}
+
+.home-results {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.home-results th[scope="row"] {
+  font-weight: 400;
+}
+
+.home-results .num {
+  text-align: right;
+}
+
+.home-results a {
+  text-decoration: none;
+}
+
+.home-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--card-band-line);
+  font: var(--type-small);
+}
+
+.home-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.home-more svg {
+  width: 14px;
+  height: 14px;
+}
+
+.home-more:hover {
+  text-decoration: underline;
+}
+
+.home-cards + .status-line {
+  margin-top: 16px;
 }
 
 /* ------------------------------------------------------------------ Automation, Fit review
@@ -5526,7 +5799,7 @@ button[disabled] {
   color: var(--ink-2);
 }
 
-/* Home's Top 10: each judge's reason, three lines at most. */
+/* The briefs' Top 10: each judge's reason, three lines at most. */
 .clamp.judge-reason {
   -webkit-line-clamp: 3;
 }
@@ -5535,91 +5808,11 @@ button[disabled] {
   margin-top: 6px;
 }
 
-/* Home's Top 10: is it a good pick? (Task 5, 18 Nov 2026) Three choices, a reason if wanted, and everyone else's. */
-.top-ten th.pick {
-  width: 116px;
-}
-
 /* Below 1280px the description and reasons hide; the deadline's time wraps under its date, so the call keeps room. */
 @media (max-width: 1279px) {
   .top-ten th.due {
     width: 120px;
   }
-}
-
-.pick-choices {
-  display: grid;
-  gap: 4px;
-}
-
-.pick-choice {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 26px;
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--ink-2);
-  font: var(--type-detail);
-  text-align: left;
-  cursor: pointer;
-}
-
-.pick-choice::before {
-  content: "";
-  flex: none;
-  width: 6px;
-  height: 6px;
-  background: var(--tone);
-}
-
-.pick-choice:hover:not(:disabled) {
-  border-color: var(--tone-line);
-  color: var(--ink);
-}
-
-.pick-choice.on {
-  border-color: var(--tone-line);
-  background: var(--tone-wash);
-  color: var(--ink);
-}
-
-.pick-why > summary {
-  margin-top: 6px;
-}
-
-.pick-why textarea {
-  display: block;
-  width: 100%;
-  margin-top: 4px;
-  font-size: 12.5px;
-}
-
-.pick-outcome {
-  display: flex;
-  gap: 4px;
-  margin: 4px 0 0;
-  color: var(--tone);
-  font: var(--type-detail);
-}
-
-.pick-outcome svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-}
-
-.pick-others {
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-  font: var(--type-detail);
-  color: var(--ink-2);
-}
-
-.pick-others li + li {
-  margin-top: 4px;
 }
 
 /* Automation's Top 10 reviews (Task 5): one table per week, a column per reviewer. */
@@ -5660,7 +5853,7 @@ button[disabled] {
   white-space: nowrap;
 }
 
-/* Home's Top 10: a pick that has closed since the Monday brief picked it (Task 9, 18 Nov 2026). */
+/* The briefs' Top 10: a pick that has closed since the Monday brief picked it (Task 9, 18 Nov 2026). */
 .top-ten .meta.closed-since {
   color: var(--caution);
 }

@@ -16,7 +16,7 @@ import type { DecidedCall, DecisionRow, JudgmentRow } from "./scoreboard";
 import { escapeLike, noteLine, withoutTypedNote, writeNoteLine } from "./text";
 import { alreadySaved, isDecision, keepsCallDecision, planDecision, unsurePlan, type Decision, type Vote } from "./values";
 import { parseTop } from "./brief";
-import type { PickRating, PickRow } from "./toppicks";
+import type { PickRow } from "./toppicks";
 import type { AskMessage } from "./ask";
 import type { SuggestionRow } from "./suggest";
 import { WATCH } from "./listing";
@@ -694,16 +694,6 @@ async function openAmong(ids: string[]): Promise<Set<string>> {
   const db = sql();
   const rows = await db<{ id: string }[]>`SELECT id FROM calls WHERE id IN ${db(ids)} AND ${openWhere(db)}`;
   return new Set(rows.map((r) => r.id));
-}
-
-/** How many portals a scan has completed for (Task 9, 18 Nov 2026): what the Top 10 is drawn from. */
-export function countScannedPortals(): Promise<number> {
-  return remember("scanned-portals", keepFor(), async () => {
-    const [row] = await sql()<{ n: number }[]>`
-      SELECT COUNT(DISTINCT portal)::int AS n FROM runs
-      WHERE portal IS NOT NULL AND status = 'completed' AND dry_run = 0 AND RIGHT(component, 7) <> '_manual'`;
-    return row?.n ?? 0;
-  });
 }
 
 /** "New calls this week" from LEDGER_SCHEMA.md, as a count. */
@@ -2354,34 +2344,13 @@ export async function reviewBriefs(limit = 8): Promise<{ week: string; picks: { 
   });
 }
 
-/** For Automation's card: how many ratings the newest week's picks have, and from how many people; null before 022. */
+/** For Automation's card: how many pick ratings the past weeks hold, and from how many people (Home took them until
+ *  2 Dec 2026, H5); null before 022. */
 export async function topRatingsSummary(): Promise<{ ratings: number; people: number } | null> {
   if (!(await hasTopRatings())) return null;
   const [row] = await sql()<{ ratings: number; people: number }[]>`
-    SELECT COUNT(*)::int AS ratings, COUNT(DISTINCT rated_by)::int AS people FROM top10_ratings
-    WHERE week_of = (SELECT MAX(week_of) FROM briefs WHERE portal IS NULL)`;
+    SELECT COUNT(*)::int AS ratings, COUNT(DISTINCT rated_by)::int AS people FROM top10_ratings`;
   return row ?? { ratings: 0, people: 0 };
-}
-
-/**
- * A person rates a pick in a week's Top 10 (Task 5, 18 Nov 2026): Good pick, Not a fit or Unsure, with an optional
- * comment, apart from their decision on the call. Only a call that week's brief listed in its Top 10 can be rated, and
- * rating it again replaces the person's rating for that week.
- */
-export async function ratePick(input: { week: string; callId: string; by: string; rating: PickRating; comment: string | null }):
-  Promise<{ ok: true; title: string } | { ok: false; reason: string }> {
-  const db = sql();
-  if (!(await hasTopRatings())) return { ok: false, reason: "Rating the Top 10 needs migration 022." };
-  const [brief] = await db<{ body: string | null }[]>`
-    SELECT body FROM briefs WHERE portal IS NULL AND week_of = ${input.week} ORDER BY id DESC LIMIT 1`;
-  const pick = parseTop(brief?.body)?.top.find((c) => c.id === input.callId);
-  if (!pick) return { ok: false, reason: "That call is not in that week's Top 10. Reload and try again." };
-  await db`
-    INSERT INTO top10_ratings (week_of, call_id, rated_by, rating, comment, rated_at)
-    VALUES (${input.week}, ${input.callId}, ${input.by}, ${input.rating}, ${input.comment}, ${isoNow()})
-    ON CONFLICT (week_of, call_id, rated_by)
-    DO UPDATE SET rating = EXCLUDED.rating, comment = EXCLUDED.comment, rated_at = EXCLUDED.rated_at`;
-  return { ok: true, title: pick.title };
 }
 
 // ----------------------------------------------------------------- each portal's newest scan (Task 6, 18 Nov 2026)
