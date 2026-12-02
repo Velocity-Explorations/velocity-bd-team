@@ -221,7 +221,7 @@ One page per pursued call, where Claude does each step's work and the owner appr
 
 | ID | Requirement |
 | --- | --- |
-| FR1 | Automation, Fit review (/fit-review) shows this week's new calls (first seen in the last 7 days, as New this week counts them, kept by the filter, with a fit score; David, 2 Dec 2026: the weekly scan runs Sunday night, so a week from Monday held none) one at a time, with the fit badge and the reasons behind the score. A person rates each Good fit, Not a fit or Unsure, with a reason, then saves and moves on, or skips. Anyone in `DASHBOARD_USERS` may rate. Ratings are kept per call and person in the same table as RK5's rank feedback (David, 2 Dec 2026). |
+| FR1 | Automation, Fit review (/fit-review) shows this week's new calls (first seen in the last 7 days, as New this week counts them, kept by the filter, with a fit score; David, 2 Dec 2026: the weekly scan runs Sunday night, so a week from Monday held none) one at a time, with the fit badge and the reasons behind the score. A person rates each Good fit, Not a fit or Unsure, with a reason, then saves and moves on, or skips. Anyone signed in may rate, as with rank feedback and decisions (David, 2 Dec 2026; A29). Ratings are kept per call and person in the same table as RK5's rank feedback (David, 2 Dec 2026). |
 | FR2 | The page counts the week's ratings and lists disagreements: Good fit on a weak or ruled out call, or Not a fit on a strong call. Disagreements feed the weekly review of the fit ratings; nothing changes a score on its own. |
 | FR3 | Fit review is the first Automation card, and Automation still opens on Fit ratings (N1). Top 10 reviews stays for past weeks' pick ratings; nothing new is rated there (David, 2 Dec 2026). |
 

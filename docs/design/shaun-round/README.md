@@ -3,6 +3,13 @@
 2 Dec 2026, David. For Claude Code, building in `Velocity-Explorations/velocity-bd-team`. Designed against commit
 `76f087f` (30 Nov 2026) on the live BD Team theme.
 
+> **Built on 2 Dec 2026.** Every part of this round is live on the dashboard, built in these pull requests: #204 (the
+> spec, PRO-889), #206 (the ledger's migration 023, PRO-891, from Coordinator issue #205), #207 (the browser suites'
+> ports, PRO-892), #208 (the ranking module, PRO-893), #209 (Calls, Top 10, PRO-894), #210 (Drafting's review stage,
+> PRO-895), #211 (Results' measures, PRO-896), #212 (Fit review, PRO-898) and #213 (Home, PRO-899); this note is
+> PRO-900. David's answers, including those given during the build, and where the code differs from this package are
+> in [ANSWERS.md](ANSWERS.md). The designs below stay as delivered, for reference.
+
 > **Read these two files before anything else.**
 >
 > - [SAMPLE_DATA.md](SAMPLE_DATA.md): every number, name, date, score and dollar value in these designs is

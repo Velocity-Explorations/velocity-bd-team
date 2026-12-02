@@ -303,5 +303,17 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
     switched on by AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET and AUTH_SECRET in `dashboard/.env.local`
     (docs/RUNBOOK.md, Google sign-in); until David makes the OAuth client, the name picker stays. With
     this, every phase of the redesign plan is built; hosting (PRO-477) gives sign-in its HTTPS address.
+- Shaun's round (2 Dec 2026, PRO-889 and PRO-891 to PRO-900; the package and David's answers are in
+  docs/design/shaun-round/). Live: Home is three cards (Qualified pipeline, Drafting, Submitted and results) and records
+  nothing; Calls, Top 10 is the live ranking by fit score, with Proposals, RFIs, Events and All tabs, Show top and a row
+  menu (Give feedback on this rank, Pursue, Open on the portal), while /brief keeps the Monday list; Drafting shows each
+  draft's review stage (the seven gates of Shaun's color team white paper) and next blocker, which its owner sets, and
+  Stop; Results counts each submission once, with the period's win rate, submission rate, started not finished, waiting
+  and won, a result filter and submitted and won by calendar quarter, and no dollar figure; Automation still opens on Fit
+  ratings, and its first card is Fit review, where anyone signed in rates the week's new calls. Migration 023 (review
+  stage, blocker, call_feedback) is applied. Follow-ups: the color team plan (PRO-890) and the Register's missing
+  submitted dates (PRO-897). Open with Shaun: the call types in each tab (RK2, David's interim mapping). Open with David:
+  whether Show top's default of 10 is the team's or each person's (A13), and whether Pursue should also open Start the
+  draft (A14).
 
 ## Known breakages

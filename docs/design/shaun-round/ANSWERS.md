@@ -33,3 +33,19 @@ request, and David approves before the live ledger changes.
 - A10's list misses most of the types the portals write; the answer above covers the types open on 2 Dec.
 - The spec's N1 said Automation opens on Agent update requests; the app opens on Fit ratings (David, 9 Nov), as A6
   says.
+
+## Answers given during the build
+
+David, 2 Dec 2026, as each pull request raised them. The spec carries each one.
+
+| Point | Answer | Where it shows |
+| --- | --- | --- |
+| The browser suites' Postgres ports | Fixed ports outside the ranges Windows reserves on the scan PC, guarded by a test. | `tests/test_browser_suite_ports.py` (PRO-892) |
+| Calls the fit score has ruled out | They stay out of the ranking pool: the pool holds only a fit score that does not rule the call out. | RK1, `dashboard/lib/ranking.ts` |
+| The ranking's pool card | This week's pool counts the last 7 days, as New this week does, since the weekly scan runs Sunday night and lands before a Monday-start week. | RK6 |
+| Quarters on Results' chart | Calendar quarters, as A26 built them. | OC2 |
+| Register rows with no submitted date | They show under All time only; filling the dates in the Register sheet is a follow-up. | Results; PRO-897 |
+| Fit review's queue | Calls first seen in the last 7 days, as New this week counts them, for the same reason as the pool card. | FR1 |
+| Who rates on Fit review | Anyone signed in, as with rank feedback and decisions; since 29 Oct anyone at Velocity can sign in, so A29's DASHBOARD_USERS is not a narrower list. | FR1 |
+| The color team plan | Follows the seven gates of Shaun's white paper; ticketed for after this round. | PRO-890 |
+
