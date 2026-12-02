@@ -4,8 +4,9 @@ Proposal, 18 Nov 2026; rewritten on 2 Dec 2026 to follow Shaun's color team whit
 review stage on each draft (spec RS1, Proposals, Drafting), which its owner sets by hand and which follows these seven
 gates in this order, and the four steps below: each role's text in its own file, the Pink team's review of the outline,
 the volume writers of the First draft, and a built gate moving the review stage; the Blue team's review at the end of
-Alignment (gate 1, PRO-908); and the White glove's review at the end of Final checks (gate 7, PRO-909). The Black hat,
-Red team, Green team and Gold team agents are not built yet.
+Alignment (gate 1, PRO-908); the Gold team's recommendation at the end of Reviews (gate 6, PRO-910); and the White
+glove's review at the end of Final checks (gate 7, PRO-909). The Black hat, Red team and Green team agents are not built
+yet.
 
 On 2 Dec 2026 David chose Shaun's white paper on Shipley-style color reviews as the guide for the color team review
 process and for each color team agent. The paper stays outside this public repo; this plan restates its gates in our
@@ -39,9 +40,10 @@ A pursuit runs as a list of steps (`drafting/steps.py`), each queued for the wor
 Most steps are one model call whose system prompt already names a role: a senior BD analyst, a capture strategist, a
 capture manager, a proposal writer, the evaluators, a compliance reviewer. Since 2 Dec 2026 the twelve role texts the
 code held live in `drafting/roles/`, one file each (PRO-903); Alignment ends with the Blue team's review (PRO-908);
-the Outline ends with the Pink team's review (PRO-904); and the First draft is written by three volume writers when
-the outline gives them sections (PRO-905); and Final checks ends with the White glove's review (PRO-909). So the roles
-exist in words, and one Writer still plays them all in turn. Only the Blue team, the Pink team, the White glove and the
+the Outline ends with the Pink team's review (PRO-904); the First draft is written by three volume writers when
+the outline gives them sections (PRO-905); Reviews ends with the Gold team's recommendation (PRO-910); and Final checks
+ends with the White glove's review (PRO-909). So the roles exist in words, and one Writer still plays them all in turn.
+Only the Blue team, the Pink team, the Gold team, the White glove and the
 volume writers have a checklist of their own, and no role keeps what it learned on the last pursuit.
 
 ## The seven gates
@@ -137,6 +139,11 @@ proposal not being considered.
 remaining risk stays with that person.
 
 **In the workspace:** the end of Reviews (step 9), where Velocity leadership reads today, before Final checks (step 10).
+**Built** on 2 Dec 2026 (PRO-910) as a pass after the three reviewers (`drafting/roles/gold-team.md`, `drafting/write.py`
+gold_team). It reads the reviews, their ratings, the changes proposed, the open placeholders, the compliance report, the
+Go or no-go brief and the days left, and recommends submit, fix first or no-bid with cited reasons. Its review sits
+beside the reviews, its line is on the Reviews card, and it moves the review stage forward to Gold team. A pass that
+fails says so, and Reviews stands.
 
 **Stays with a person:** the decision itself.
 
