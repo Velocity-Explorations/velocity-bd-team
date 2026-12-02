@@ -7,6 +7,7 @@ import { CLOSED_PATTERN, PAGE_SIZE, portalOptions, type CallState, type PortalOp
 import type { FitColumns } from "./fit";
 import type { CallTag, EvidenceCall, JudgeRow, RatingRow, TagRow as FitTagRow } from "./fitratings";
 import type { JudgeFilter, Judgment } from "./judges";
+import type { RankingRow } from "./ranking";
 import type { TagOption, TagRow } from "./tags";
 import { isoNow } from "./format";
 import type { RequestChoice } from "./requests";
@@ -549,6 +550,34 @@ async function readTopTenIds(): Promise<TopTen> {
   }
   const [ids, watch] = await Promise.all([liveTopTen(), liveTopTen(true)]);
   return { ids, watch, week: null, madeAt: null, rankedBy: "" };
+}
+
+/** A call as Calls, Top 10's live ranking reads it (spec RK1 to RK6, PRO-893): lib/ranking.ts's row, with what a row shows. */
+export type RankingCall = RankingRow & {
+  portal: string;
+  title: string | null;
+  url: string | null;
+  department: string | null;
+  due_date: string | null;
+  fit_band: string | null;
+  fit_why: string | null;
+};
+
+/**
+ * The calls the live ranking reads: every open call with a fit score, with its days left, whether it has a pursuit and
+ * whether its portal flagged it closed. lib/ranking.ts decides the pool from them (RK1); decided calls come along so
+ * this week's pursued count can be read (RK6).
+ */
+export async function rankingCandidates(): Promise<RankingCall[]> {
+  const db = sql();
+  const drafts = await hasTable(db, "pursuits");
+  return db<RankingCall[]>`
+    SELECT id, portal, title, url, type, department, due_date, (${dueDate(db)} - CURRENT_DATE)::int AS days_left,
+           fit_score, fit_band, fit_why, listing, human_status, human_at, first_seen_at,
+           ${drafts ? db`EXISTS (SELECT 1 FROM pursuits WHERE pursuits.call_id = calls.id)` : db`false`} AS has_pursuit,
+           (extra ~ ${CLOSED_PATTERN}) IS TRUE AS flagged_closed
+    FROM calls
+    WHERE fit_score IS NOT NULL AND ${openWhere(db)}`;
 }
 
 /** Which of these calls are open (openWhere): in the ledger, not flagged closed, and not past their deadline. */
