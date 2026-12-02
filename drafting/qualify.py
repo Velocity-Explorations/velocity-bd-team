@@ -9,7 +9,9 @@ last version. The model writes the document in Markdown and ends with a fenced j
 the page shows beyond it. Requirements and checklist runs the reference pipeline's requirements
 prompt unchanged, then a second call for the checklist, whose rows, internal submit-by date and
 milestones go into the ledger. The skill's check-ins are the dashboard's approvals, so each step's
-question for the owner (QUESTIONS) is shown on its card rather than asked by the model.
+question for the owner (QUESTIONS) is shown on its card rather than asked by the model. Alignment ends
+with the Blue team's review of its win themes (color team gate 1, PRO-908), which the Go or no-go brief
+reads.
 """
 from __future__ import annotations
 
@@ -22,11 +24,11 @@ from typing import Any
 from drafting import prompts, word
 from drafting.company import profile
 from drafting.dates import business_day_before, deadline_day
-from drafting.inputs import clashes_text, draft_inputs
+from drafting.inputs import call_facts, clashes_text, draft_inputs
 from drafting.pipeline import MAX_TOKENS as PIPELINE_MAX_TOKENS
 from drafting.prompts import Prompt
-from drafting.steps import (StepContext, StepResult, choice, iso_date, points, skill_part, split_reply, strings,
-                            system_prompt, user_prompt)
+from drafting.steps import (StepContext, StepResult, choice, gate_reached, iso_date, points, skill_part, split_reply,
+                            strings, system_prompt, user_prompt)
 from ledger import queries as lq
 
 SKILL = Path(__file__).resolve().parent / "skills" / "opportunity_assessment.md"
@@ -105,7 +107,7 @@ GO_NO_GO_SPEC = """{"key_points": ["three to six short points for the step's car
  "recommendation": "go, go_with_conditions or no_go",
  "conditions": ["each condition, one per item, when you recommend go with conditions"],
  "fit_reason": "the fit rating's justification, in two or three sentences",
- "win_themes": ["each win theme, tied to real Velocity evidence"],
+ "win_themes": ["each win theme, tied to real Velocity evidence: when there is a Blue team review, only the themes the Blue team kept"],
  "gaps": [{"gap": "a critical gap", "mitigation": "how to address it"}],
  "effort": "the days remaining against the milestones, and any conflict, in a sentence or two",
  "recommendation_text": "the recommendation and its reasoning, in a sentence or two"}"""
@@ -222,8 +224,42 @@ def _lessons() -> str:
     return "\n".join(found)
 
 
+BLUE_SYSTEM = prompts.role("blue-team")   # the Blue team's pass at the end of Alignment (drafting/roles/blue-team.md)
+BLUE_TOKENS = 4000
+
+
+def blue_team(ctx: StepContext, alignment: str) -> tuple[dict[str, str], dict[str, Any], str]:
+    """Color team gate 1 (PRO-908): the Blue team reads the alignment's win themes and discriminators against what the
+    buyer says it values. It keeps each theme an evaluator could record as a strength against a stated factor, with
+    that factor and the evidence behind it, and cuts the rest, saying why. Its review is saved beside the alignment,
+    and the Go or no-go brief carries the themes it kept; the decision stays with a person."""
+    system = BLUE_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
+    summary = ctx.earlier("opportunity_summary.md").strip() or "(no opportunity summary was saved)"
+    user = (f"THE ALIGNMENT ASSESSMENT\n{alignment.strip()}\n\nTHE OPPORTUNITY SUMMARY\n{summary}\n\n"
+            f"{call_facts(ctx.record, ctx.today)}")
+    reply = ctx.ask(Prompt(system, user), "blue team review", BLUE_TOKENS)
+    document, data = split_reply(reply)
+    saved = ctx.save("blue_team_review.md", document or reply, "Blue team review")
+    themes = [{"theme": str(t.get("theme") or "").strip(), "factor": str(t.get("factor") or "").strip(),
+               "evidence": str(t.get("evidence") or "").strip()}
+              for t in data.get("themes") or [] if isinstance(t, dict) and str(t.get("theme") or "").strip()]
+    cut = [{"theme": str(c.get("theme") or "").strip(), "why": str(c.get("why") or "").strip()}
+           for c in data.get("cut") or [] if isinstance(c, dict) and str(c.get("theme") or "").strip()]
+    said = str(data.get("verdict") or "").strip().lower()
+    verdict = "cuts" if cut else "pass" if said == "pass" else "unread"
+    if verdict == "pass":
+        lines = ["- Blue team: pass, every win theme scores against a stated factor"]
+    elif verdict == "cuts":
+        lines = [f"- Blue team: {len(cut)} {'theme' if len(cut) == 1 else 'themes'} cut, {len(themes)} kept",
+                 *[f"- Cut: {c['theme']}: {c['why'] or 'no reason given'}" for c in cut[:5]]]
+    else:
+        lines = ["- Blue team: read its review; it gave no verdict the dashboard could read"]
+    return saved, {"verdict": verdict, "themes": themes, "cut": cut}, "\n".join(lines)
+
+
 def alignment(ctx: StepContext) -> StepResult:
-    """Step 3 (PW8): the verdict, and the Writer's angle beside the owner's direction."""
+    """Step 3 (PW8): the verdict, and the Writer's angle beside the owner's direction; then the Blue team's review of
+    the win themes, which moves the draft's review stage forward to Blue team (PRO-907, PRO-908)."""
     reply = ctx.ask(Prompt(_system("alignment", "Alignment", ALIGNMENT_SPEC),
                            user_prompt(ctx, ("DISCOVERY SUMMARY, FROM STEP 1", ctx.earlier("discovery.md")),
                                        ("OPPORTUNITY SUMMARY, FROM STEP 2", ctx.earlier("opportunity_summary.md")),
@@ -231,8 +267,12 @@ def alignment(ctx: StepContext) -> StepResult:
                     "alignment", MAX_TOKENS["alignment"])
     document, data = split_reply(reply)
     saved = ctx.save("alignment.md", document or reply, "Alignment")
-    return StepResult(summary=points(data, document), files=[saved],
-                      content={"document": document, "verdict": str(data.get("verdict") or "").strip() or None,
+    blue_saved, blue, blue_lines = blue_team(ctx, document or reply)
+    stage_line = gate_reached(ctx.pursuit["id"], "blue")
+    summary = "\n".join(part for part in (points(data, document), blue_lines, stage_line) if part)
+    return StepResult(summary=summary, files=[saved, blue_saved],
+                      content={"document": document, "blue_team": blue,
+                               "verdict": str(data.get("verdict") or "").strip() or None,
                                "angle": str(data.get("angle") or "").strip() or None,
                                "comparison": str(data.get("comparison") or "").strip() or None,
                                "direction": (ctx.pursuit.get("direction") or "").strip() or None,
@@ -347,6 +387,7 @@ def go_no_go(ctx: StepContext) -> StepResult:
     reply = ctx.ask(Prompt(_system("go_no_go", "the Go or no-go gate", GO_NO_GO_SPEC),
                            user_prompt(ctx, ("OPPORTUNITY SUMMARY, FROM STEP 2", ctx.earlier("opportunity_summary.md")),
                                        ("ALIGNMENT, FROM STEP 3", ctx.earlier("alignment.md")),
+                                       ("BLUE TEAM REVIEW, FROM STEP 3", ctx.earlier("blue_team_review.md")),
                                        ("REQUIREMENTS ANALYSIS, FROM STEP 4", ctx.earlier("requirements.md")),
                                        ("SUBMISSION CHECKLIST AND DATES, FROM STEP 4", ctx.earlier("submission_checklist.md")))),
                     "go or no-go brief", MAX_TOKENS["go_no_go"])

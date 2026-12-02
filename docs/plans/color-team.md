@@ -3,7 +3,8 @@
 Proposal, 18 Nov 2026; rewritten on 2 Dec 2026 to follow Shaun's color team white paper (PRO-890). What is built: the
 review stage on each draft (spec RS1, Proposals, Drafting), which its owner sets by hand and which follows these seven
 gates in this order, and the four steps below: each role's text in its own file, the Pink team's review of the outline,
-the volume writers of the First draft, and a built gate moving the review stage. The other gates' agents are not built
+the volume writers of the First draft, and a built gate moving the review stage; and the Blue team's review at the end
+of Alignment (gate 1, PRO-908). The other gates' agents are not built
 yet.
 
 On 2 Dec 2026 David chose Shaun's white paper on Shipley-style color reviews as the guide for the color team review
@@ -37,9 +38,10 @@ A pursuit runs as a list of steps (`drafting/steps.py`), each queued for the wor
 
 Most steps are one model call whose system prompt already names a role: a senior BD analyst, a capture strategist, a
 capture manager, a proposal writer, the evaluators, a compliance reviewer. Since 2 Dec 2026 the twelve role texts the
-code held live in `drafting/roles/`, one file each (PRO-903); the Outline ends with the Pink team's review (PRO-904);
-and the First draft is written by three volume writers when the outline gives them sections (PRO-905). So the roles
-exist in words, and one Writer still plays them all in turn. Only the Pink team and the volume writers have a checklist
+code held live in `drafting/roles/`, one file each (PRO-903); Alignment ends with the Blue team's review (PRO-908);
+the Outline ends with the Pink team's review (PRO-904); and the First draft is written by three volume writers when
+the outline gives them sections (PRO-905). So the roles exist in words, and one Writer still plays them all in turn.
+Only the Blue team, the Pink team and the volume writers have a checklist
 of their own, and no role keeps what it learned on the last pursuit.
 
 ## The seven gates
@@ -60,7 +62,10 @@ score.
 behind it.
 
 **In the workspace:** Alignment (step 3), where the capture strategist works today, before the Go or no-go gate, whose
-brief carries the themes.
+brief carries the themes. **Built** on 2 Dec 2026 (PRO-908) as a pass at the end of Alignment
+(`drafting/roles/blue-team.md`, `drafting/qualify.py` blue_team). Its review sits beside the alignment, with its pass or
+the themes it cut on the Alignment card. The Go or no-go brief reads it and keeps only the themes it kept, and the
+review stage moves forward to Blue team.
 
 **Stays with a person:** the Go or no-go decision.
 
@@ -229,6 +234,6 @@ The 9 Nov review named two, and the gates keep them:
    finishes its review, the worker moves the draft's review stage to that gate, with its line in the history and one on
    the step's card. It moves the stage only forward, so a stage the owner set at that gate or later stays, and the owner
    can still set it by hand. The Pink team, at the end of the Outline, is the first; each gate built later calls the same
-   function (`drafting/write.py`, gate_reached).
+   function (`drafting/steps.py`, gate_reached), as the Blue team does at the end of Alignment (PRO-908).
 
 Each is one pull request.

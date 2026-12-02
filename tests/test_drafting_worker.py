@@ -19,6 +19,7 @@ REPLIES = {
     "discovery": f'# Discovery summary\nFound the notice.\n{FENCE}json\n{{"key_points": ["Found the notice"], "tasks": {{}}}}\n{FENCE}',
     "opportunity summary": f'# Opportunity summary\nArmy edge AI.\n{FENCE}json\n{{"key_points": ["Army"], "worth_it": "yes"}}\n{FENCE}',
     "alignment": f'# Alignment\nStrong.\n{FENCE}json\n{{"key_points": ["Strong"], "verdict": "Strong fit"}}\n{FENCE}',
+    "blue team review": f'# Blue team review\nPass.\n{FENCE}json\n{{"verdict": "pass", "themes": [], "cut": []}}\n{FENCE}',
     "analyzing requirements": "# Requirements analysis\nKEYWORDS: edge AI",
     "submission checklist": json.dumps({"key_points": ["PDF"], "checklist": [], "submit_by": "2026-11-30",
                                         "format": {"font": "Arial", "size": 11}}),
@@ -183,7 +184,7 @@ def test_with_key_gates_only_the_worker_approves_and_runs_on_to_the_gate(ledger_
                                   ("requirements", 1, "approved"), ("go_no_go", 1, "ready")]
     assert {s["decided_by"] for s in lq.pursuit_steps(pursuit_id)[:4]} == {lq.AUTO_APPROVER}
     assert [e["kind"] for e in lq.pursuit_events(pursuit_id)].count("auto_approved") == 4
-    assert model.labels() == ["discovery", "opportunity summary", "alignment", "analyzing requirements",
+    assert model.labels() == ["discovery", "opportunity summary", "alignment", "blue team review", "analyzing requirements",
                               "submission checklist", "go or no-go brief"]
 
 
@@ -216,7 +217,7 @@ def test_spending_that_crosses_the_cap_stops_the_step_there(ledger_db: str, loca
     requirements = lq.pursuit_steps(pursuit_id)[-1]
     assert (requirements["step"], requirements["state"], requirements["error"]) == ("requirements", "blocked", "budget reached")
     assert requirements["cost_usd"] == pytest.approx(2.0)
-    assert lq.get_pursuit(pursuit_id)["cost_usd"] == pytest.approx(2.0 + 3 * 0.007)
+    assert lq.get_pursuit(pursuit_id)["cost_usd"] == pytest.approx(2.0 + 4 * 0.007)   # three steps and the Blue team
     assert "submission checklist" not in model.labels()                   # the second call never went out
     assert worker.work_once(generate=model) is False
 

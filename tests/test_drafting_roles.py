@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from drafting import prompts, write
+from drafting import prompts, qualify, write
 from tests.drafting_reference import DASHES
 
 ROLES = Path(prompts.__file__).resolve().parent / "roles"
@@ -31,6 +31,7 @@ ROLE_TEXTS = {
     "technical-writer": lambda: write.WRITER_ROLES["technical"],   # the volume writers of the First draft (PRO-905)
     "management-writer": lambda: write.WRITER_ROLES["management"],
     "past-performance-writer": lambda: write.WRITER_ROLES["past performance"],
+    "blue-team": lambda: qualify.BLUE_SYSTEM,   # the Blue team's pass at the end of Alignment (PRO-908)
 }
 
 
@@ -52,7 +53,7 @@ def test_the_roles_folder_holds_only_the_listed_roles_and_its_readme() -> None:
 
 def test_the_role_texts_left_the_code() -> None:
     """The texts are read from the files, so none of them is written out in prompts.py or write.py any more."""
-    for module in (prompts, write):
+    for module in (prompts, write, qualify):
         source = Path(module.__file__).read_text(encoding="utf-8")
         for name, text in ROLE_TEXTS.items():
             opening = text().split("\n", 1)[0][:60]

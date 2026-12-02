@@ -60,7 +60,16 @@ GO_NO_GO = (f"# Go or no-go brief\n\nModerate fit.\n\n{FENCE}json\n"
             '"fit_reason": "C2 matches; no Army past performance", "win_themes": ["Echo C2 offline", "Fast fielding"], '
             '"gaps": [{"gap": "No Army past performance", "mitigation": "Team with a partner"}, {"gap": "", "mitigation": "x"}], '
             '"effort": "30 days to the deadline; the milestones fit", "recommendation_text": "Go once a partner signs"}\n' + FENCE)
-REPLIES = {"discovery": DISCOVERY, "opportunity summary": SUMMARY, "alignment": ALIGNMENT,
+BLUE = f"""# Blue team review
+
+One theme cut.
+
+{FENCE}json
+{{"verdict": "cuts", "themes": [{{"theme": "Echo C2 runs offline at the edge", "factor": "Technical merit", "evidence": "Cobra Gold 2026"}},
+                               {{"theme": "", "factor": "x", "evidence": "dropped: no theme"}}],
+  "cut": [{{"theme": "Fast fielding", "why": "No stated factor scores speed"}}, {{"theme": "", "why": "dropped: no theme"}}]}}
+{FENCE}"""
+REPLIES = {"discovery": DISCOVERY, "opportunity summary": SUMMARY, "alignment": ALIGNMENT, "blue team review": BLUE,
            "analyzing requirements": REQUIREMENTS, "submission checklist": CHECKLIST, "go or no-go brief": GO_NO_GO}
 
 
@@ -166,6 +175,68 @@ def test_alignment_sets_the_angle_beside_the_owners_direction(ledger_db: str, tm
     assert result.content["points"] == [{"tag": "fits", "text": "Army C2 work matches Echo C2", "source": "Claude and Grok"},
                                         {"tag": "risk", "text": "No Army past performance", "source": "Grok"}]
     assert "## Phase 3: Alignment" in model.prompt("alignment").system
+
+
+def test_alignment_ends_with_a_blue_team_review_of_the_win_themes(ledger_db: str, tmp_path: Path) -> None:
+    """Color team gate 1 (PRO-908): the Blue team keeps each win theme an evaluator could record against a stated
+    factor, with that factor and the evidence behind it, and cuts the rest, saying why; its review sits beside the
+    alignment."""
+    model = Model()
+    ctx, _ = _context(tmp_path, model, "alignment")
+    ctx.work_dir.mkdir(parents=True, exist_ok=True)
+    (ctx.work_dir / "opportunity_summary.md").write_text("# Opportunity summary\n\nArmy, edge AI, white paper.", encoding="utf-8")
+    result = qualify.alignment(ctx)
+    assert [label for label, _, _ in model.asked] == ["alignment", "blue team review"]
+    review = (ctx.work_dir / "blue_team_review.md").read_text(encoding="utf-8")
+    assert review.startswith("# Blue team review") and "json" not in review
+    assert [f["name"] for f in result.files] == ["Alignment", "Blue team review"]
+    assert result.content["blue_team"] == {
+        "verdict": "cuts",
+        "themes": [{"theme": "Echo C2 runs offline at the edge", "factor": "Technical merit", "evidence": "Cobra Gold 2026"}],
+        "cut": [{"theme": "Fast fielding", "why": "No stated factor scores speed"}]}
+    lines = result.summary.splitlines()
+    assert "- Blue team: 1 theme cut, 1 kept" in lines and "- Cut: Fast fielding: No stated factor scores speed" in lines
+    system, user = model.prompt("blue team review")
+    assert "Blue team" in system and "{company_name}" not in system
+    for expected in ("Strong on C2, a gap on Army past performance.", "Army, edge AI, white paper.", "The Army seeks edge AI."):
+        assert expected in user, expected
+
+
+def test_a_set_of_themes_with_nothing_cut_passes_the_blue_team(ledger_db: str, tmp_path: Path) -> None:
+    passing = (f'# Blue team review\n\nPass.\n\n{FENCE}json\n{{"verdict": "pass", "themes": [{{"theme": "Echo C2 offline", '
+               f'"factor": "Technical merit", "evidence": "Cobra Gold 2026"}}], "cut": []}}\n{FENCE}')
+    ctx, _ = _context(tmp_path, Model({**REPLIES, "blue team review": passing}), "alignment")
+    result = qualify.alignment(ctx)
+    assert result.content["blue_team"]["verdict"] == "pass"
+    assert "- Blue team: pass, every win theme scores against a stated factor" in result.summary.splitlines()
+
+
+def test_a_blue_team_reply_without_a_verdict_says_to_read_the_review(ledger_db: str, tmp_path: Path) -> None:
+    ctx, _ = _context(tmp_path, Model({**REPLIES, "blue team review": "# Blue team review\n\nThe themes look thin."}), "alignment")
+    result = qualify.alignment(ctx)
+    assert result.content["blue_team"] == {"verdict": "unread", "themes": [], "cut": []}
+    assert "- Blue team: read its review; it gave no verdict the dashboard could read" in result.summary.splitlines()
+
+
+def test_the_blue_team_moves_the_review_stage_to_blue_team(ledger_db: str, tmp_path: Path) -> None:
+    """Step 4 (PRO-907) for gate 1: the review stage moves forward to Blue team, with the worker's line."""
+    ctx, _ = _context(tmp_path, Model(), "alignment")
+    result = qualify.alignment(ctx)
+    assert lq.get_pursuit(ctx.pursuit["id"])["review_stage"] == "blue"
+    last = lq.pursuit_events(ctx.pursuit["id"])[-1]
+    assert (last["who"], last["kind"], last["text"]) == (lq.WORKER, "stage", "Review stage: Blue team")
+    assert "- Review stage moved to Blue team" in result.summary.splitlines()
+
+
+def test_the_go_or_no_go_brief_carries_the_themes_the_blue_team_kept(ledger_db: str, tmp_path: Path) -> None:
+    model = Model()
+    ctx, _ = _context(tmp_path, model, "go_no_go")
+    ctx.work_dir.mkdir(parents=True, exist_ok=True)
+    (ctx.work_dir / "blue_team_review.md").write_text("# Blue team review\n\nKept: Echo C2 offline.", encoding="utf-8")
+    qualify.go_no_go(ctx)
+    user = model.prompt("go or no-go brief").user
+    assert "BLUE TEAM REVIEW, FROM STEP 3" in user and "Kept: Echo C2 offline." in user
+    assert "the Blue team kept" in qualify.GO_NO_GO_SPEC
 
 
 def test_requirements_save_the_analysis_the_checklist_and_the_dates(ledger_db: str, tmp_path: Path) -> None:

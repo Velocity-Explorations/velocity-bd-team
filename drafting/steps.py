@@ -20,6 +20,7 @@ from drafting import word
 from drafting.company import profile
 from drafting.inputs import CallRecord, call_facts
 from drafting.prompts import Prompt
+from ledger import queries as lq
 
 EARLIER_CHARS = 30_000
 JSON_BLOCK = re.compile(r"```json\s*(.*?)```", re.S | re.I)
@@ -233,3 +234,17 @@ def placeholder_line(counts: Mapping[str, int]) -> str:
     found = [f"{n} {kind}" if kind != "other" else f"{n} other bracketed {'note' if n == 1 else 'notes'}"
              for kind, n in counts.items() if n]
     return f"Placeholders to fill: {', '.join(found)}" if found else "No placeholders left"
+
+
+# ---------------------------------------------------------------------------- color team gates
+
+def gate_reached(pursuit_id: int, stage: str) -> str:
+    """Color team plan, step 4 (PRO-907): a built gate that finishes its review moves the draft's review stage to its
+    gate, as the owner would by hand, with the worker's line in the history. Only forward: a stage already at this
+    gate or later stays where the owner put it. Returns the card's line when the stage moved. The Blue team (end of
+    Alignment) and the Pink team (end of Outline) call it."""
+    now = (lq.get_pursuit(pursuit_id) or {}).get("review_stage")
+    if now in lq.REVIEW_STAGES and lq.REVIEW_STAGES.index(now) >= lq.REVIEW_STAGES.index(stage):
+        return ""
+    return (f"- Review stage moved to {lq.REVIEW_STAGE_LABELS[stage]}"
+            if lq.set_review_stage(pursuit_id, stage, lq.WORKER) else "")
