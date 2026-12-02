@@ -27,6 +27,7 @@ ROLE_TEXTS = {
     "compliance-reviewer": lambda: prompts.CHECKLIST_SYSTEM_PROMPT,
     "formatter": lambda: prompts.FORMAT_SYSTEM_PROMPT,
     "editor": lambda: write.TIGHTEN_SYSTEM,
+    "pink-team": lambda: write.PINK_SYSTEM,   # the Pink team's pass at the end of Outline (PRO-904)
 }
 
 

@@ -186,6 +186,36 @@ def budget_for(pursuit_id: int) -> Budget | None:
 
 
 TIGHTEN_SYSTEM = prompts.role("editor")   # the editor cuts a draft to its page budget (drafting/roles/editor.md)
+PINK_SYSTEM = prompts.role("pink-team")   # the Pink team's pass at the end of Outline (drafting/roles/pink-team.md)
+PINK_TOKENS = 4000
+
+
+def pink_team(ctx: StepContext, outline: str) -> tuple[dict[str, str], dict[str, Any], str]:
+    """Color team plan, step 2 (PRO-904): the Pink team reads the plan, not prose, before anyone writes: every
+    requirement has a home, every section fits its share of the page limit, every theme sits where it is scored. Its
+    review is saved beside the outline, with its verdict, its gaps and the card's summary lines. The owner still
+    approves the outline, and the draft's review stage stays theirs to move (David, 2 Dec 2026)."""
+    system = PINK_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
+    requirements = ctx.earlier("requirements.md", 25_000).strip() or "(no requirements analysis was saved)"
+    user = f"THE OUTLINE\n{outline.strip()}\n\nTHE REQUIREMENTS ANALYSIS\n{requirements}"
+    reply = ctx.ask(Prompt(system, user), "pink team review", PINK_TOKENS)
+    document, data = split_reply(reply)
+    saved = ctx.save("pink_team_review.md", document or reply, "Pink team review")
+    found = data.get("gaps") if isinstance(data.get("gaps"), list) else []
+    gaps = [{"requirement": str(g.get("requirement") or "").strip(), "section": str(g.get("section") or "").strip(),
+             "why": str(g.get("why") or "").strip()}
+            for g in found if isinstance(g, dict) and str(g.get("requirement") or "").strip()]
+    said = str(data.get("verdict") or "").strip().lower()
+    verdict = "gaps" if gaps else "pass" if said == "pass" else "unread"
+    if verdict == "pass":
+        lines = ["- Pink team: pass, every requirement has a home in the outline"]
+    elif verdict == "gaps":
+        lines = ["- Pink team: 1 gap, with the section that should answer it" if len(gaps) == 1
+                 else f"- Pink team: {len(gaps)} gaps, each with the section that should answer it",
+                 *[f"- {g['requirement']}: {g['section'] or 'no section named'}" for g in gaps[:5]]]
+    else:
+        lines = ["- Pink team: read its review; it gave no verdict the dashboard could read"]
+    return saved, {"verdict": verdict, "gaps": gaps}, "\n".join(lines)
 
 
 def _headings(text: str) -> int:
@@ -319,12 +349,14 @@ def outline(ctx: StepContext) -> StepResult:
                     pipeline.MAX_TOKENS["5"])
     document, data = split_reply(reply)
     saved = ctx.save("outline.md", document or reply, "Outline")
-    summary = "\n".join(part for part in (points(data, document), f"- {bids.line}") if part)
-    return StepResult(summary=summary, files=[saved, *bid_files],
+    pink_saved, pink, pink_lines = pink_team(ctx, document or reply)
+    summary = "\n".join(part for part in (points(data, document), f"- {bids.line}", pink_lines) if part)
+    return StepResult(summary=summary, files=[saved, pink_saved, *bid_files],
                       content={"document": document, "sections": _sections(data.get("sections")),
                                "page_limit": str(data.get("page_limit") or "").strip() or None, "pages": _pages(data.get("pages")),
                                "unmapped_criteria": strings(data.get("unmapped_criteria")), "evidence": strings(data.get("evidence")),
-                               "direction": (ctx.pursuit.get("direction") or "").strip() or None, "question": QUESTIONS["outline"]})
+                               "direction": (ctx.pursuit.get("direction") or "").strip() or None, "pink_team": pink,
+                               "question": QUESTIONS["outline"]})
 
 
 def draft(ctx: StepContext) -> StepResult:

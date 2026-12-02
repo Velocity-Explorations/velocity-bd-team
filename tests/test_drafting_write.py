@@ -42,7 +42,16 @@ Email the PDF to the contracting officer.
 {{"key_points": ["One PDF by email"], "files": [{{"file": "White paper (PDF)", "slot": "email attachment"}}],
   "portal_steps": ["Email the PDF to the contracting officer"], "deadline": "2026-12-01, time not given"}}
 {FENCE}"""
-REPLIES = {"building outline": OUTLINE, "drafting response": DRAFT, "compliance check": COMPLIANCE,
+PINK = f"""# Pink team review
+
+Two gaps.
+
+{FENCE}json
+{{"verdict": "gaps", "gaps": [{{"requirement": "Cost realism", "section": "a new section, 3. Cost", "why": "No section answers it"}},
+                             {{"requirement": "Data rights", "section": "1. Technical Approach", "why": "Not placed where it is scored"}},
+                             {{"requirement": "", "section": "x", "why": "dropped: no requirement"}}]}}
+{FENCE}"""
+REPLIES = {"building outline": OUTLINE, "pink team review": PINK, "drafting response": DRAFT, "compliance check": COMPLIANCE,
            "building checklist": "# Checklist\n- [ ] rates", "formatting document": FINAL,
            "framing the opening": "PLACE 1:\n- the customer's problem\n- our discriminator", "submission packet": PACKET,
            "final compliance re-check": "## 1. Keyword Verification\n- ❌ edge AI paraphrased\n- ⚠️ check CDIF"}
@@ -140,6 +149,56 @@ def test_the_outline_follows_the_direction_and_lists_its_sections(ledger_db: str
     for expected in ("KEYWORDS: edge AI", "Strong on C2", "Lead with Echo C2", "C2 prototype white paper",
                      "## Phase 1: Research and evidence gathering", "## Phase 2: Document structure and outline"):
         assert expected in user, expected
+
+
+def test_the_outline_ends_with_a_pink_team_review_of_the_plan(ledger_db: str, tmp_path: Path) -> None:
+    """Color team plan, step 2 (PRO-904): after the outline, the Pink team checks the plan against the requirements
+    analysis; its review is saved beside the outline, and the card's summary lists each gap with the section that should
+    answer it. The owner still approves the outline."""
+    model = Model()
+    ctx = _context(tmp_path, model, "outline", EARLIER)
+    result = write.outline(ctx)
+    assert model.labels() == ["building outline", "pink team review"]
+    review = (ctx.work_dir / "pink_team_review.md").read_text(encoding="utf-8")
+    assert review.startswith("# Pink team review") and "json" not in review
+    assert [f["name"] for f in result.files][:2] == ["Outline", "Pink team review"]
+    assert result.content["pink_team"] == {"verdict": "gaps", "gaps": [
+        {"requirement": "Cost realism", "section": "a new section, 3. Cost", "why": "No section answers it"},
+        {"requirement": "Data rights", "section": "1. Technical Approach", "why": "Not placed where it is scored"}]}
+    assert "- Pink team: 2 gaps, each with the section that should answer it" in result.summary
+    assert "- Cost realism: a new section, 3. Cost" in result.summary
+    system, user = model.prompt("pink team review")
+    assert "Pink team" in system and "{company_name}" not in system
+    assert "# Proposal outline" in user and "KEYWORDS: edge AI" in user
+
+
+def test_a_plan_with_no_gaps_passes_the_pink_team(ledger_db: str, tmp_path: Path) -> None:
+    passing = f'# Pink team review\n\nPass.\n\n{FENCE}json\n{{"verdict": "pass", "gaps": []}}\n{FENCE}'
+
+    class Passing(Model):
+        def __call__(self, prompt: Prompt, label: str, max_tokens: int) -> str:
+            if label == "pink team review":
+                self.asked.append((label, prompt, max_tokens))
+                return passing
+            return super().__call__(prompt, label, max_tokens)
+
+    model = Passing()
+    result = write.outline(_context(tmp_path, model, "outline", EARLIER))
+    assert result.content["pink_team"] == {"verdict": "pass", "gaps": []}
+    assert "- Pink team: pass, every requirement has a home in the outline" in result.summary
+
+
+def test_a_pink_team_reply_without_a_verdict_says_to_read_the_review(ledger_db: str, tmp_path: Path) -> None:
+    class Unread(Model):
+        def __call__(self, prompt: Prompt, label: str, max_tokens: int) -> str:
+            if label == "pink team review":
+                self.asked.append((label, prompt, max_tokens))
+                return "# Pink team review\n\nThe plan looks thin in places."
+            return super().__call__(prompt, label, max_tokens)
+
+    result = write.outline(_context(tmp_path, Unread(), "outline", EARLIER))
+    assert result.content["pink_team"] == {"verdict": "unread", "gaps": []}
+    assert "- Pink team: read its review; it gave no verdict the dashboard could read" in result.summary
 
 
 def test_the_first_draft_follows_the_outline_and_counts_its_placeholders(ledger_db: str, tmp_path: Path) -> None:
