@@ -256,7 +256,8 @@ VERDICT = "Not ready: 1 PERSON WRITES, 2 NEEDS INPUT; band light (provisional)"
 PASSES = [
     {"pass": 1, "code": "evaluator_1", "reviewer": "External evaluator", "status": "done", "changes": 2, "dropped": 0, "points": [],
      "ratings": [{"criterion": "Technical merit", "rating": "Good", "strengths": "A clear plan", "weaknesses": "No baseline"},
-                 {"criterion": "Key people", "rating": "Marginal", "strengths": "", "weaknesses": "Two bios missing"}]},
+                 {"criterion": "Key people", "rating": "Marginal", "strengths": "", "weaknesses": "Two bios missing",
+                  "deficiencies": ["No resume for the principal investigator (page 9)"], "risks": "Hiring lags the schedule (page 7)"}]},
     {"pass": 2, "code": "evaluator_2", "reviewer": "Second independent evaluator", "status": "done", "changes": 1, "dropped": 0,
      "points": [], "ratings": [{"criterion": "Technical merit", "rating": "Acceptable", "strengths": "", "weaknesses": ""}]},
     {"pass": 3, "code": "leadership", "reviewer": "Velocity leadership", "status": "done", "changes": 1, "dropped": 0, "points": [],
@@ -765,8 +766,10 @@ def test_reviews_lists_the_check_the_reviewers_their_ratings_and_each_change(pag
         assert expected in external, expected
     assert "Second evaluator" in rows.nth(2).inner_text() and "Acceptable" in rows.nth(2).inner_text()
     assert "does not rate the criteria" in rows.nth(3).inner_text()
-    rows.nth(1).locator("summary", has_text="Strengths and weaknesses").click()
-    assert "Two bios missing" in rows.nth(1).inner_text()
+    rows.nth(1).locator("summary", has_text="Findings").click()
+    findings = rows.nth(1).inner_text()
+    assert "Two bios missing" in findings   # with the Red team's deficiencies and risks (PRO-911)
+    assert "No resume for the principal investigator (page 9)" in findings and "Hiring lags the schedule (page 7)" in findings
     change = card.locator("#changes-evaluator_1 .ws-change").first
     text = change.inner_text()
     for expected in ("1. Technical approach", "We use wordtwo.", "We use the C2 prototype.", "Name the system"):

@@ -580,15 +580,22 @@ REVIEWERS = [   # code (step_changes.reviewer), name, the role the model takes, 
 ]
 REVIEW_TOKENS = 16_000
 MAX_CHANGES = 25
-RATED_SPEC = """{"key_points": ["three to six short points for the step's card"],
- "ratings": [{"criterion": "each evaluation criterion", "rating": "Outstanding, Good, Acceptable, Marginal or Unacceptable, or the call's own scale",
-              "strengths": "the strengths an evaluator would note", "weaknesses": "the weaknesses or gaps"}],
- "changes": [{"section": "the section", "now": "the exact text in the draft to change, copied character for character",
+KEY_POINTS_SPEC = """{"key_points": ["three to six short points for the step's card"],
+"""
+RATINGS_SPEC = """ "ratings": [{"criterion": "each evaluation criterion", "rating": "Outstanding, Good, Acceptable, Marginal or Unacceptable, or the call's own scale",
+              "strengths": "the strengths an evaluator would record, each citing its page",
+              "weaknesses": "the weaknesses and significant weaknesses, each named as such and citing its page",
+              "deficiencies": ["each requirement the draft fails to meet, citing its page; an empty list when there are none"],
+              "risks": "the risks an evaluator would record, citing its page"}],
+"""
+CHANGES_SPEC = """ "changes": [{"section": "the section", "now": "the exact text in the draft to change, copied character for character",
               "suggested": "the text to put in its place", "why": "why, in a sentence"}]}
 Propose at most 25 changes, the ones that matter most. Each change's now must appear in the draft exactly as written."""
-UNRATED_SPEC = RATED_SPEC.replace(""" "ratings": [{"criterion": "each evaluation criterion", "rating": "Outstanding, Good, Acceptable, Marginal or Unacceptable, or the call's own scale",
-              "strengths": "the strengths an evaluator would note", "weaknesses": "the weaknesses or gaps"}],
-""", "")
+RATED_SPEC = KEY_POINTS_SPEC + RATINGS_SPEC + CHANGES_SPEC   # the two evaluators, who score as the Red team (PRO-911)
+UNRATED_SPEC = KEY_POINTS_SPEC + CHANGES_SPEC
+RED_TEAM_ROLE = prompts.role("red-team")   # added to the two evaluators' prompts (drafting/roles/red-team.md)
+RED_TEAM_CODES = ("evaluator_1", "evaluator_2")
+NO_DEFICIENCY = {"none", "none.", "n/a", "no deficiencies", "no deficiencies."}
 
 
 def _review_part(heading: str) -> str:
@@ -612,10 +619,28 @@ def _changes(found: Any, draft: str) -> tuple[list[dict[str, Any]], int]:
     return kept[:MAX_CHANGES], dropped + max(0, len(kept) - MAX_CHANGES)
 
 
-def _ratings(found: Any) -> list[dict[str, str]]:
-    return [{key: str(r.get(key) or "").strip() for key in ("criterion", "rating", "strengths", "weaknesses")}
+def _deficiencies(value: Any) -> list[str]:
+    """A rating's deficiencies as a list, whether the model gave a list or one string, without "none"."""
+    found = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+    return [str(d).strip() for d in found if str(d or "").strip() and str(d).strip().lower() not in NO_DEFICIENCY]
+
+
+def _ratings(found: Any) -> list[dict[str, Any]]:
+    return [{**{key: str(r.get(key) or "").strip() for key in ("criterion", "rating", "strengths", "weaknesses", "risks")},
+             "deficiencies": _deficiencies(r.get("deficiencies"))}
             for r in found if isinstance(r, dict) and str(r.get("criterion") or "").strip() and str(r.get("rating") or "").strip()
             ] if isinstance(found, list) else []
+
+
+def red_team_line(passes: list[dict[str, Any]]) -> str:
+    """Color team gate 4 (PRO-911): the Red team's line on the Reviews card, how many deficiencies the two evaluators
+    recorded, each disqualifying until it is fixed; empty when neither evaluator ran."""
+    scored = [p for p in passes if p.get("code") in RED_TEAM_CODES and p.get("status") == "done"]
+    if not scored:
+        return ""
+    n = sum(len(r.get("deficiencies") or []) for p in scored for r in p.get("ratings") or [])
+    return ("Red team: no deficiencies" if n == 0
+            else f"Red team: {n} {'deficiency' if n == 1 else 'deficiencies'}, disqualifying until fixed")
 
 
 GOLD_SYSTEM = prompts.role("gold-team")   # the Gold team's recommendation at the end of Reviews (drafting/roles/)
@@ -633,10 +658,13 @@ def gold_team(ctx: StepContext, current: str, passes: list[dict[str, Any]],
     _, time_left = _time_left(ctx)
     ratings = "\n".join(f"- {p['reviewer']}: {r['criterion']}: {r['rating']}"
                         for p in passes if p["status"] == "done" for r in p.get("ratings") or [])
+    deficient = "\n".join(f"- {p['reviewer']}: {r['criterion']}: {d}" for p in passes if p["status"] == "done"
+                          for r in p.get("ratings") or [] for d in r.get("deficiencies") or [])
     proposed = "\n".join(f"- {p['reviewer']}: " + (f"{p['changes']} changes proposed" if p["status"] == "done" else "failed")
                          for p in passes)
     reviewed = "\n\n".join(text[:12_000] for text in documents if text.strip())
     user = "\n\n".join([time_left, f"THE REVIEWS\n{reviewed or '(no review text)'}", f"THE RATINGS\n{ratings or '(none)'}",
+                        f"THE DEFICIENCIES THE EVALUATORS RECORDED, EACH DISQUALIFYING UNTIL FIXED\n{deficient or '(none)'}",
                         f"THE CHANGES PROPOSED\n{proposed}",
                         f"OPEN PLACEHOLDERS IN THE DRAFT\n{placeholder_line(placeholder_counts(current))}",
                         f"THE COMPLIANCE REPORT\n{ctx.earlier('compliance_report.md', 15_000).strip() or '(none saved)'}",
@@ -674,6 +702,8 @@ def reviews(ctx: StepContext) -> StepResult:
     proposed: list[str] = []
     for n, (code, name, role, heading, rates) in enumerate(REVIEWERS, start=1):
         system = system_prompt(role, "Reviews", "proposal-drafting", _review_part(heading), RATED_SPEC if rates else UNRATED_SPEC)
+        if rates:   # the two evaluators score as the Red team (color team gate 4, PRO-911)
+            system += "\n\n" + RED_TEAM_ROLE
         length = budget.lines(words_now, words_now + added) if budget else ""
         user = user_prompt(ctx, ("REQUIREMENTS ANALYSIS, FROM STEP 4", ctx.earlier("requirements.md")),
                            ("THE DRAFT TO REVIEW", current), ("ITS LENGTH AGAINST THE PAGE LIMIT", length),
@@ -698,13 +728,15 @@ def reviews(ctx: StepContext) -> StepResult:
                        "changes": len(changes), "dropped": dropped, "points": strings(data.get("key_points"))})
     if not any(p["status"] == "done" for p in passes):
         raise llm.PhaseError("Reviews: every review pass failed")
+    red_line = red_team_line(passes)   # color team gate 4 (PRO-911)
+    red_stage = gate_reached(ctx.pursuit["id"], "red") if red_line else ""
     gold_file, gold, gold_line = gold_team(ctx, current, passes, documents)   # color team gate 6 (PRO-910)
     files += [gold_file] if gold_file else []
-    stage_line = gate_reached(ctx.pursuit["id"], "gold") if gold else ""
+    stage_line = (gate_reached(ctx.pursuit["id"], "gold") if gold else "") or red_stage
     total = sum(p.get("changes", 0) for p in passes)
     lines = [f"{p['reviewer']}: " + (f"{p['changes']} {'change' if p['changes'] == 1 else 'changes'} proposed" if p["status"] == "done"
                                      else "failed") for p in passes]
-    lines += [gold_line, *([stage_line.removeprefix("- ")] if stage_line else [])]
+    lines += [*([red_line] if red_line else []), gold_line, *([stage_line.removeprefix("- ")] if stage_line else [])]
     return StepResult(summary=bullets(lines, limit=8), files=files,
                       content={"document": "\n\n".join(documents), "passes": passes, "changes": total, "gold_team": gold,
                                "question": QUESTIONS["reviews"]})

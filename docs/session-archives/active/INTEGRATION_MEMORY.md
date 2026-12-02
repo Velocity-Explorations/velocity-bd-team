@@ -15,7 +15,7 @@ portal content.
 ### What Was Done
 - Shaun's round, #204 to #214 (PRO-889, PRO-891 to PRO-900): Home is three cards and records nothing; Calls, Top 10 is the live ranking by fit; Drafting has the seven-gate review stage, a blocker and Stop (migration 023, applied); Results counts each submission once, with the period's measures, a result filter and a quarter chart; Automation leads with Fit review. Package, answers and where the code differs: docs/design/shaun-round/.
 - docs/plans/color-team.md rewritten around the seven gates of Shaun's white paper (#215, PRO-890); the paper stays out of the repo.
-- Color team steps 1 to 4 and the Blue team, Gold team and White glove gates (#219 onward, PRO-903 to PRO-910): the Blue team reviews Alignment's win themes; the Gold team recommends submit, fix first or no-bid after Reviews; the White glove reviews delivery at the end of Final checks; each role's prompt in `drafting/roles/`; the Outline ends with a Pink team review; the First draft splits among technical, management and past performance writers when the outline gives them sections, and the Outline card names each section's writer. Step 4 (PRO-907): the Pink team's review moves the draft's review stage forward to Pink team.
+- Color team steps 1 to 4 and the Blue team, Red team, Gold team and White glove gates (#219 onward, PRO-903 to PRO-911): the Blue team reviews Alignment's win themes; the two evaluators score as the Red team, recording deficiencies; the Gold team recommends submit, fix first or no-bid after Reviews; the White glove reviews delivery at the end of Final checks; each role's prompt in `drafting/roles/`; the Outline ends with a Pink team review; the First draft splits among technical, management and past performance writers when the outline gives them sections, and the Outline card names each section's writer. Step 4 (PRO-907): the Pink team's review moves the draft's review stage forward to Pink team.
 - Register: the undated rows whose folder names carry a date got it in the sheet, with David's OK, then a sync (PRO-897). The sync steps give a draft's folder no starter row (#216, PRO-901) and name it as a draft (#217, PRO-902).
 - Linear's GitHub link does not track this repo's PRs: tickets go to In Review and Merged by hand, with the PR attached.
 
@@ -34,7 +34,7 @@ portal content.
 
 ### In Progress
 - PRO-897 (Blocked): the submitted dates of three Vulcan SOF rows, from David or the Vulcan portal; then sync.
-- Shaun refines which call types go in each ranking tab (RK2). PRO-889 to PRO-910 are Merged; Done is David's after he observes them. The color team's open questions are in the review doc's Decisions checklist for Shaun.
+- Shaun refines which call types go in each ranking tab (RK2). PRO-889 to PRO-911 are Merged; Done is David's after he observes them. The color team's open questions are in the review doc's Decisions checklist for Shaun.
 - No pursuit has reached the Outline yet: the first to get there is the first live run of the Pink team, the stage move and the volume writers.
 
 ### Blockers

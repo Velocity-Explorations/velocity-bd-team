@@ -21,6 +21,7 @@ import {
   ratingTone,
   RECOMMENDATIONS,
   REQUIREMENT_ROWS,
+  deficiencyList,
   reviewLine,
   REVIEWERS,
   sectionWriters,
@@ -186,6 +187,13 @@ test("the result expected by date the Submit gate starts with: the pursuit's, th
     { date: "2027-03-01", note: "About 90 days after the deadline. Change it if the solicitation says otherwise." });
   assert.deepEqual(expectedDefault({ pursuit: null, pursuitSource: null, discovery: null, due: "30 OCT 2026 : 21:59 MDT" }),
     { date: "", note: "The deadline does not give a date to count from; set one." });
+});
+
+test("an evaluator's deficiencies come as a list, whatever shape the rating stored (PRO-911)", () => {
+  assert.deepEqual(deficiencyList(["No baseline (page 4)", "", "  "]), ["No baseline (page 4)"]);
+  assert.deepEqual(deficiencyList("No resume for the PI"), ["No resume for the PI"]);
+  assert.deepEqual(deficiencyList(undefined), []);
+  assert.deepEqual(deficiencyList(null), []);
 });
 
 test("the Outline card names each section's writer only when more than one volume writer has sections (PRO-906)", () => {
