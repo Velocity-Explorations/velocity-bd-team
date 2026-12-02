@@ -140,6 +140,24 @@ kept in a cookie for that browser, and Reset to defaults clears it. By default T
 filter's match strength, is hidden (PRO-555). `tests/test_dashboard_settings.py` checks the dialog
 against a running dashboard, the same way.
 
+## The live ranking
+
+Shaun's round (spec RK1 to RK6, PRO-893) ranks calls live by fit score; the Monday brief and /brief keep their own
+frozen Top 10. `lib/ranking.ts` holds the rule and `lib/queries.ts` rankingCandidates reads its calls: every open
+call with a fit score, with its days left and whether it has a pursuit.
+
+- The pool (RK1): open (not flagged closed, deadline not passed), a fit score that does not rule the call out
+  (David, 2 Dec 2026), no team decision, no pursuit, a call rather than an umbrella or announcement, and more than 7
+  days from its deadline. A call with no deadline stays in. `poolExclusion` names the reason a call is out.
+- The groups (RK2): `TYPE_GROUPS` maps the portal's type to Proposals, RFIs or Events (David's interim mapping of
+  2 Dec 2026, which Shaun refines; edit that table). Presolicitations, special notices, the SBIR and STTR cycles and
+  any type not listed rank under All only.
+- The order (RK3): fit score, highest first; then the nearest deadline, a call with none after any date; then the
+  newest; then the id. Show top is 5, 10, 15 or 20 (`?top=`, 10 by default); the tab is `?group=`, Proposals by
+  default.
+- This week's pool (RK6), weeks starting Monday in the dashboard's time zone: carried over, new, dropped (its days
+  left reached 7 this week) and pursued (its decision became Pursue this week).
+
 ## Start the draft and the draft badges
 
 Start the draft (P6, PRO-576) opens a dialog from a pursued call's Start the draft button on To
