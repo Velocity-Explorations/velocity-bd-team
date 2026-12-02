@@ -393,7 +393,8 @@ Every count leaves placeholders out (`text_words` in `drafting/steps.py`), since
 On 2 Nov a final version ran 5,320 words, 1,110 of them inside 92 placeholders; its own text, 4,210 words, fit
 13 pages.
 
-- **First draft:** writes to the budget, section by section.
+- **First draft:** writes to the budget, section by section. Each volume writer is also told its own sections'
+  share (PRO-905).
 - **Compliance check:** writes to it too, and sees the draft's length against it.
 - **Reviewers:** see the length too, and what the changes earlier reviewers proposed would make it. They must
   pay for any addition with a cut when the draft is over. In the 1 Nov rerun their changes had added about

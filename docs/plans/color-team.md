@@ -1,12 +1,13 @@
 # Color team: seven gates and the role agents behind them
 
-Proposal, 18 Nov 2026; rewritten on 2 Dec 2026 to follow Shaun's color team white paper (PRO-890). **No gate's agent
-is built yet.** What is built is the review stage on each draft (spec RS1, Proposals, Drafting), which its owner sets by
-hand and which follows these seven gates in this order, and the first step below: each role's text in its own file.
+Proposal, 18 Nov 2026; rewritten on 2 Dec 2026 to follow Shaun's color team white paper (PRO-890). What is built: the
+review stage on each draft (spec RS1, Proposals, Drafting), which its owner sets by hand and which follows these seven
+gates in this order, and the first three steps below: each role's text in its own file, the Pink team's review of the
+outline, and the volume writers of the First draft. The other gates' agents are not built yet.
 
 On 2 Dec 2026 David chose Shaun's white paper on Shipley-style color reviews as the guide for the color team review
 process and for each color team agent. The paper stays outside this public repo; this plan restates its gates in our
-own words. Building the agents waits on David's go-ahead. Until then the single Writer stays as it is.
+own words. Each step is built once David gives it the go-ahead; he gave it for steps 1 to 3 on 2 Dec 2026.
 
 ## The rule every gate follows
 
@@ -33,11 +34,12 @@ A pursuit runs as a list of steps (`drafting/steps.py`), each queued for the wor
 10. Final checks
 11. **Submit** (a gate)
 
-Each step is one model call whose system prompt already names a role: a senior BD analyst, a capture strategist, a
+Most steps are one model call whose system prompt already names a role: a senior BD analyst, a capture strategist, a
 capture manager, a proposal writer, the evaluators, a compliance reviewer. Since 2 Dec 2026 the twelve role texts the
-code held live in `drafting/roles/`, one file each (PRO-903). So the roles exist in
-words, but one Writer plays them all in turn. No role keeps its own checklist, its own standards, or what it learned on
-the last pursuit.
+code held live in `drafting/roles/`, one file each (PRO-903); the Outline ends with the Pink team's review (PRO-904);
+and the First draft is written by three volume writers when the outline gives them sections (PRO-905). So the roles
+exist in words, and one Writer still plays them all in turn. Only the Pink team and the volume writers have a checklist
+of their own, and no role keeps what it learned on the last pursuit.
 
 ## The seven gates
 
@@ -174,7 +176,7 @@ finishes, the worker queues the next, and `pursuit_events` keeps who did what an
 
 1. Alignment, reviewed by the Blue team; then the Black hat. A person decides Go or no-go.
 2. The Outline, then the Pink team.
-3. The volume writers, side by side, one worker job per volume, assembled into Draft v1.
+3. The volume writers, each on its own sections, assembled into Draft v1 (built inside the First draft, PRO-905).
 4. The Compliance check, then the Red team's scored suggestions; the owners' revisions make Draft v2.
 5. The Green team on the price.
 6. The Gold team's recommendation; a person decides.
@@ -213,7 +215,14 @@ The 9 Nov review named two, and the gates keep them:
 2. Add the Pink team review after the Outline. **Built** on 2 Dec 2026 (PRO-904) as a pass at the end of the Outline
    step, as David chose: the review is saved beside the outline and its pass or gaps show on the Outline card; the
    owner still approves the outline, and the review stage stays theirs to move.
-3. Split the first draft into volume writers.
+3. Split the first draft into volume writers. **Built** on 2 Dec 2026 (PRO-905) inside the First draft step. The
+   Outline names each section's writer: technical, management or past performance; for an outline that names none, the
+   section's title decides, and the technical volume writer takes whatever no other writer owns. Each writer drafts its
+   own sections in turn, under its role file (`technical-writer.md`, `management-writer.md`,
+   `past-performance-writer.md`) after the reference proposal writer's text, and Draft v1 puts them together in the
+   outline's order after one title page. When one writer has every section, the draft runs in one call as before. The
+   writers run in turn rather than as separate worker jobs, the shape David chose for the Pink team; separate jobs
+   could let them run side by side later.
 4. Let each gate, once built, move the draft's review stage.
 
 Each is one pull request.
