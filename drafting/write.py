@@ -618,6 +618,48 @@ def _ratings(found: Any) -> list[dict[str, str]]:
             ] if isinstance(found, list) else []
 
 
+GOLD_SYSTEM = prompts.role("gold-team")   # the Gold team's recommendation at the end of Reviews (drafting/roles/)
+GOLD_TOKENS = 4000
+GOLD_WORDS = {"submit": "submit", "fix_first": "fix first", "no_bid": "no-bid"}
+
+
+def gold_team(ctx: StepContext, current: str, passes: list[dict[str, Any]],
+              documents: list[str]) -> tuple[dict[str, str] | None, dict[str, Any] | None, str]:
+    """Color team gate 6 (PRO-910): after the reviewers, the Gold team weighs what they found, their ratings, the open
+    placeholders, the compliance report, the Go or no-go brief and the time left into one recommendation, submit, fix
+    first or no-bid, with cited reasons and any hard blockers. It runs no new review and gives no new score. Returns its
+    file, what it recommended, and the card's line; a pass that fails says so, and Reviews stands. The decision stays
+    with a person."""
+    _, time_left = _time_left(ctx)
+    ratings = "\n".join(f"- {p['reviewer']}: {r['criterion']}: {r['rating']}"
+                        for p in passes if p["status"] == "done" for r in p.get("ratings") or [])
+    proposed = "\n".join(f"- {p['reviewer']}: " + (f"{p['changes']} changes proposed" if p["status"] == "done" else "failed")
+                         for p in passes)
+    reviewed = "\n\n".join(text[:12_000] for text in documents if text.strip())
+    user = "\n\n".join([time_left, f"THE REVIEWS\n{reviewed or '(no review text)'}", f"THE RATINGS\n{ratings or '(none)'}",
+                        f"THE CHANGES PROPOSED\n{proposed}",
+                        f"OPEN PLACEHOLDERS IN THE DRAFT\n{placeholder_line(placeholder_counts(current))}",
+                        f"THE COMPLIANCE REPORT\n{ctx.earlier('compliance_report.md', 15_000).strip() or '(none saved)'}",
+                        f"THE GO OR NO-GO BRIEF\n{ctx.earlier('go_no_go_brief.md', 10_000).strip() or '(none saved)'}",
+                        call_facts(ctx.record, ctx.today)])
+    system = GOLD_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
+    try:
+        reply = ctx.ask(Prompt(system, user), "gold team review", GOLD_TOKENS)
+    except llm.PhaseError as exc:
+        return None, None, f"Gold team: did not run ({str(exc)[:150]})"
+    document, data = split_reply(reply)
+    saved = ctx.save("gold_team_review.md", document or reply, "Gold team review")
+    said = str(data.get("recommendation") or "").strip().lower().replace(" ", "_").replace("-", "_")
+    recommendation = said if said in GOLD_WORDS else None
+    reasons, blockers = strings(data.get("reasons")), strings(data.get("blockers"))
+    if recommendation is None:
+        return saved, {"recommendation": None, "reasons": reasons, "blockers": blockers}, \
+            "Gold team: read its review; it gave no recommendation the dashboard could read"
+    first = ([*blockers, *reasons] if recommendation == "fix_first" else reasons) or [""]
+    line = f"Gold team: {GOLD_WORDS[recommendation]}" + (f": {first[0]}" if first[0] else "")
+    return saved, {"recommendation": recommendation, "reasons": reasons, "blockers": blockers}, line
+
+
 def reviews(ctx: StepContext) -> StepResult:
     """Step 8 (PW12, PW25): three reviewers in turn (two evaluators who rate each criterion in words, then Velocity's
     leadership) read the newest draft and propose changes, one per row, for the owner to accept, reject or edit.
@@ -656,11 +698,15 @@ def reviews(ctx: StepContext) -> StepResult:
                        "changes": len(changes), "dropped": dropped, "points": strings(data.get("key_points"))})
     if not any(p["status"] == "done" for p in passes):
         raise llm.PhaseError("Reviews: every review pass failed")
+    gold_file, gold, gold_line = gold_team(ctx, current, passes, documents)   # color team gate 6 (PRO-910)
+    files += [gold_file] if gold_file else []
+    stage_line = gate_reached(ctx.pursuit["id"], "gold") if gold else ""
     total = sum(p.get("changes", 0) for p in passes)
     lines = [f"{p['reviewer']}: " + (f"{p['changes']} {'change' if p['changes'] == 1 else 'changes'} proposed" if p["status"] == "done"
                                      else "failed") for p in passes]
-    return StepResult(summary=bullets(lines), files=files,
-                      content={"document": "\n\n".join(documents), "passes": passes, "changes": total,
+    lines += [gold_line, *([stage_line.removeprefix("- ")] if stage_line else [])]
+    return StepResult(summary=bullets(lines, limit=8), files=files,
+                      content={"document": "\n\n".join(documents), "passes": passes, "changes": total, "gold_team": gold,
                                "question": QUESTIONS["reviews"]})
 
 

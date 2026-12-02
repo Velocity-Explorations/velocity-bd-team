@@ -61,7 +61,15 @@ Two to fix.
                                   {{"item": "", "fix": "dropped: no item"}}],
   "portal_steps": ["Sign in to the portal", "Upload the PDF", ""]}}
 {FENCE}"""
-REPLIES = {"building outline": OUTLINE, "pink team review": PINK, "white glove review": WHITE_GLOVE,
+GOLD = f"""# Gold team review
+
+Fix first.
+
+{FENCE}json
+{{"recommendation": "fix first", "reasons": ["Both evaluators rate technical merit Good, citing thin evidence (review 1)"],
+  "blockers": ["Cost realism has no section (compliance report)"]}}
+{FENCE}"""
+REPLIES = {"building outline": OUTLINE, "pink team review": PINK, "white glove review": WHITE_GLOVE, "gold team review": GOLD,
            "drafting response": DRAFT, "compliance check": COMPLIANCE,
            "building checklist": "# Checklist\n- [ ] rates", "formatting document": FINAL,
            "framing the opening": "PLACE 1:\n- the customer's problem\n- our discriminator", "submission packet": PACKET,
@@ -429,7 +437,7 @@ def test_reviews_propose_changes_one_per_row_and_the_evaluators_rate_the_criteri
     ctx = _context(tmp_path, model, "reviews", {**EARLIER, "draft_v2.md": "# Edge AI white paper\n\nClaim 1. Claim 2. Claim 3."})
     result = write.reviews(ctx)
     assert model.labels() == ["review 1 of 3: External evaluator", "review 2 of 3: Second independent evaluator",
-                              "review 3 of 3: Velocity leadership"]
+                              "review 3 of 3: Velocity leadership", "gold team review"]
     rows = lq.step_changes(ctx.step["id"])
     assert [(r["reviewer"], r["section"], r["before_text"], r["after_text"], r["state"]) for r in rows] == [
         ("evaluator_1", "1. Approach", "Claim 1.", "Claim 1, with evidence.", "proposed"),
@@ -442,7 +450,55 @@ def test_reviews_propose_changes_one_per_row_and_the_evaluators_rate_the_criteri
     assert "### Review 3: Internal Velocity leadership" in model.prompt("review 3 of 3: Velocity leadership").system
     assert not (ctx.work_dir / "draft_v3.md").exists()            # the draft changes once the owner has decided
     assert [f["name"] for f in result.files] == ["Review 1, External evaluator", "Review 2, Second independent evaluator",
-                                                 "Review 3, Velocity leadership"]
+                                                 "Review 3, Velocity leadership", "Gold team review"]
+
+
+def test_reviews_end_with_a_gold_team_recommendation(ledger_db: str, tmp_path: Path) -> None:
+    """Color team gate 6 (PRO-910): after the reviewers, the Gold team weighs what they found into one recommendation,
+    submit, fix first or no-bid, with cited reasons and any blockers; it runs no new review. The review stage moves
+    forward to Gold team, and the decision stays with a person."""
+    model = Model()
+    ctx = _context(tmp_path, model, "reviews", {**EARLIER, "compliance_report.md": "## 1. Keyword Verification\n- ok",
+                                               "go_no_go_brief.md": "# Go or no-go brief\nModerate fit.",
+                                               "draft_v2.md": "# Edge AI white paper\n\nClaim 1. Claim 2. Claim 3. [NEEDS INPUT: rates]"})
+    result = write.reviews(ctx)
+    assert model.labels()[-1] == "gold team review"
+    assert result.content["gold_team"] == {
+        "recommendation": "fix_first", "reasons": ["Both evaluators rate technical merit Good, citing thin evidence (review 1)"],
+        "blockers": ["Cost realism has no section (compliance report)"]}
+    assert (ctx.work_dir / "gold_team_review.md").read_text(encoding="utf-8").startswith("# Gold team review")
+    lines = result.summary.splitlines()
+    assert "- Gold team: fix first: Cost realism has no section (compliance report)" in lines
+    assert "- Review stage moved to Gold team" in lines
+    assert lq.get_pursuit(ctx.pursuit["id"])["review_stage"] == "gold"
+    system, user = model.prompt("gold team review")
+    assert "Gold team" in system and "{company_name}" not in system
+    for expected in ("TIME LEFT: 3 days to the deadline, 2026-12-01.", "The evaluation.", "External evaluator: Technical merit: Good",
+                     "Placeholders to fill: 1 NEEDS INPUT", "## 1. Keyword Verification", "Moderate fit.", "Edge AI for C2"):
+        assert expected in user, expected
+    assert steps.count_dashes(system + user) == 0
+
+
+def test_a_gold_team_reply_without_a_recommendation_says_to_read_it(ledger_db: str, tmp_path: Path) -> None:
+    class Unread(Model):
+        def __call__(self, prompt: Prompt, label: str, max_tokens: int) -> str:
+            if label == "gold team review":
+                return "# Gold team review\n\nHard to say."
+            return super().__call__(prompt, label, max_tokens)
+
+    ctx = _context(tmp_path, Unread(), "reviews", {**EARLIER, "draft_v2.md": "# Draft\nClaim 1. Claim 2. Claim 3."})
+    result = write.reviews(ctx)
+    assert result.content["gold_team"] == {"recommendation": None, "reasons": [], "blockers": []}
+    assert "- Gold team: read its review; it gave no recommendation the dashboard could read" in result.summary.splitlines()
+
+
+def test_a_gold_team_that_fails_leaves_the_reviews_standing(ledger_db: str, tmp_path: Path) -> None:
+    ctx = _context(tmp_path, Model(fail={"gold team review"}), "reviews", {**EARLIER, "draft_v2.md": "# Draft\nClaim 1. Claim 2. Claim 3."})
+    result = write.reviews(ctx)
+    assert [p["status"] for p in result.content["passes"]] == ["done", "done", "done"]
+    assert result.content["gold_team"] is None and not (ctx.work_dir / "gold_team_review.md").exists()
+    assert "- Gold team: did not run (gold team review: the model refused this request)" in result.summary.splitlines()
+    assert lq.get_pursuit(ctx.pursuit["id"])["review_stage"] is None   # no review, no move
 
 
 def test_every_step_reads_the_whole_draft_and_a_rewrite_has_room_for_all_of_it(ledger_db: str, tmp_path: Path) -> None:
@@ -485,7 +541,9 @@ def test_a_review_cut_off_before_its_changes_fails_rather_than_proposing_none(le
         ("done", 1, None), ("failed", None, "its answer had no readable list of changes"), ("done", 0, None)]
     assert [r["reviewer"] for r in lq.step_changes(ctx.step["id"])] == ["evaluator_1"]
     assert result.summary.splitlines() == ["- External evaluator: 1 change proposed", "- Second independent evaluator: failed",
-                                           "- Velocity leadership: 0 changes proposed"]
+                                           "- Velocity leadership: 0 changes proposed",
+                                           "- Gold team: fix first: Cost realism has no section (compliance report)",
+                                           "- Review stage moved to Gold team"]
 
 
 def test_a_failed_review_pass_lets_the_others_run(ledger_db: str, tmp_path: Path) -> None:
@@ -638,8 +696,8 @@ def test_drafting_and_review_prompts_keep_open_items_in_the_four_counted_forms(l
     write.draft(ctx)
     write.compliance(ctx)
     write.reviews(ctx)
-    asked = {label: prompt for label, prompt, _ in model.asked if not label.startswith("facts used: ")}
-    assert len(asked) == 5
+    asked = {label: prompt for label, prompt, _ in model.asked if not label.startswith(("facts used: ", "gold team"))}
+    assert len(asked) == 5   # the Gold team writes no proposal text, so it has no placeholders to keep
     for label, prompt in asked.items():
         assert write.PLACEHOLDER_RULE in prompt.user, label
     assert "[NEEDS FACT: ...]" in write.PLACEHOLDER_RULE and "four forms" in write.PLACEHOLDER_RULE
