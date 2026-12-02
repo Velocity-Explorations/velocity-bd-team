@@ -511,10 +511,14 @@ python run.py --portal sam_gov
 ## Proposal Register
 
 The "00 Proposal Register" sheet in the BD Proposal Library Drive folder lists past submissions
-(docs/LIBRARY_CONVENTIONS.md). After rows are filled in or changed, or a folder is added to 02 Submissions, ask
-Claude to "sync the register". It first appends a starter row for any folder without one (submission_id,
-submitted_date and portal from the folder name, no date for a `nodate_` folder, drive_link to the folder) and never changes a row people
-have filled in. Then it reads the sheet and the folder names in 02 Submissions through the Google connectors,
+(docs/LIBRARY_CONVENTIONS.md). After rows are filled in or changed, or a submitted proposal's folder is added to 02
+Submissions by hand, ask Claude to "sync the register". It first appends a starter row for any submitted folder
+without one (submission_id, submitted_date and portal from the folder name, no date for a `nodate_` folder,
+drive_link to the folder) and never changes a row people have filled in. A draft's folder gets none: the worker makes
+it in 02 Submissions at Start the draft, named with the day the draft started, and it has no Register row until the
+worker files the proposal on submission, renames the folder to the day it went in and adds the row itself
+(`drafting/drive.py`). A draft's folder belongs to a pursuit still on Proposals, Drafting and has nothing in its
+`01_submitted/`; the sync lists it among the folders with no row, which is expected. Then it reads the sheet and the folder names in 02 Submissions through the Google connectors,
 writes them to
 `data/library/register_rows.json` and `data/library/folders.json`, and runs
 

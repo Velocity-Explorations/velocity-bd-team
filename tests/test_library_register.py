@@ -137,3 +137,15 @@ def test_the_cli_syncs_from_the_files_the_connectors_wrote(ledger_db: str, tmp_p
     assert "1 row synced" in printed and "0 problems" in printed
     rows_file.write_text(json.dumps({"values": [HEADER, row(submission_id=VIGILANT, portal="vulcan")]}), encoding="utf-8")
     assert register.main(["sync", "--rows", str(rows_file), "--folders", str(folders_file)]) == 1
+
+
+def test_the_docs_leave_a_drafts_folder_without_a_register_row() -> None:
+    """PRO-901: the worker makes a draft's folder in 02 Submissions at Start the draft and adds its Register row only when
+    it files the submission, so the sync steps add starter rows only for submitted folders."""
+    root = Path(__file__).resolve().parent.parent
+    runbook = (root / "docs" / "RUNBOOK.md").read_text(encoding="utf-8")
+    conventions = (root / "docs" / "LIBRARY_CONVENTIONS.md").read_text(encoding="utf-8")
+    for doc in (runbook, conventions):
+        assert "draft's folder" in doc
+        assert "no Register row until" in doc
+    assert "appends a starter row for any folder without one" not in runbook
