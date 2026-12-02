@@ -1,0 +1,66 @@
+"""Each drafting role's prompt lives in its own file (color team plan, step 1, PRO-903): drafting/roles/<role>.md holds
+the role's text exactly, and the code reads it from there. tests/test_drafting_prompts.py still proves every word matches
+the reference pipeline, so moving the texts changed none of them."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from drafting import prompts, write
+from tests.drafting_reference import DASHES
+
+ROLES = Path(prompts.__file__).resolve().parent / "roles"
+
+# role file: the text it holds, read through the module that uses it
+ROLE_TEXTS = {
+    "bd-analyst": lambda: prompts.REQUIREMENTS_SYSTEM_PROMPT,
+    "capture-strategist": lambda: prompts.ALIGNMENT_SYSTEM_PROMPT,
+    "proposal-strategist": lambda: prompts.OUTLINE_SYSTEM_PROMPT,
+    "proposal-writer": lambda: prompts.DRAFT_SYSTEM_PROMPT,
+    "evaluator": lambda: prompts.REVIEW_PASSES[0]["system"],
+    "second-evaluator": lambda: prompts.REVIEW_PASSES[1]["system"],
+    "leadership-reviewer": lambda: prompts.REVIEW_PASSES[2]["system"],
+    "credibility-reviewer": lambda: prompts.REVIEW_PASSES[3]["system"],
+    "compliance-checker": lambda: prompts.COMPLIANCE_SYSTEM_PROMPT,
+    "compliance-reviewer": lambda: prompts.CHECKLIST_SYSTEM_PROMPT,
+    "formatter": lambda: prompts.FORMAT_SYSTEM_PROMPT,
+    "editor": lambda: write.TIGHTEN_SYSTEM,
+}
+
+
+@pytest.mark.parametrize("name", sorted(ROLE_TEXTS))
+def test_each_role_has_its_file_and_the_code_reads_it(name: str) -> None:
+    path = ROLES / f"{name}.md"
+    assert path.is_file(), path
+    raw = path.read_text(encoding="utf-8")
+    assert raw.endswith("\n") and not raw.endswith("\n\n"), "one newline at the end, as the loader expects"
+    assert prompts.role(name) == raw[:-1] == ROLE_TEXTS[name]()
+
+
+def test_the_roles_folder_holds_only_the_listed_roles_and_its_readme() -> None:
+    assert sorted(p.stem for p in ROLES.glob("*.md") if p.name != "README.md") == sorted(ROLE_TEXTS)
+    readme = (ROLES / "README.md").read_text(encoding="utf-8")
+    for name in ROLE_TEXTS:
+        assert f"`{name}.md`" in readme, name
+
+
+def test_the_role_texts_left_the_code() -> None:
+    """The texts are read from the files, so none of them is written out in prompts.py or write.py any more."""
+    for module in (prompts, write):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        for name, text in ROLE_TEXTS.items():
+            opening = text().split("\n", 1)[0][:60]
+            assert opening not in source, (module.__name__, name)
+
+
+def test_the_role_files_have_no_dashes() -> None:
+    for path in ROLES.glob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        assert not any(d in text for d in DASHES), path.name
+
+
+def test_a_missing_role_says_which_file() -> None:
+    with pytest.raises(FileNotFoundError, match=re.escape("no-such-role.md")):
+        prompts.role("no-such-role")

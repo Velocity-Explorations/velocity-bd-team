@@ -185,10 +185,7 @@ def budget_for(pursuit_id: int) -> Budget | None:
     return Budget(pages, tuple((title, share) for title, share in shares if title and share))
 
 
-TIGHTEN_SYSTEM = ("You are an editor at Velocity Explorations, cutting a proposal draft to its page budget. Cut, never add: "
-                  "keep every section and heading in order, every fact, figure, name, date and table row, and every "
-                  "bracketed placeholder exactly as written. Cut first what the draft says twice, then hedges, restated "
-                  "points and filler, then long sentences. Give back the whole draft and nothing else.")
+TIGHTEN_SYSTEM = prompts.role("editor")   # the editor cuts a draft to its page budget (drafting/roles/editor.md)
 
 
 def _headings(text: str) -> int:

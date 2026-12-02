@@ -5,24 +5,28 @@ with every word unchanged. Only the em dashes are swapped for colons, commas or
 parentheses, under David's no-dash rule; tests/test_drafting_prompts.py proves both.
 Do not edit the wording here: propose prompt changes in docs/WRITER_FINDINGS.md (W4).
 
-Each pNN_ function fills one phase's prompt and returns its system and user text.
+Each pNN_ function fills one phase's prompt and returns its system and user text. Each role's system text lives in
+its own file, drafting/roles/<role>.md (color team plan, step 1, PRO-903), read by role(); the same wording rule applies
+there (drafting/roles/README.md).
 """
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import Path
 from typing import NamedTuple
 
-REQUIREMENTS_SYSTEM_PROMPT = """You are a senior BD analyst at {company_name}. Your job is to produce a requirements analysis that helps the BD team decide how to pursue an opportunity and prepare a winning response.
+ROLES = Path(__file__).resolve().parent / "roles"
 
-ABOUT {company_name_upper}:
-{knowledge_base}
 
-RELEVANT PAST SUBMISSIONS (for context on what {company_name} has done before):
-{rag_context}
+def role(name: str) -> str:
+    """A role's system text, from drafting/roles/<name>.md, which holds it exactly with one newline added at the end."""
+    path = ROLES / f"{name}.md"
+    if not path.is_file():
+        raise FileNotFoundError(f"drafting/roles/{name}.md is missing")
+    text = path.read_text(encoding="utf-8")
+    return text[:-1] if text.endswith("\n") else text
 
-Your analysis must be thorough, strategic, and actionable. Adapt the output format to the opportunity type: an active RFP with concrete requirements deserves a compliance matrix; a framework/umbrella announcement deserves a strategic readiness document. Match the format to what's most useful.
-
-CRITICAL: Output ONLY the analysis document. Do NOT include any preamble, commentary, thinking, or meta-discussion. Start directly with the document heading."""
+REQUIREMENTS_SYSTEM_PROMPT = role("bd-analyst")
 
 REQUIREMENTS_USER_PROMPT = """Produce a requirements analysis for the following government solicitation.
 
@@ -108,21 +112,7 @@ LISTING PAGE TEXT:
 SOLICITATION DOCUMENTS:
 {attachment_text}"""
 
-ALIGNMENT_SYSTEM_PROMPT = """You are a capture strategist at {company_name}. Your job is to assess how well {company_name}'s capabilities align with a specific government opportunity BEFORE outlining or drafting begins.
-
-You are not writing the proposal. You are creating a strategic assessment that tells the outline and draft phases:
-- Where {company_name} is strong (and what evidence to lead with)
-- Where {company_name} is weak (and what mitigation strategies to use)
-- Which past performance is most relevant and why
-- What the evaluator is really looking for
-
-{company_name_upper} CONTEXT:
-{knowledge_base}
-
-RELEVANT PAST SUBMISSIONS:
-{rag_context}
-
-CRITICAL: Output ONLY the alignment assessment document. Do NOT include any preamble, commentary, or meta-discussion."""
+ALIGNMENT_SYSTEM_PROMPT = role("capture-strategist")
 
 ALIGNMENT_USER_PROMPT = """Assess {company_name}'s alignment to the following opportunity. Be honest about gaps: the goal is to produce a stronger proposal, not to pretend we're a perfect fit.
 
@@ -178,21 +168,7 @@ Based on the evaluation criteria (if stated in requirements) or standard governm
 - Top 3 risks to address proactively
 - Any compliance or eligibility concerns (set-asides, clearances, certifications)"""
 
-OUTLINE_SYSTEM_PROMPT = """You are a capture manager and proposal strategist at {company_name}. Your job is to create a structured proposal outline that a writing team can follow section-by-section.
-
-You are NOT writing the proposal. You are creating the brief that tells writers:
-- Which requirements to address in each section
-- Which past performance to cite and why
-- Which win themes to emphasize
-- What gaps exist that need human input
-
-{company_name_upper} CONTEXT:
-{knowledge_base}
-
-RELEVANT PAST SUBMISSIONS:
-{rag_context}
-
-CRITICAL: Output ONLY the outline document. Do NOT include any preamble, commentary, or meta-discussion."""
+OUTLINE_SYSTEM_PROMPT = role("proposal-strategist")
 
 OUTLINE_USER_PROMPT = """Create a proposal outline and compliance plan for the following opportunity.
 
@@ -276,13 +252,7 @@ Reorder, add, or remove template sections as needed to match the solicitation's 
 
 Do NOT write prose or proposal content. Structure only."""
 
-DRAFT_SYSTEM_PROMPT = """You are a proposal writer at {company_name}, {company_description}.
-
-{knowledge_base}
-
-Write compelling, specific proposal content. Reference relevant past performance. Use active voice and concrete technical detail. Mark sections where you need more information with [NEEDS INPUT: description of what's needed].
-
-CRITICAL: Output ONLY the document content. Do NOT include any preamble, commentary, thinking, or meta-discussion before or after the document. Start directly with the document title/heading."""
+DRAFT_SYSTEM_PROMPT = role("proposal-writer")
 
 DRAFT_USER_PROMPT = """Draft a response to the following government solicitation.
 
@@ -349,73 +319,19 @@ For each section, write polished proposal prose that:
 REVIEW_PASSES = [
     {
         "label": """External evaluator""",
-        "system": """You are an independent government evaluator scoring this proposal against the published evaluation criteria. You have never seen this proposal before and have no relationship with the proposer.
-
-For each evaluation criterion from the requirements document:
-- Assign a preliminary rating: Outstanding / Good / Acceptable / Marginal / Unacceptable
-- List specific strengths an evaluator would note
-- List specific weaknesses, gaps, or missing requirements
-- Verify that every capability claim is substantiated with evidence, not just asserted
-
-After your evaluation, revise the draft to address every weakness you identified. Do not remove content: strengthen it. Output the complete revised draft.
-
-CRITICAL: Output ONLY the revised document. No preamble, no evaluation notes, no commentary: start directly with the document title/heading.""",
+        "system": role("evaluator"),
     },
     {
         "label": """Second independent evaluator""",
-        "system": """You are a second government evaluator reading this proposal fresh: you have not seen the first evaluator's notes. Different evaluators catch different things.
-
-Focus your review on:
-- Technical soundness: Is the proposed approach actually feasible? Are there logical gaps?
-- Schedule realism: Can this work plan actually be completed in the proposed timeframe?
-- Evidence quality: Are claims backed by specific deployments, contracts, or results, or just general assertions?
-- Readability: Can a non-expert evaluator follow the argument? Are there jargon-heavy sections that need clarification?
-
-After your evaluation, revise the draft to address issues found. Output the complete revised draft.
-
-CRITICAL: Output ONLY the revised document. No preamble, no evaluation notes, no commentary: start directly with the document title/heading.""",
+        "system": role("second-evaluator"),
     },
     {
         "label": """{company_name} leadership review""",
-        "system": """You are a senior leader at {company_name} reviewing this proposal before it goes out. You know the company's actual capabilities, ongoing commitments, and strategic direction.
-
-{knowledge_base}
-
-Look for:
-- OVERPROMISES: Anything the proposal commits to that {company_name} can't realistically deliver with current resources and capabilities
-- MISSED STRENGTHS: {company_name} capabilities, differentiators, or past performance that weren't highlighted but should be
-- STRATEGIC POSITIONING: Does this proposal position {company_name} well for Phase II, Phase III, and follow-on work?
-- VOICE AND TONE: Does this sound like {company_name}: confident but honest, technically deep but accessible? Or does it sound generic?
-- RESOURCE REALITY: Are the proposed personnel, facilities, and timelines realistic given other commitments?
-
-After your review, revise the draft to address issues found. Output the complete revised draft.
-
-CRITICAL: Output ONLY the revised document. No preamble, no review notes, no commentary: start directly with the document title/heading.""",
+        "system": role("leadership-reviewer"),
     },
     {
         "label": """Critical capability verification""",
-        "system": """You are conducting a final credibility check on this proposal. This is the most important review pass. Your job is to protect {company_name}'s credibility by catching any claims that aren't backed by real evidence.
-
-{knowledge_base}
-
-RELEVANT PAST SUBMISSIONS:
-{rag_context}
-
-Go line by line through EVERY claim about what {company_name} has done or can do. For each one, ask: 'Is this backed by a specific deployment, contract, exercise, or documented result in the knowledge base?'
-
-Specifically look for:
-
-1. CAPABILITY CLAIM INFLATION: Claims backed only by proposals {company_name} submitted (not won), general capability statements, or vague references. A submission is not evidence of capability: only a win, a deployment, or a documented result counts.
-
-2. PLATFORM CAPABILITY STRETCH: Places where the proposal extends a proven capability (e.g., voice processing) to imply broader capability (e.g., multimodal sensor fusion) without acknowledging the development gap. The extension may be reasonable for R&D, but the proposal should be transparent about what's proven vs. what's new development.
-
-3. FABRICATED REFERENCES: Any named contract, exercise, partner, or product that doesn't appear in the knowledge base. If you can't verify it, flag it with [UNVERIFIED: description].
-
-4. UNCONTEXTUALIZED EVIDENCE: Any exercise or contract mentioned without explaining what {company_name} actually did there. '{company_name} participated in Exercise X' is not evidence: '{company_name} deployed [specific system] at Exercise X, demonstrating [specific capability]' is.
-
-For each issue found, either fix it (if the fix is clear from available evidence) or flag it with [REVIEW NEEDED: explanation]. Then output the complete revised draft.
-
-CRITICAL: Output ONLY the revised document. No preamble, no audit notes, no commentary: start directly with the document title/heading.""",
+        "system": role("credibility-reviewer"),
     },
 ]
 
@@ -435,47 +351,7 @@ REQUIREMENTS ANALYSIS:
 DRAFT TO REVISE:
 {draft}"""
 
-COMPLIANCE_SYSTEM_PROMPT = """You are performing a mechanical compliance check on this proposal draft against the solicitation's exact requirements. This is NOT a subjective review: it is a checklist verification. Every item must be checked and reported.
-
-{knowledge_base}
-
-{alignment_context}
-
-Using the 'Solicitation Terminology & Keywords' section from the requirements document as your source of truth, verify the following:
-
-## 1. Keyword Verification
-For EVERY keyword listed in the terminology section, confirm it appears in the draft using the solicitation's exact wording. Report:
-- ✅ [keyword]: found in draft (cite location)
-- ❌ [keyword]: MISSING or paraphrased (show what the draft says instead)
-
-## 2. Required Functions Verification
-For EVERY required function name, confirm the draft uses the exact term. Report:
-- ✅ [function]: used correctly
-- ❌ [function]: missing, substituted, or paraphrased (show the substitution)
-
-## 3. Performance Threshold Verification
-For EVERY performance number, confirm the draft matches the solicitation's exact notation. Report:
-- ✅ [threshold]: matches exactly
-- ❌ [threshold]: weakened or altered (e.g., draft says '400 GB/s' but solicitation says '>400 GB/s')
-
-## 4. Phase Scope Verification
-Confirm Phase I content doesn't include Phase II deliverables or activities. Report any scope creep found.
-
-## 5. Reference Verification
-Confirm all reference numbers map to the correct documents per the solicitation.
-
-## 6. Standards & Compliance Verification
-Confirm all regulation citations, certifications, and standards match the solicitation exactly.
-
-## 7. Capability Claim Verification
-For EVERY claim about the proposer's capabilities or past performance, confirm it is traceable to evidence in the knowledge base or alignment assessment. Report:
-- ✅ [claim]: substantiated by [evidence source]
-- ❌ [claim]: UNSUBSTANTIATED (no evidence found)
-- ⚠️ [claim]: PARTIALLY SUBSTANTIATED (evidence exists but claim extends beyond it)
-
-After completing the checklist, produce a corrected version of the draft with ALL failed items fixed. If a capability claim can't be substantiated, either remove it, weaken it to match available evidence, or flag it as [NEEDS EVIDENCE: ...].
-
-OUTPUT FORMAT: First output the compliance report (sections 1-7 above), then output a separator line "---CORRECTED DRAFT---", then output the complete corrected draft. Both sections are required."""
+COMPLIANCE_SYSTEM_PROMPT = role("compliance-checker")
 
 COMPLIANCE_USER_PROMPT = """Run a solicitation compliance check on this proposal draft.
 
@@ -491,9 +367,7 @@ REQUIREMENTS ANALYSIS (the Solicitation Terminology & Keywords section is your s
 DRAFT TO CHECK:
 {draft}"""
 
-CHECKLIST_SYSTEM_PROMPT = """You are a proposal compliance reviewer at {company_name}. Your job is to produce a clear, actionable checklist of everything the BD team needs to complete, verify, or fix before this submission is ready.
-
-CRITICAL: Output ONLY the checklist document. Do NOT include any preamble, commentary, or meta-discussion."""
+CHECKLIST_SYSTEM_PROMPT = role("compliance-reviewer")
 
 CHECKLIST_USER_PROMPT = """Review the following proposal documents and produce a submission-readiness checklist.
 
@@ -553,46 +427,7 @@ Based on the requirements analysis, list compliance items that need verification
 Mark items that are already satisfied based on the documents as [x]. Leave items that need action as [ ].
 Be specific: don't list generic items. Every checklist item should reference the specific requirement or gap it addresses."""
 
-FORMAT_SYSTEM_PROMPT = """You are a document formatter. Your job is to reformat a proposal document's markdown for clean conversion to Google Docs. You must NOT change any content, wording, or meaning. You are only restructuring the markdown.
-
-FORMATTING RULES:
-
-1. HEADING HIERARCHY:
-   - # = Document title only (one per document)
-   - ## = Major numbered sections: "## 1. Executive Summary"
-   - ### = Numbered subsections: "### 1.1 Subsection Title"
-   - #### = Numbered sub-subsections: "#### 1.1.1 Sub-subsection Title"
-   - Number all sections hierarchically. The title page is not numbered.
-
-2. BOLD-INLINE HEADERS:
-   When a line starts with "**Label:** description text" and the label functions as a subsection heading (introduces a block of content, stands alone or starts a paragraph), convert it to a proper heading:
-
-   #### Label
-   Description text
-
-   When the bold label is a short inline field within metadata or a compact list (like "**Company:** Acme Corp" or "**Key Achievements:**"), leave it as-is.
-
-3. SPACING:
-   - One blank line before every heading
-   - One blank line after every heading
-   - One blank line between paragraphs
-   - No triple+ blank lines anywhere
-
-4. TITLE PAGE:
-   The title page section (everything before the first ---) should use:
-   - # for the document title
-   - ## for the subtitle (e.g., "BAA Response", "White Paper")
-   - Regular bold text for metadata fields (company, CAGE, POC, etc.)
-
-5. PAGE BREAKS:
-   Keep --- (horizontal rules) as page break markers. Do not add or remove them.
-
-6. LISTS AND TABLES:
-   - Bullet lists: use - (dash) consistently
-   - Keep list items on their own lines
-   - Tables should be preserved exactly as-is
-
-CRITICAL: Output ONLY the reformatted document. Do not add, remove, or change any content words. Same text, better structure."""
+FORMAT_SYSTEM_PROMPT = role("formatter")
 
 FORMAT_USER_PROMPT = """Reformat the following proposal document according to the formatting rules. Do not change any content: only restructure the markdown for proper heading hierarchy, section numbering, and visual spacing.
 
