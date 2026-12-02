@@ -7,7 +7,7 @@ The Proposal Library holds every proposal, white paper, RFI response and pitch V
 - `00 README`: this document.
 - `00 Proposal Register`: one row per submission (below).
 - `01 Company Reference/`: what every proposal draws on (the "Velocity Facts" set, built 2026-10-30; every entry has a source, a last-verified date and a Velocity/Hoverslam tag). 00 Company Facts (Doc): legal and registration, overview, mission, differentiators, contract vehicles, boilerplate (short, medium and long), key personnel bios. 01 Past Performance Register (Sheet). 02 Products & Capabilities (Sheet). 03 People (Sheet; work facts only, no personal data). 04 Brand/ (00 Brand Guide, 01 Logos, 02 Templates, 03 Velocity Brand Guidelines.pdf; copies only, originals stay in the Brand drive). 05 Conflicts & Open Questions (Sheet): check it before citing a disputed fact. Win themes: not yet built.
-- `02 Submissions/<submission_id>/`: one folder per submission, named `YYYY-MM-DD_portal_short-title`, for example `2026-03-17_vulcan-sof_vigilant-eagle-27`. The date is the day it was submitted. When that date is not known, the name starts with `nodate` instead: `nodate_portal_short-title`, for example `nodate_sofwerx_field-sensor`. Each holds four folders:
+- `02 Submissions/<submission_id>/`: one folder per submission, named `YYYY-MM-DD_portal_short-title`, for example `2026-03-17_vulcan-sof_vigilant-eagle-27`. The date is the day it was submitted. While a proposal is being drafted, its folder is the draft's folder: the worker makes it at Start the draft, dated the day the draft started, and renames it to the day it went in when it files the submission. When the submission date is not known, the name starts with `nodate` instead: `nodate_portal_short-title`, for example `nodate_sofwerx_field-sensor`. Each holds four folders:
   - `00_solicitation/`: what we responded to: the call, RFP, BAA or topic, and its attachments.
   - `01_submitted/`: exactly what went in.
   - `02_working/`: drafts and working files. The drafting pipeline writes here.
@@ -25,7 +25,7 @@ Name each file for the volume it is, not its version: `technical-volume.pdf`, `c
 
 ## The Register
 
-One row per submission folder. Each row starts with submission_id, submitted_date, portal and drive_link filled in from the folder; people fill in the rest. Dropdowns hold the allowed values. Leave the header row as it is: the sync finds each column by its name and stops if one is missing.
+One row per submitted proposal's folder. A draft's folder has no Register row until the worker files the proposal on submission and adds the row itself, so a sync gives it no starter row. Each row starts with submission_id, submitted_date, portal and drive_link filled in from the folder; people fill in the rest. Dropdowns hold the allowed values. Leave the header row as it is: the sync finds each column by its name and stops if one is missing.
 
 | Column | What it holds |
 |---|---|
