@@ -1,0 +1,28 @@
+# Drafting roles
+
+One file per role: the system text a model is given when it plays that role (color team plan, step 1, PRO-903;
+docs/plans/color-team.md). `drafting/prompts.py` reads each file with `role("<name>")`. A file holds the text exactly,
+ending in one newline that the reader drops; `{company_name}` and the other braces are filled in when a prompt is built.
+
+The wording came over unchanged from the reference pipeline's prompts, apart from the dashes. Do not edit it here:
+propose prompt changes in docs/WRITER_FINDINGS.md (W4). `tests/test_drafting_prompts.py` compares every text with the
+reference, and `tests/test_drafting_roles.py` checks that each file is here and read.
+
+| File | Role | Where it runs | Color team gate it will serve |
+|---|---|---|---|
+| `bd-analyst.md` | the senior BD analyst's requirements analysis | Requirements and checklist (`drafting/qualify.py`); the command-line pipeline | Pink team (the matrix it checks against) |
+| `capture-strategist.md` | the capture strategist's alignment assessment | the command-line pipeline (`drafting/pipeline.py`) | Blue team |
+| `proposal-strategist.md` | the outline and compliance plan | Outline (`drafting/write.py`); the command-line pipeline | Pink team |
+| `proposal-writer.md` | the first draft | First draft (`drafting/write.py`); the command-line pipeline | Red team |
+| `evaluator.md` | review pass 1, an external evaluator | the command-line pipeline | Red team |
+| `second-evaluator.md` | review pass 2, a second evaluator reading fresh | the command-line pipeline | Red team |
+| `leadership-reviewer.md` | review pass 3, a Velocity leader's read | the command-line pipeline | Gold team |
+| `credibility-reviewer.md` | review pass 4, the credibility check | the command-line pipeline | Red team |
+| `compliance-checker.md` | the mechanical compliance check | Compliance check, and its re-check at Final checks (`drafting/write.py`); the command-line pipeline | Pink team, White glove |
+| `compliance-reviewer.md` | the submission-readiness checklist | the command-line pipeline | White glove |
+| `formatter.md` | the markdown formatter | the command-line pipeline | White glove |
+| `editor.md` | cutting a draft to its page budget | the page budget pass (`drafting/write.py`) | White glove |
+
+The workspace's other steps (Discovery, Opportunity summary, Alignment, Go or no-go, Reviews and the Submit gate) build
+their system text in `drafting/steps.py` system_prompt from the proposal skills in `drafting/skills/`; they move to role
+files in a later step of the plan.

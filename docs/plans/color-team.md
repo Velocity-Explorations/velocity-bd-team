@@ -1,8 +1,8 @@
 # Color team: seven gates and the role agents behind them
 
-Proposal, 18 Nov 2026; rewritten on 2 Dec 2026 to follow Shaun's color team white paper (PRO-890). **No agent here is
-built.** What is built is the review stage on each draft (spec RS1, Proposals, Drafting): its owner sets it by hand, and
-it follows these seven gates in this order.
+Proposal, 18 Nov 2026; rewritten on 2 Dec 2026 to follow Shaun's color team white paper (PRO-890). **No gate's agent
+is built yet.** What is built is the review stage on each draft (spec RS1, Proposals, Drafting), which its owner sets by
+hand and which follows these seven gates in this order, and the first step below: each role's text in its own file.
 
 On 2 Dec 2026 David chose Shaun's white paper on Shipley-style color reviews as the guide for the color team review
 process and for each color team agent. The paper stays outside this public repo; this plan restates its gates in our
@@ -33,8 +33,9 @@ A pursuit runs as a list of steps (`drafting/steps.py`), each queued for the wor
 10. Final checks
 11. **Submit** (a gate)
 
-Each step is one model call whose system prompt already names a role (`drafting/prompts.py`): a senior BD analyst, a
-capture strategist, a capture manager, a proposal writer, the evaluators, a compliance reviewer. So the roles exist in
+Each step is one model call whose system prompt already names a role: a senior BD analyst, a capture strategist, a
+capture manager, a proposal writer, the evaluators, a compliance reviewer. Since 2 Dec 2026 the twelve role texts the
+code held live in `drafting/roles/`, one file each (PRO-903). So the roles exist in
 words, but one Writer plays them all in turn. No role keeps its own checklist, its own standards, or what it learned on
 the last pursuit.
 
@@ -206,7 +207,9 @@ The 9 Nov review named two, and the gates keep them:
 
 ## First steps, once approved
 
-1. Move today's prompts into role files with no change in behavior, so the tests stay as they are.
+1. Move today's prompts into role files with no change in behavior, so the tests stay as they are. **Built** on 2 Dec
+   2026 (PRO-903): the twelve role texts in `drafting/prompts.py` and `drafting/write.py` are in `drafting/roles/`, read
+   by `prompts.role()`, word for word as before. The steps that build their text in `drafting/steps.py` move later.
 2. Add the Pink team review after the Outline.
 3. Split the first draft into volume writers.
 4. Let each gate, once built, move the draft's review stage.
