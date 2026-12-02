@@ -12,6 +12,7 @@ Everything needed to redesign the BD triage dashboard in the Velocity Theme, kep
 | [handover-discovery.md](handover-discovery.md) | What exists in the code today, with file and line citations |
 | [dashboard-build-prompts.md](dashboard-build-prompts.md) | Superseded by the handoff and the plan: the earlier prompts for Claude Design and Claude Code |
 | [topbar-animation/](topbar-animation/README.md) | The brief for Claude Design to ideate a looping animation in the top bar (9 Nov 2026), with screenshots of the bar today |
+| [shaun-round/](shaun-round/README.md) | Shaun's round of updates, 2 Dec 2026: six boards, screenshots, the assumptions with David's [answers](shaun-round/ANSWERS.md), a data map and a build plan. Every value in it is sample data |
 
 ## Reading order for a design
 

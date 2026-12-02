@@ -1,0 +1,2114 @@
+/* BD Team theme for the design canvas.
+   Copied from the live dashboard, Velocity-Explorations/velocity-bd-team at 76f087f (30 Nov 2026):
+   the tokens from dashboard/app/theme.css as they are, then the rules these boards use from
+   dashboard/app/globals.css as they are. Fonts load from fonts/, copies of the live app's own files.
+   The mockup additions at the end are new and marked as such. */
+
+/* Fonts: the live app's own files (dashboard/public/fonts), loaded as theme.css loads them. */
+@font-face { font-family: 'Inter Tight'; src: url('fonts/InterTight-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Inter Tight'; src: url('fonts/InterTight-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Inter Tight'; src: url('fonts/InterTight-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Chakra Petch'; src: url('fonts/ChakraPetch-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Chakra Petch'; src: url('fonts/ChakraPetch-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Chakra Petch'; src: url('fonts/ChakraPetch-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Chakra Petch'; src: url('fonts/ChakraPetch-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+:root {
+  color-scheme: dark;
+
+  /* tokens-app.css */
+  /* Ground and lines */
+  --ground: #1E1E1E; --surface: #262626; --surface-raised: #2E2E2E; --field: #1A1A1A;
+  --line-subtle: #333333; --line: #434343; --line-strong: #555555; --line-hover: #757575;
+  --ink: #F5F5F5; --ink-2: #BEBEBE; --ink-3: #959595; --ink-4: #757575; --accent: #FFCB03;
+  /* Status tones: text, line, wash. Always with the word written. */
+  --good: #80DBA2; --good-line: #3A8357; --good-wash: #182C1F;
+  --caution: #FAB36D; --caution-line: #99642A; --caution-wash: #322314;
+  --conflict: #FFA59D; --conflict-line: #A45953; --conflict-wash: #36201E;
+  --info: #7ECCFF; --info-line: #3977A8; --info-wash: #172836;
+  --neutral: #BEBEBE; --neutral-line: #555555;
+  /* Type for the web (the slide sizes halve) */
+  --type-page: 700 24px/1.15 'Inter Tight', sans-serif;
+  --type-dialog: 600 20px/1.3 'Inter Tight', sans-serif;
+  --type-section: 600 16px/1.3 'Inter Tight', sans-serif;
+  --type-body: 400 14px/1.5 'Inter Tight', sans-serif;
+  --type-row-title: 600 14px/1.35 'Inter Tight', sans-serif;
+  --type-small: 400 13px/1.45 'Inter Tight', sans-serif;
+  --type-detail: 400 12.5px/1.4 'Inter Tight', sans-serif;
+  --type-header: 600 12px/1.3 'Chakra Petch', sans-serif;
+  --type-label: 600 11px/1.35 'Chakra Petch', sans-serif; /* caps, letter-spacing 0.12em */
+  --type-code: 500 12.5px/1.4 'Chakra Petch', sans-serif; /* dates, counts, ids */
+  /* Corners */
+  --radius-chip: 3px; --radius-card: 4px; --radius-panel: 6px;
+  /* Controls */
+  --control-height: 30px; --control-height-small: 28px; --field-height: 34px;
+  --badge-height: 18px; --tag-height: 20px; --count-height: 16px;
+  /* Table */
+  --table-header-min: 36px; --table-header-rule: 2px solid var(--line-subtle); --table-row-rule: 1px solid var(--line-subtle); --table-cell-padding: 12px 10px;
+  /* Menus, dialogs, notices */
+  --menu-border: 2px solid var(--line); --menu-item-height: 28px; --menu-padding: 6px;
+  --dialog-padding: 24px; --dialog-overlay: rgba(0, 0, 0, 0.6);
+  --top-bar-height: 56px; --top-bar-rule: 2px solid var(--line-subtle);
+  --focus-ring: 2px solid var(--accent); --focus-offset: 2px;
+
+  /* card.css */
+  --card-fill: linear-gradient(135deg, #2C2C2C 0%, #262626 45%, #212121 100%);
+  --card-fill-selected: linear-gradient(135deg, #363636 0%, #2E2E2E 45%, #282828 100%);
+  --card-border: #333333;
+  --card-border-hover: #757575;
+  --card-border-selected: #F5F5F5;
+  --card-band-line: #333333;
+  --card-band-selected: #383838;
+  --card-band-line-selected: #555555;
+  --card-accent-bar: #FFCB03;
+  --card-shadow: 4px 6px 14px rgba(0, 0, 0, 0.45);
+  --card-shadow-hover: 6px 10px 22px rgba(0, 0, 0, 0.55);
+  --card-shadow-selected: 4px 6px 16px rgba(0, 0, 0, 0.55);
+  --card-lift: -2px;
+  --card-transition: 140ms ease-out;
+
+  /* The dashboard's own, from the handoff README: button hover fills by function, and the fonts. */
+  --approve: #80DBA2; --approve-active: #5FBF84;
+  --change: #7ECCFF; --change-active: #5CB2EA;
+  --stop: #FFA59D; --stop-active: #E8857C;
+  --font-body: 'Inter Tight', Arial, sans-serif;
+  --font-label: 'Chakra Petch', Arial, sans-serif;
+  --transition: 120ms ease-out;
+}
+
+/* ==================================================================== From globals.css */
+
+/* The BD Team look (PRO-569): dark only, every value from the tokens in theme.css, which copies
+   Claude Design's handoff (docs/design/handoff/velocity-theme). Tabular numerals wherever numbers
+   line up. Every interactive element has a hover state and the accent focus outline. */
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: var(--type-body);
+}
+a {
+  color: var(--ink);
+  text-decoration-color: var(--ink-4);
+  text-underline-offset: 2px;
+  transition: color var(--transition);
+}
+a:hover {
+  color: var(--accent);
+}
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+h1 {
+  font: var(--type-page);
+  margin: 0 0 4px;
+}
+h2 {
+  font: var(--type-section);
+  margin: 0 0 8px;
+}
+main h2 {
+  margin-top: 24px;
+}
+code {
+  font: var(--type-code);
+  overflow-wrap: anywhere;
+}
+.muted {
+  color: var(--ink-3);
+}
+.num,
+.when,
+table,
+.stats dd,
+.counts {
+  font-variant-numeric: tabular-nums;
+}
+/* Dates, counts and ids in Chakra Petch 500. */
+.num,
+.when {
+  font-family: var(--font-label);
+  font-weight: 500;
+}
+.when,
+td.num,
+td.nowrap {
+  white-space: nowrap;
+}
+td.when {
+  min-width: 7rem;   /* room for a date, so a narrow window breaks it before the time */
+  white-space: normal;
+}
+/* ------------------------------------------------------------------ top bar */
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  min-height: var(--top-bar-height);
+  padding: 0 24px;
+  background: var(--ground);
+  border-bottom: var(--top-bar-rule);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 13px/1 var(--font-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-decoration: none;
+}
+.topbar nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: stretch;
+  gap: 0 20px;
+}
+.topbar nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(var(--top-bar-height) - 2px);
+  margin-bottom: -2px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-2);
+  font: 400 14px/1 var(--font-body);
+  text-decoration: none;
+}
+.topbar nav a:hover {
+  color: var(--ink);
+}
+.topbar nav a.active {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.topbar nav a.active svg {
+  color: var(--accent);
+}
+/* ---------------------------------------------------------------- top bar themes
+   Deep field (default), Line clear, Ground drift (David, 9 Nov 2026), from the Claude Design handoff in
+   docs/design/topbar-animation/handoff/bar-themes (bar-themes.css), after the .topbar rules as it asks. The bar's
+   foot rule is .topbar's own border-bottom, painted with its background and so under the layer, as the handoff
+   wants of a rule; the yellow underline is each section link's border, which paints above the layer like the rest
+   of the bar. */
+
+.topbar {
+  /* The handoff's tokens, mapped to theme.css with its fallbacks kept. Its hairline (#333333) is --line-subtle here;
+     this theme's --line is #434343. */
+  --fx-ink: var(--ink, #F5F5F5);
+  --fx-line: var(--line-subtle, #333333);
+  --fx-accent: var(--accent, #FFCB03);
+  --fx-ground: var(--ground, #1E1E1E);
+  position: relative;
+  isolation: isolate; /* effects paint above the ground, below all bar content */
+  /* Not in the handoff: the isolation makes the bar a layer of its own, which would trap the account menu under the
+     page below it. At the menus' own z-index (.menu-body) the bar's menus open over the page again, still under Ask
+     Grok (40) and tooltips (50). */
+  z-index: 20;
+}
+/* A count in the bar: what is waiting for the viewer. */
+.count-chip {
+  display: inline-flex;
+  align-items: center;
+  height: var(--count-height);
+  padding: 0 4px;
+  border-radius: var(--radius-chip);
+  background: var(--accent);
+  color: var(--ground);
+  font: 700 11px/1 var(--font-label);
+}
+main {
+  padding: 16px 24px 32px;
+}
+/* Read by screen readers, not shown: each page's title, since the pressed view card names it. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.brand img {
+  display: block;
+  height: 16px;
+  width: auto;
+}
+.topbar nav a svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+/* ------------------------------------------------------------------ Ask Grok (David, 7 Nov 2026) */
+
+/* The header's button sits at the right, just before the account menu. */
+.ask-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  margin-left: auto;
+  padding: 0 12px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  color: var(--ink);
+  font: 600 13px/1 var(--font-body);
+}
+.ask-button + details.account {
+  margin-left: 8px;
+}
+.ask-button svg {
+  width: 15px;
+  height: 15px;
+}
+/* ------------------------------------------------------------------ account menu */
+
+/* The account button: initials, the name and Deciding; the accent line while its menu is open. */
+details.account {
+  margin-left: auto;
+}
+.account-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 8px 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  transition: border-color var(--transition), background-color var(--transition);
+}
+.account-button:hover {
+  background: var(--surface);
+  border-color: var(--line);
+}
+details.account[open] > .account-button {
+  border-color: var(--accent);
+}
+.account-button svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+.initials {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: var(--line);
+  border-radius: var(--radius-card);
+  color: var(--ink);
+  font: 700 12px/1 var(--font-label);
+}
+.initials.big {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+}
+.initials.small {
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+}
+.account-who {
+  display: grid;
+  line-height: 1.2;
+}
+.account-name {
+  font: 600 13px/1.2 var(--font-body);
+  color: var(--ink);
+}
+.account-role {
+  font: 400 11px/1.2 var(--font-label);
+  color: var(--ink-3);
+}
+.account-role.cannot {
+  color: var(--conflict);
+}
+details.account .menu-body {
+  left: auto;
+  right: 0;
+  width: 260px;
+}
+/* Not relevant on a call Claude liked opens its reasons (lib/decide.ts NOT_RELEVANT_REASONS) inside the Decide menu. */
+.menu-body .reason-menu > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--menu-item-height);
+  padding: 0 8px;
+  border-radius: var(--radius-chip);
+  list-style: none;
+  cursor: pointer;
+}
+.menu-body .reason-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.menu-body .reason-menu > summary:hover {
+  background: var(--surface-raised);
+}
+.menu-body .reason-menu > summary svg {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+}
+.menu-body .reason-body input[type="text"] {   /* over td.decide's full-width inputs */
+  box-sizing: border-box;
+  width: calc(100% - 8px);
+  height: var(--control-height-small);
+  margin: 4px 0 2px 8px;
+  font-size: 12.5px;
+}
+/* A menu item that acts (Table settings, a name, Log out): 28px, full width, like a link item. */
+.menu-body button.menu-item {
+  justify-content: flex-start;
+  width: 100%;
+  height: var(--menu-item-height);
+  padding: 0 8px;
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius-chip);
+  font: var(--type-small);
+}
+.menu-body button.menu-item:hover {
+  background: var(--surface-raised);
+  border-color: transparent;
+}
+.menu-body button.menu-item:focus-visible {
+  outline-offset: -2px;
+}
+/* ------------------------------------------------------------------ view cards row */
+
+.view-cards {
+  margin: 0 0 16px;
+}
+.vt-card__label svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+/* A plain line under the cards, with its count at the right (Automation's pages). */
+.lead-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+}
+.lead-line p {
+  margin: 0;
+  max-width: 60rem;
+}
+/* ------------------------------------------------------------------ buttons */
+
+button,
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-height);
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  font: 600 13px/1 var(--font-body);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--transition), border-color var(--transition), color var(--transition);
+}
+button:hover,
+.btn:hover {
+  background: var(--surface-raised);
+  border-color: var(--line-hover);
+  color: var(--ink);
+}
+button:disabled,
+button:disabled:hover {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--line-strong);
+  cursor: default;
+}
+button svg,
+.btn svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+/* Primary: one per area (Save, Apply, Approve). Never the accent. */
+.btn-primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ground);
+}
+.btn-primary:hover {
+  background: #FFFFFF;
+  border-color: #FFFFFF;
+  color: var(--ground);
+}
+.btn-destructive {
+  background: transparent;
+  border-color: var(--conflict-line);
+  color: var(--conflict);
+}
+/* Text button: Clear filters, Reset to defaults, Add a note. */
+.btn-text,
+.btn-text:hover {
+  height: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-4);
+  text-underline-offset: 2px;
+}
+.btn-text:hover {
+  color: var(--accent);
+}
+/* ------------------------------------------------------------------ fields */
+
+input,
+select,
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+input[type="text"],
+input[type="search"],
+select,
+textarea {
+  height: var(--control-height);
+  padding: 0 10px;
+  background: var(--field);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  font: var(--type-small);
+  transition: border-color var(--transition);
+}
+textarea {
+  height: auto;
+  padding: 6px 10px;
+}
+input[type="text"]:hover,
+input[type="search"]:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--line-hover);
+}
+::placeholder {
+  color: var(--ink-4);
+}
+/* A 16px square with an 8px ink square when ticked. */
+input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  background: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: border-color var(--transition);
+}
+input[type="checkbox"]::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: var(--ink);
+  transform: scale(0);
+  transition: transform var(--transition);
+}
+input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+input[type="checkbox"]:hover {
+  border-color: var(--line-hover);
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* All, Open, Closed: one box, options split by lines, the chosen one on the line colour. */
+.segmented {
+  display: inline-flex;
+  height: var(--control-height);
+  overflow: hidden;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.segmented a {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--ink-2);
+  font: var(--type-small);
+  text-decoration: none;
+  transition: background-color var(--transition), color var(--transition);
+}
+.segmented a + a {
+  border-left: 1px solid var(--line);
+}
+.segmented a:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+.segmented a.active {
+  background: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+.segmented a:focus-visible {
+  outline-offset: -2px;
+}
+/* ------------------------------------------------------------- filter bar and menus */
+
+/* The filters that span the whole table, in a row above it (PRO-558). */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 12px;
+}
+.filter-bar input[type="search"] {
+  width: 260px;
+  max-width: 100%;
+}
+.filter-bar .reset {
+  font: var(--type-small);
+}
+/* The count line, right-aligned, then Table settings at the end. */
+.bar-count {
+  margin: 0 0 0 auto;
+  font: 400 12px/1.3 var(--font-label);
+  color: var(--ink-3);
+}
+/* A menu that opens 4px below its trigger: the bar's Portals and Tag, and each header's filter. */
+details.menu {
+  position: relative;
+}
+details.menu > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+details.menu > summary::-webkit-details-marker {
+  display: none;
+}
+.filter-bar details.menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-height);
+  padding: 0 10px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  color: var(--ink);
+  font: var(--type-small);
+  transition: border-color var(--transition);
+}
+.filter-bar details.menu > summary:hover,
+.filter-bar details.menu[open] > summary {
+  border-color: var(--line-hover);
+}
+.filter-bar details.menu > summary svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+.menu-body {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 13rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--menu-padding);
+  background: var(--card-fill);
+  color: var(--ink);
+  border: var(--menu-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--card-shadow);
+  font: var(--type-small);
+  text-align: left;
+  white-space: normal;
+}
+/* Items 28px; the chosen one 600 weight on the subtle line colour with a 6px ink mark. */
+.menu-body a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--menu-item-height);
+  padding: 0 8px;
+  border-radius: var(--radius-chip);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--transition);
+}
+.menu-body a::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+}
+.menu-body a:hover {
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+.menu-body a.active {
+  background: var(--line-subtle);
+  font-weight: 600;
+}
+.menu-body a.active::before {
+  background: var(--ink);
+}
+.menu-body a:focus-visible,
+.menu-body label.check:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.menu-title {
+  margin: 6px 8px 4px;
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.menu-group + .menu-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-subtle);
+}
+.menu-body form {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.menu-body form > button {
+  align-self: flex-start;
+  margin: 6px 6px 2px;
+}
+.menu-body label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--menu-item-height);
+  padding: 0 6px;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+  transition: background-color var(--transition);
+}
+.menu-body label.check:hover {
+  background: var(--surface-raised);
+}
+.menu-body label.check input:focus-visible {
+  outline: none;
+}
+.menu-body label.check .count {
+  margin-left: auto;
+  padding-left: 16px;
+  font: var(--type-code);
+  color: var(--ink-3);
+}
+.menu-body label.check.no-calls {
+  color: var(--ink-3);
+}
+.menu-body .hint {
+  margin: 4px 6px;
+  font: 12px/1.4 var(--font-body);
+  color: var(--ink-3);
+}
+/* ------------------------------------------------------------------ tones */
+
+/* Each status tone has text, line and wash colours; the word is always written. */
+.tone-good {
+  --tone: var(--good);
+  --tone-line: var(--good-line);
+  --tone-wash: var(--good-wash);
+}
+.tone-caution,
+.tone-warn {
+  --tone: var(--caution);
+  --tone-line: var(--caution-line);
+  --tone-wash: var(--caution-wash);
+}
+.tone-conflict,
+.tone-bad {
+  --tone: var(--conflict);
+  --tone-line: var(--conflict-line);
+  --tone-wash: var(--conflict-wash);
+}
+.tone-info {
+  --tone: var(--info);
+  --tone-line: var(--info-line);
+  --tone-wash: var(--info-wash);
+}
+.tone-neutral,
+.tone-grey,
+.tone-none {
+  --tone: var(--neutral);
+  --tone-line: var(--neutral-line);
+  --tone-wash: var(--surface);
+}
+/* Badge: 18px, a 1px tone line, a 6px square in the tone, then the word. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--badge-height);
+  padding: 0 6px;
+  border: 1px solid var(--tone-line, var(--neutral-line));
+  border-radius: var(--radius-chip);
+  color: var(--tone, var(--neutral));
+  font: 600 11px/1 var(--font-label);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.badge::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+}
+/* Tag: 20px, a plain line, the type tag in the info tone. Tags sit on their own line. */
+.tag,
+.meta.tags .badge {
+  display: inline-flex;
+  align-items: center;
+  height: var(--tag-height);
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-chip);
+  color: var(--ink-2);
+  font: 400 11.5px/1 var(--font-body);
+  white-space: nowrap;
+}
+.tag::before,
+.meta.tags .badge::before {
+  content: none;
+}
+.tag.tone-info,
+.meta.tags .badge.tone-info {
+  border-color: var(--info-line);
+  color: var(--info);
+}
+/* Text with a source or a note behind it: dotted underline, and a tooltip on hover and focus. */
+.tip {
+  text-decoration: underline dotted var(--ink-4);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.badge.tip,
+.meta.tags .tip {
+  text-decoration: none;
+}
+.tooltip {
+  position: absolute;
+  z-index: 50;
+  max-width: 360px;
+  padding: 6px 8px;
+  background: var(--line-subtle);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  color: var(--ink);
+  font: 400 12.5px/1.4 var(--font-body);
+  pointer-events: none;
+  white-space: normal;
+}
+/* ------------------------------------------------------------------ notices */
+
+/* A bar in the tone's wash: the word (Done, Refused, Note), one sentence, at most one link. */
+.notice {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 6px 6px 6px 12px;
+  background: var(--tone-wash);
+  border: 1px solid var(--tone-line);
+  border-radius: var(--radius-card);
+  font: var(--type-small);
+}
+.notice-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tone);
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.notice-word::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+}
+.notice p {
+  margin: 0;
+  color: var(--ink);
+}
+.notice a {
+  text-decoration: underline;
+}
+.notice .notice-close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+}
+.notice .notice-close:hover {
+  background: var(--surface-raised);
+  border-color: var(--line-hover);
+  color: var(--ink);
+}
+/* Beside Ask Grok docked, the page can be under 1024px in a wider window; the panel's style element (askWidthCss) sets
+   the window width under which its tables scroll sideways too. */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--table-cell-padding);
+  border-bottom: var(--table-row-rule);
+}
+thead th {
+  height: var(--table-header-min);
+  vertical-align: middle;
+  border-top: 1px solid var(--line-subtle);
+  border-bottom: var(--table-header-rule);
+  color: var(--ink-2);
+  font: var(--type-header);
+  white-space: nowrap;
+}
+tbody tr {
+  transition: background-color var(--transition);
+}
+tbody tr:hover {
+  background: var(--surface);
+}
+td.call {
+  min-width: 11rem;
+  max-width: 24rem;
+  font: var(--type-row-title);
+}
+td.call > a,
+.call-with-logo > div > a {
+  text-decoration: none;
+}
+td.reason {
+  min-width: 12rem;
+  max-width: 34rem;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+  font: var(--type-detail);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.meta a {
+  color: var(--ink-2);
+}
+.meta a:hover {
+  color: var(--accent);
+}
+.meta.tags {
+  gap: 4px;
+  margin-top: 6px;
+}
+td.decide,
+th.decide {
+  width: 176px;
+  min-width: 176px;
+}
+/* The title, 14px 600, linked to the portal's page with the external-link icon. */
+.call-title {
+  font: var(--type-row-title);
+}
+a.call-title svg {
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  color: var(--ink-3);
+  vertical-align: -1px;
+}
+a.call-title:hover svg {
+  color: var(--accent);
+}
+.call-body {
+  min-width: 0;
+}
+/* The details line: the portal, then the portal's facts, separated by dots. */
+.meta.details {
+  gap: 4px 6px;
+}
+.meta.details > * + *::before {
+  content: "·";
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--ink-4);
+  text-decoration: none;
+}
+.meta.badges {
+  gap: 4px;
+  margin-top: 6px;
+}
+td.description {
+  min-width: 12rem;
+  max-width: 30rem;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+/* Up to four lines; the whole text on hover and keyboard focus. */
+.clamp-4 {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+/* A summary is short by design (45 words at most), so it shows whole. */
+.clamp-4.whole {
+  display: block;
+  overflow: visible;
+}
+.desc-label {
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--caution);
+}
+td.decide input[type="text"] {
+  width: 100%;
+  height: var(--control-height-small);
+  margin-bottom: 6px;
+  font-size: 12.5px;
+}
+/* View cards (handoff card.css): label band, number and description share the row's grid rows. */
+.vt-card-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  column-gap: 12px;
+}
+.vt-card {
+  position: relative;
+  grid-row: span 3;
+  display: grid;
+  grid-template-rows: subgrid;
+  overflow: hidden;
+  padding: 0;
+  height: auto;
+  background: var(--card-fill);
+  border: 2px solid var(--card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+  cursor: pointer;
+  transition: transform var(--card-transition), box-shadow var(--card-transition), border-color var(--card-transition);
+}
+.vt-card__label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--card-band-line);
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.vt-card__number {
+  padding: 12px 14px 6px;
+  font: 700 30px/1 var(--font-body);
+}
+.vt-card__number--needs-you {
+  color: var(--accent);
+}
+.vt-card__description {
+  align-self: start;
+  white-space: pre-line;   /* a line break in the words starts a new line (the Scans card's time, Task 3) */
+  padding: 0 14px 14px;
+  font: 400 12px/1.4 var(--font-label);
+  color: var(--ink-3);
+}
+.vt-card:hover {
+  background: var(--card-fill);
+  border-color: var(--card-border-hover);
+  transform: translateY(var(--card-lift));
+  box-shadow: var(--card-shadow-hover);
+  color: var(--ink);
+}
+.vt-card:active {
+  transform: translateY(0);
+  box-shadow: var(--card-shadow);
+}
+.vt-card[aria-pressed="true"],
+.vt-card[aria-current="page"] {
+  background: var(--card-fill-selected);
+  border-color: var(--card-border-selected);
+  box-shadow: var(--card-shadow-selected);
+}
+.vt-card[aria-pressed="true"] .vt-card__label,
+.vt-card[aria-current="page"] .vt-card__label {
+  background: var(--card-band-selected);
+  border-bottom-color: var(--card-band-line-selected);
+}
+.vt-card[aria-pressed="true"]::after,
+.vt-card[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--card-accent-bar);
+}
+.vt-card[aria-pressed="true"]:hover,
+.vt-card[aria-current="page"]:hover {
+  border-color: var(--card-border-selected);
+}
+/* Empty state: an 8px square, a title, one line saying why, and a way out. */
+.empty {
+  padding: 40px 24px;
+  border-top: 1px solid var(--line-subtle);
+  text-align: center;
+}
+.empty p {
+  margin: 6px auto;
+  max-width: 46rem;
+}
+.empty .title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 18px/1.3 var(--font-body);
+  color: var(--ink);
+}
+.empty .title::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: var(--ink-3);
+}
+/* The Decide menu's listing tag (Umbrella announcement only, or This is a call) is not a decision: a rule sets it apart. */
+.menu-body .menu-listing {
+  margin-top: 4px;
+  border-top: 1px solid var(--line-subtle);
+  border-radius: 0;
+}
+.menu-body button.menu-item:disabled {
+  color: var(--ink-4);
+  background: transparent;
+}
+.menu-body button.menu-item:disabled .sq {
+  opacity: 0.4;
+}
+/* The row whose panel is open, and the call opened from Home's Top 10 (Q15). */
+tbody tr.panel-open {
+  background: #232323;
+}
+tbody tr.focused {
+  background: #2A2A2A;
+}
+tbody tr.focused > td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+tbody tr.focused:focus {
+  outline: none;
+}
+tr.row-link {
+  cursor: pointer;
+}
+.row-arrow {
+  width: 28px;
+  padding-left: 0;
+  padding-right: 8px;
+  color: var(--ink-4);
+}
+.row-arrow svg {
+  width: 16px;
+  height: 16px;
+}
+tr.row-link:hover .row-arrow,
+tr.row-link:focus-visible .row-arrow {
+  color: var(--accent);
+}
+/* ------------------------------------------------------------------ Home */
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 24px 0 8px;
+}
+.section-head h2,
+.section-head p {
+  margin: 0;
+}
+.section-head p {
+  font: var(--type-small);
+}
+.top-ten table {
+  table-layout: fixed;
+}
+/* Home's two top 10s as tabs, between the cards and the table (David, 7 Nov 2026). */
+.top-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 24px 0 0;
+  border-bottom: 1px solid var(--line);
+}
+.top-tab,
+.top-tab:hover {
+  height: auto;
+  padding: 8px 14px;
+  margin-bottom: -1px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  color: var(--ink-3);
+  font: var(--type-label);
+}
+.top-tab:hover {
+  color: var(--ink);
+}
+.top-tab[aria-selected="true"] {
+  background: var(--surface);
+  border-color: var(--line);
+  border-bottom-color: var(--surface);
+  color: var(--ink);
+}
+.top-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.top-tab-count {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: var(--radius-chip);
+  background: var(--surface-raised);
+  color: var(--ink-3);
+  font: var(--type-small);
+}
+.top-note {
+  margin: 10px 0 8px;
+  font: var(--type-small);
+}
+.top-ten th.rank {
+  width: 32px;
+}
+/* Columns by name, not position (Task 4, 18 Nov 2026): the Fit column, added on 6 Nov, had shifted the counted widths
+   one place, so Fit took Claude's 76px and "69 possible" ran into Claude's badge. The verdict columns are verdict-col,
+   not judge: .judge is the Votes cell's flex line, and as a header it stacked Claude and Grok in one column. */
+.top-ten th.due {
+  width: 170px;
+}
+.top-ten th.fit {
+  width: 112px;
+}
+.top-ten th.verdict-col {
+  width: 76px;
+}
+.top-ten th.decision {
+  width: 104px;
+}
+.top-ten th.row-arrow {
+  width: 28px;
+}
+.top-ten td.call {
+  max-width: none;
+}
+.call-with-logo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+/* A white 40px tile for the portal's logo, or its initials. */
+.logo-tile {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.logo-tile img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+.logo-tile.initials {
+  color: var(--ground);
+  font: 700 12px/1 var(--font-label);
+}
+/* Up to six lines; the whole text on hover and keyboard focus. */
+.clamp {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+/* A summary is short by design, so Home's Top 10 shows it whole. */
+.clamp.whole {
+  display: block;
+  overflow: visible;
+}
+.status-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 16px 0 6px;
+  font: var(--type-small);
+  color: var(--ink-4);
+}
+.status-line a,
+.brief-link a {
+  color: var(--ink-2);
+}
+.brief-link {
+  margin: 0;
+  font: var(--type-small);
+}
+/* ------------------------------------------------------------------ content cards, Scans, briefs */
+
+/* A content card: the label band (a link when it opens a page), then its body. */
+.content-card {
+  margin-bottom: 16px;
+  overflow: hidden;
+  background: var(--card-fill);
+  border: 2px solid var(--card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+}
+.content-card__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--card-band-line);
+  color: var(--ink-2);
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+a.content-card__label:hover {
+  color: var(--accent);
+}
+.content-card__label svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+.content-card__label a {
+  display: inline-flex;
+  color: var(--ink-3);
+}
+.content-card__body {
+  padding: 12px 14px 14px;
+}
+.content-card__body > :first-child {
+  margin-top: 0;
+}
+.content-card__body h3 {
+  margin: 12px 0 4px;
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.content-card__body ol,
+.content-card__body ul {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+.latest-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 6px;
+}
+.latest-line > strong {
+  font: var(--type-row-title);
+}
+.bar-lead {
+  margin: 0;
+  font: var(--type-small);
+}
+.logo-tile.small {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-chip);
+}
+.logo-tile.small img {
+  width: 18px;
+  height: 18px;
+}
+.logo-tile.initials.small {
+  font-size: 8px;
+}
+/* All, Open, Closed as radios in the segmented switch. */
+.segmented-radio label {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--ink-2);
+  font: var(--type-small);
+  cursor: pointer;
+}
+.segmented-radio label + label {
+  border-left: 1px solid var(--line);
+}
+.segmented-radio input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.segmented-radio label:has(input:checked) {
+  background: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+.segmented-radio label:has(input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.menu-body a.menu-link {
+  gap: 8px;
+}
+.menu-body a.menu-link::before {
+  content: none;
+}
+.menu-body a.menu-link svg,
+.menu-body button.menu-item svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+/* Home's Top 10: each judge's reason, three lines at most. */
+.clamp.judge-reason {
+  -webkit-line-clamp: 3;
+}
+.clamp.judge-reason + .clamp.judge-reason {
+  margin-top: 6px;
+}
+/* Home's Top 10: is it a good pick? (Task 5, 18 Nov 2026) Three choices, a reason if wanted, and everyone else's. */
+.top-ten th.pick {
+  width: 116px;
+}
+/* Home's Top 10: a pick that has closed since the Monday brief picked it (Task 9, 18 Nov 2026). */
+.top-ten .meta.closed-since {
+  color: var(--caution);
+}
+
+/* Metric boxes, drawn as cards (they become view cards with the sections). */
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+}
+.stats div {
+  min-width: 7.5rem;
+  background: var(--card-fill);
+  border: 2px solid var(--card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+}
+.stats dt {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--card-band-line);
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.stats dd {
+  margin: 0;
+  padding: 10px 12px 12px;
+  font: 700 24px/1 var(--font-body);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.tile {
+  background: var(--card-fill);
+  border: 2px solid var(--card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+}
+.tile .label {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--card-band-line);
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.tile .value {
+  padding: 12px 14px 14px;
+  font: 700 30px/1 var(--font-body);
+}
+.pick-choices {
+  display: grid;
+  gap: 4px;
+}
+.pick-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  font: var(--type-detail);
+  text-align: left;
+  cursor: pointer;
+}
+.pick-choice::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--tone);
+}
+.pick-choice:hover:not(:disabled) {
+  border-color: var(--tone-line);
+  color: var(--ink);
+}
+.pick-choice.on {
+  border-color: var(--tone-line);
+  background: var(--tone-wash);
+  color: var(--ink);
+}
+.pick-why > summary {
+  margin-top: 6px;
+}
+.pick-why textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  font-size: 12.5px;
+}
+.pick-others {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font: var(--type-detail);
+  color: var(--ink-2);
+}
+.pick-others li + li {
+  margin-top: 4px;
+}
+
+/* ==================================================================== Mockup additions
+   Not in the live app yet: the pieces these boards add for Shaun's round (Home's three panels, the
+   stage track, a row's options menu, the feedback panel, the quarter chart). Built from the tokens
+   above so they can move into globals.css as they are. */
+
+summary.account-button {
+  list-style: none;
+  cursor: pointer;
+}
+
+summary.account-button::-webkit-details-marker {
+  display: none;
+}
+
+/* Home's three panels: content cards side by side, stacking on a narrow window. */
+.home-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 12px;
+  align-items: stretch;
+  margin-top: 16px;
+}
+
+.home-panels > .content-card {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+}
+
+.content-card > h2 {
+  margin: 0;
+}
+
+.content-card > h2:not(.content-card__label) {
+  font: inherit;
+}
+
+.content-card__body.grow {
+  flex: 1 1 auto;
+}
+
+.content-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--card-band-line);
+  font: var(--type-small);
+  color: var(--ink-3);
+}
+
+.content-card__foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.content-card__foot a:hover {
+  color: var(--accent);
+}
+
+.content-card__foot a svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* A headline number in a card body: the view card's 30px number, its line beside it. */
+.big-stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.big-stat__number {
+  font: 700 30px/1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.big-stat__line {
+  font: 400 12px/1.4 var(--font-label);
+  color: var(--ink-3);
+}
+
+/* Small numbers in ruled cells across a card. */
+.stat-cells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 12px -14px 0;
+  border-top: 1px solid var(--card-band-line);
+  border-bottom: 1px solid var(--card-band-line);
+}
+
+.stat-cells.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stat-cells > div {
+  padding: 10px 14px;
+}
+
+.stat-cells > div + div {
+  border-left: 1px solid var(--card-band-line);
+}
+
+.stat-cells b {
+  display: block;
+  font: 700 20px/1.15 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-cells span {
+  font: 400 12px/1.4 var(--font-label);
+  color: var(--ink-3);
+}
+
+/* A short ranked list in a card: rank, the call and its portal, the fit badge. */
+.mini-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mini-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.mini-list li:last-child {
+  border-bottom: 0;
+}
+
+.mini-list .rank {
+  font: 500 12.5px/1.4 var(--font-label);
+  color: var(--ink-3);
+}
+
+.mini-list .title {
+  display: block;
+  overflow: hidden;
+  font: var(--type-row-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-list .meta {
+  margin-top: 2px;
+}
+
+/* A mix (fit bands, outcomes) as one stacked bar; its key is badges. */
+.mix-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-top: 12px;
+}
+
+.mix-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 8px;
+}
+
+/* A response's stage: four steps, done and current in the accent. */
+.stage {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.stage > span {
+  height: 4px;
+  background: var(--line);
+}
+
+.stage > span.done {
+  background: var(--accent);
+}
+
+.stage-labels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 6px;
+  font: 600 10.5px/1.2 var(--font-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.stage-labels .now {
+  color: var(--accent);
+}
+
+/* A row's options: the trigger, then its menu under it at the right. */
+.row-menu {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.row-menu .menu-body {
+  left: auto;
+  right: 0;
+  min-width: 15rem;
+}
+
+.icon-btn {
+  width: var(--control-height);
+  padding: 0;
+}
+
+/* A panel opened under a row (Give feedback). */
+tr.panel-row > td {
+  padding-top: 0;
+}
+
+tr.panel-row:hover {
+  background: transparent;
+}
+
+.inline-panel {
+  display: grid;
+  gap: 8px;
+  max-width: 46rem;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.inline-panel label {
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
+.inline-panel textarea {
+  width: 100%;
+}
+
+.inline-panel .actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* The segmented control with buttons in place of links. */
+.segmented button,
+.segmented button:hover {
+  height: auto;
+  padding: 0 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink-2);
+  font: var(--type-small);
+}
+
+.segmented button + button {
+  border-left: 1px solid var(--line);
+}
+
+.segmented button:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.segmented button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Submitted and won by quarter. */
+.qbars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  height: 120px;
+  align-items: end;
+  margin-top: 12px;
+}
+
+.qbars > div {
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+}
+
+.qbars span {
+  display: block;
+  width: 16px;
+}
+
+.qaxis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font: 500 12px/1.3 var(--font-label);
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+/* Two columns: the work, then a side column of content cards. */
+.with-side {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.with-side > .work {
+  flex: 999 1 640px;
+  min-width: 0;
+}
+
+.with-side > .side {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.table-box {
+  overflow-x: auto;
+}
+
+.stat-cells.two > div:nth-child(odd) {
+  border-left: 0;
+}
+
+.stat-cells.two > div:nth-child(n+3) {
+  border-top: 1px solid var(--card-band-line);
+}
+
+/* A draft in Home's Drafting card. */
+.draft-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.draft-item:last-child {
+  border-bottom: 0;
+}
+
+.draft-item__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+/* A small table inside a card, flush with the card's padding. */
+.card-table {
+  margin-top: 12px;
+}
+
+.card-table thead th {
+  border-top: 0;
+}
+
+.card-table th:first-child,
+.card-table td:first-child {
+  padding-left: 0;
+}
+
+.card-table th:last-child,
+.card-table td:last-child {
+  padding-right: 0;
+}
+
+.card-table td {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.card-table tr:last-child td {
+  border-bottom: 0;
+}
+
+th.num,
+td.num {
+  text-align: right;
+}
+
+td.rank {
+  text-align: left;
+}
+
+/* A stat tile's line under its number. */
+.tile .line {
+  padding: 0 14px 14px;
+  font: 400 12px/1.4 var(--font-label);
+  color: var(--ink-3);
+}
+
+.tile .value {
+  padding-bottom: 6px;
+}
+
+th.opts,
+td.opts {
+  width: 52px;
+}
+
+.pick-choices.across {
+  grid-auto-flow: column;
+  justify-content: start;
+}
+
+.field-label {
+  display: block;
+  margin: 14px 0 4px;
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.stat-cells .badge {
+  font: 600 11px/1 var(--font-label);
+  color: var(--tone, var(--neutral));
+}
+
+.stat-cells .field-label {
+  font: var(--type-label);
+}
+
+/* Template loops leave no box of their own. */
+sc-for,
+sc-if {
+  display: contents;
+}
+
+.stat-cells b * {
+  font: inherit;
+  color: inherit;
+}
+
+/* Tables whose rows repeat from data: div rows drawn as a table, with the live table's rules. An HTML parser moves a
+   loop element out of a real <tbody>, so a looped table is built from divs with table roles. In the app these are
+   ordinary <table> markup with the rules above. */
+.dtable {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.dtable.fixed {
+  table-layout: fixed;
+}
+
+.dthead {
+  display: table-header-group;
+}
+
+.dtbody {
+  display: table-row-group;
+}
+
+.dtr {
+  display: table-row;
+  transition: background-color var(--transition);
+}
+
+.dtbody .dtr:hover {
+  background: var(--surface);
+}
+
+.dth,
+.dtd {
+  display: table-cell;
+  padding: var(--table-cell-padding);
+  border-bottom: var(--table-row-rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.dth {
+  height: var(--table-header-min);
+  vertical-align: middle;
+  border-top: 1px solid var(--line-subtle);
+  border-bottom: var(--table-header-rule);
+  color: var(--ink-2);
+  font: var(--type-header);
+  white-space: nowrap;
+}
+
+.dtd.call {
+  min-width: 11rem;
+  font: var(--type-row-title);
+}
+
+.dtd.reason {
+  min-width: 12rem;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
+.dtd.when {
+  min-width: 7rem;
+}
+
+.dth.num,
+.dtd.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dth.rank {
+  width: 32px;
+}
+
+.dth.due {
+  width: 170px;
+}
+
+.dth.fit {
+  width: 112px;
+}
+
+.dth.opts {
+  width: 52px;
+}

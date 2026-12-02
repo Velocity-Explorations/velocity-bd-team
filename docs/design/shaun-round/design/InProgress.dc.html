@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proposals: Drafting</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="bd-team.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#1E1E1E}
+a{color:#F5F5F5}a:hover{color:#FFCB03}
+</style>
+</helmet>
+<div style="min-height: 780px; background: #1E1E1E; color: #F5F5F5; font: 400 14px/1.5 'Inter Tight', Arial, sans-serif;">
+<header class="topbar">
+<a href="Main.dc.html" class="brand"><img src="assets/velocity-mark-white.png" alt="" width="21" height="16">BD Team</a>
+<nav aria-label="Sections">
+<a href="Main.dc.html"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Home</a>
+<a href="Pipeline.dc.html"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>Calls<span class="count-chip" role="img" aria-label="28 waiting for you">28</span></a>
+<a href="InProgress.dc.html" class="active" aria-current="page"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg>Proposals<span class="count-chip" role="img" aria-label="2 to draft, ready for you or overdue">2</span></a>
+<a href="Review.dc.html"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"></rect><path d="M7 11v4a2 2 0 0 0 2 2h4"></path><rect width="8" height="8" x="13" y="13" rx="2"></rect></svg>Automation<span class="count-chip" role="img" aria-label="2 requests waiting">2</span></a>
+</nav>
+<button type="button" class="ask-button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg>Ask Grok</button>
+<details class="account">
+<summary class="account-button" aria-label="Account: Analyst A, deciding"><span class="initials">AA</span><span class="account-who"><span class="account-name">Analyst A</span><span class="account-role">Deciding</span></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary>
+<div class="menu-body">
+<a href="#">Profile settings</a>
+<a href="#">Log out</a>
+</div>
+</details>
+</header>
+<main>
+<h1 class="sr-only">Drafting</h1>
+<nav class="vt-card-row view-cards" aria-label="Proposals views">
+<a href="InProgress.dc.html" class="vt-card"><span class="vt-card__label">Closing in 14 days</span><span class="vt-card__number">2</span><span class="vt-card__description">pursued, by 14 Dec</span></a>
+<a href="InProgress.dc.html" class="vt-card"><span class="vt-card__label">To draft</span><span class="vt-card__number vt-card__number--needs-you">2</span><span class="vt-card__description">pursued, no draft yet</span></a>
+<a href="InProgress.dc.html" class="vt-card" aria-current="page"><span class="vt-card__label">Drafting</span><span class="vt-card__number">3</span><span class="vt-card__description">draft started, not submitted</span></a>
+<a href="Outcomes.dc.html" class="vt-card"><span class="vt-card__label">Submitted and waiting</span><span class="vt-card__number">4</span><span class="vt-card__description">longest 52 days</span></a>
+<a href="Outcomes.dc.html" class="vt-card"><span class="vt-card__label">Results</span><span class="vt-card__number">8</span><span class="vt-card__description">3 won, 5 lost, 37.5% win rate</span></a>
+</nav>
+<div class="lead-line">
+<p>Calls pursued from the Top 10 land here. Each draft moves through pink team, blue team and final review. Stages are set by hand for now; automatic color-team review comes in a later phase.</p>
+<p class="bar-count">3 drafts · $2.25M</p>
+</div>
+<div class="table-box">
+<div class="dtable" role="table" aria-label="Drafts">
+<div class="dthead" role="rowgroup">
+<div class="dtr" role="row">
+<div class="dth" role="columnheader">Call</div>
+<div class="dth" role="columnheader">Due</div>
+<div class="dth" role="columnheader">Stage</div>
+<div class="dth" role="columnheader">Next blocker</div>
+<div class="dth" role="columnheader">Owner</div>
+<div class="dth" role="columnheader"><span class="sr-only">Actions</span></div>
+</div>
+</div>
+<div class="dtbody" role="rowgroup">
+<sc-for list="{{ items }}" as="item" hint-placeholder-count="3">
+<div class="dtr" role="row">
+<div class="dtd call" role="cell">
+<div class="call-with-logo">
+<sc-if value="{{ item.hasLogo }}" hint-placeholder-val="{{ true }}"><span class="logo-tile"><img src="{{ item.logo }}" alt="{{ item.portal }}"></span></sc-if>
+<sc-if value="{{ item.noLogo }}" hint-placeholder-val="{{ false }}"><span class="logo-tile initials" role="img" aria-label="{{ item.portal }}">{{ item.initials }}</span></sc-if>
+<div>
+<a class="call-title" href="#">{{ item.title }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></a>
+<div class="meta details"><span>{{ item.portal }}</span><span>{{ item.agency }}</span><span>{{ item.value }}</span></div>
+<div class="meta tags"><span class="tag tone-info">{{ item.type }}</span>
+<sc-if value="{{ item.submitted }}" hint-placeholder-val="{{ false }}"><span class="badge tone-info">submitted, now in Submitted and waiting</span></sc-if>
+<sc-if value="{{ item.stopped }}" hint-placeholder-val="{{ false }}"><span class="badge tone-grey">stopped: started, not finished</span></sc-if>
+</div>
+</div>
+</div>
+</div>
+<div class="dtd when" role="cell">{{ item.due }}
+<sc-if value="{{ item.urgent }}" hint-placeholder-val="{{ false }}"><div class="meta"><span class="badge tone-warn">{{ item.left }}</span></div></sc-if>
+<sc-if value="{{ item.notUrgent }}" hint-placeholder-val="{{ true }}"><div class="meta">{{ item.left }}</div></sc-if>
+</div>
+<div class="dtd" role="cell" style="min-width: 220px;">
+<div class="stage" role="img" aria-label="{{ item.stageLabel }}">
+<sc-for list="{{ item.steps }}" as="step" hint-placeholder-count="4"><span class="{{ step.seg }}"></span></sc-for>
+</div>
+<div class="stage-labels" aria-hidden="true">
+<sc-for list="{{ item.steps }}" as="step" hint-placeholder-count="4"><span class="{{ step.cls }}">{{ step.label }}</span></sc-for>
+</div>
+</div>
+<div class="dtd" role="cell" style="min-width: 220px;">
+<label class="sr-only" for="blocker-{{ item.id }}">Next blocker for {{ item.title }}</label>
+<input type="text" id="blocker-{{ item.id }}" value="{{ item.blockerNow }}" onChange="{{ item.setBlocker }}" style="width: 100%;">
+</div>
+<div class="dtd" role="cell"><span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;"><span class="initials small">{{ item.ini }}</span>{{ item.owner }}</span></div>
+<div class="dtd" role="cell">
+<sc-if value="{{ item.active }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end;">
+<button type="button" onClick="{{ item.advance }}">{{ item.nextLabel }}</button>
+<button type="button" class="btn-destructive" onClick="{{ item.stop }}">Stop</button>
+</div>
+</sc-if>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+<div class="notice tone-info" style="margin-top: 16px;"><span class="notice-word">Note</span><p>Ranks 1 and 2 in the Top 10 have not been pursued. <a href="Pipeline.dc.html">Choose from the Top 10</a></p><span></span></div>
+<p class="muted" style="margin: 0; font: var(--type-small);">Mark submitted moves a draft to Submitted and waiting. Stop records it as started, not finished, which counts against the submission rate.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":780}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { stage: { a: 2, b: 0, c: 1 }, stopped: {}, blockers: {} };
+}
+renderVals() {
+const s = this.state;
+const names = ['Pink team', 'Blue team', 'Final review', 'Submitted'];
+const short = ['Pink', 'Blue', 'Final', 'Submit'];
+const base = [
+{
+"id": "a",
+"title": "Satellite ops anomaly detection",
+"portal": "SSC",
+"logo": "assets/logos/ssc.png",
+"initials": "",
+"type": "RFP",
+"agency": "Space Force",
+"value": "$500K",
+"due": "5 Dec 2026",
+"left": "5 days left",
+"urgent": true,
+"owner": "Analyst A",
+"ini": "AA",
+"blocker": "Signed cover letter"
+},
+{
+"id": "b",
+"title": "Tactical edge AI assistant",
+"portal": "DSIP",
+"logo": "",
+"initials": "DS",
+"type": "SBIR",
+"agency": "Army",
+"value": "$250K",
+"due": "12 Dec 2026",
+"left": "12 days left",
+"urgent": false,
+"owner": "Analyst B",
+"ini": "AB",
+"blocker": "Technical volume draft"
+},
+{
+"id": "c",
+"title": "Mission data modernization",
+"portal": "AFWERX",
+"logo": "assets/logos/afwerx.png",
+"initials": "",
+"type": "CSO",
+"agency": "Air Force",
+"value": "$1.5M",
+"due": "18 Dec 2026",
+"left": "18 days left",
+"urgent": false,
+"owner": "Analyst C",
+"ini": "AC",
+"blocker": "Pricing input"
+}
+];
+const items = base.map((d) => {
+const cur = s.stage[d.id];
+const submitted = cur >= 3;
+const stopped = !!s.stopped[d.id];
+return {
+...d,
+blockerNow: s.blockers[d.id] !== undefined ? s.blockers[d.id] : d.blocker,
+setBlocker: (e) => this.setState({ blockers: { ...s.blockers, [d.id]: e.target.value } }),
+hasLogo: !!d.logo,
+noLogo: !d.logo,
+notUrgent: !d.urgent,
+submitted,
+stopped,
+active: !submitted && !stopped,
+stageLabel: 'Stage ' + (cur + 1) + ' of 4: ' + names[cur],
+steps: short.map((l, i) => ({ label: l, seg: i <= cur ? 'done' : '', cls: i === cur ? 'now' : '' })),
+nextLabel: cur >= 2 ? 'Mark submitted' : 'Move to ' + names[cur + 1].toLowerCase(),
+advance: () => this.setState({ stage: { ...s.stage, [d.id]: Math.min(cur + 1, 3) } }),
+stop: () => this.setState({ stopped: { ...s.stopped, [d.id]: true } })
+};
+});
+return { items };
+}
+}
+</script>
+</body>
+</html>

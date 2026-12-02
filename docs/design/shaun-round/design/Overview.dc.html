@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="bd-team.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#1E1E1E}
+a{color:#F5F5F5}a:hover{color:#FFCB03}
+</style>
+</helmet>
+<div style="min-height: 1200px; background: #1E1E1E; color: #F5F5F5; font: 400 14px/1.5 'Inter Tight', Arial, sans-serif;">
+<header class="topbar">
+<a href="Main.dc.html" class="brand"><img src="assets/velocity-mark-white.png" alt="" width="21" height="16">BD Team</a>
+<nav aria-label="Sections">
+<a href="Main.dc.html" class="active" aria-current="page"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Home</a>
+<a href="Pipeline.dc.html"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>Calls<span class="count-chip" role="img" aria-label="28 waiting for you">28</span></a>
+<a href="InProgress.dc.html"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg>Proposals<span class="count-chip" role="img" aria-label="2 to draft, ready for you or overdue">2</span></a>
+<a href="Review.dc.html"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"></rect><path d="M7 11v4a2 2 0 0 0 2 2h4"></path><rect width="8" height="8" x="13" y="13" rx="2"></rect></svg>Automation<span class="count-chip" role="img" aria-label="2 requests waiting">2</span></a>
+</nav>
+<button type="button" class="ask-button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg>Ask Grok</button>
+<details class="account">
+<summary class="account-button" aria-label="Account: Analyst A, deciding"><span class="initials">AA</span><span class="account-who"><span class="account-name">Analyst A</span><span class="account-role">Deciding</span></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary>
+<div class="menu-body">
+<a href="#">Profile settings</a>
+<a href="#">Log out</a>
+</div>
+</details>
+</header>
+<main>
+<h1 class="sr-only">Home</h1>
+<nav class="vt-card-row view-cards" aria-label="Where to go next">
+<a href="Pipeline.dc.html" class="vt-card" aria-label="Qualified, open: 60, 32 proposals, 18 RFIs, 10 events. Opens Qualified, open."><span class="vt-card__label">Qualified, open<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span><span class="vt-card__number">60</span><span class="vt-card__description">32 proposals, 18 RFIs, 10 events</span></a>
+<a href="Pipeline.dc.html" class="vt-card" aria-label="Strong-fit proposals: 8, fit 70 or more, still open. Opens Strong-fit proposals."><span class="vt-card__label">Strong-fit proposals<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span><span class="vt-card__number vt-card__number--needs-you">8</span><span class="vt-card__description">fit 70 or more, still open</span></a>
+<a href="InProgress.dc.html" class="vt-card" aria-label="Drafting: 3, next due in 5 days. Opens Drafting."><span class="vt-card__label">Drafting<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span><span class="vt-card__number">3</span><span class="vt-card__description">next due in 5 days</span></a>
+<a href="Outcomes.dc.html" class="vt-card" aria-label="Submitted and waiting: $2.4M, 4 submitted, longest 52 days. Opens Submitted and waiting."><span class="vt-card__label">Submitted and waiting<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span><span class="vt-card__number">$2.4M</span><span class="vt-card__description">4 submitted, longest 52 days</span></a>
+<a href="Outcomes.dc.html" class="vt-card" aria-label="Win rate, 12 months: 37.5%, 3 won of 8 decided. Opens Win rate, 12 months."><span class="vt-card__label">Win rate, 12 months<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span><span class="vt-card__number">37.5%</span><span class="vt-card__description">3 won of 8 decided</span></a>
+<a href="Outcomes.dc.html" class="vt-card" aria-label="Submission rate: 80%, 12 submitted of 15 started. Opens Submission rate."><span class="vt-card__label">Submission rate<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span><span class="vt-card__number">80%</span><span class="vt-card__description">12 submitted of 15 started</span></a>
+</nav>
+<div class="home-panels">
+<section class="content-card" aria-labelledby="h-pipe">
+<h2 id="h-pipe"><a class="content-card__label" href="Pipeline.dc.html">Qualified pipeline<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></h2>
+<div class="content-card__body grow">
+<div class="stat-cells" style="margin-top: -12px; border-top: 0;"><div><b>32</b><span>Proposals, <span style="color: var(--good);">8 strong</span></span></div><div><b>18</b><span>RFIs</span></div><div><b>10</b><span>Events</span></div></div>
+<h3>Proposal fit</h3>
+<div class="mix-bar" role="img" aria-label="Proposal fit: 8 strong, 14 possible, 10 weak"><span style="flex: 8; background: var(--good);"></span><span style="flex: 14; background: var(--caution);"></span><span style="flex: 10; background: var(--line-strong);"></span></div>
+<div class="mix-key"><span class="badge tone-good">8 strong</span><span class="badge tone-warn">14 possible</span><span class="badge tone-grey">10 weak</span></div>
+<h3>Top 10 proposals</h3>
+<ol class="mini-list">
+<li><span class="rank">1</span><span><span class="title">AI-enabled tasking for space domain awareness</span><span class="meta">SpaceWERX · 41 days left</span></span><span class="badge tone-good">92 strong</span></li>
+<li><span class="rank">2</span><span><span class="title">Software modernization for C2 ground systems</span><span class="meta">SSC · 28 days left</span></span><span class="badge tone-good">88 strong</span></li>
+<li><span class="rank">3</span><span><span class="title">Autonomous logistics planning prototype</span><span class="meta">DIU · 35 days left</span></span><span class="badge tone-good">85 strong</span></li>
+<li><span class="rank">4</span><span><span class="title">Operator decision aids for maritime C2</span><span class="meta">SAM.gov · 19 days left</span></span><span class="badge tone-good">83 strong</span></li>
+<li><span class="rank">5</span><span><span class="title">Data fusion pipeline for sensor networks</span><span class="meta">SAM.gov · 22 days left</span></span><span class="badge tone-good">82 strong</span></li>
+<li><span class="rank">6</span><span><span class="title">Proof-of-work ledger for supply chain integrity</span><span class="meta">AFWERX · 46 days left</span></span><span class="badge tone-good">81 strong</span></li>
+<li><span class="rank">7</span><span><span class="title">Rapid prototyping of operator tools</span><span class="meta">NSTXL · 39 days left</span></span><span class="badge tone-good">80 strong</span></li>
+<li><span class="rank">8</span><span><span class="title">Legacy mission system code migration</span><span class="meta">SAM.gov · 30 days left</span></span><span class="badge tone-good">80 strong</span></li>
+<li><span class="rank">9</span><span><span class="title">Human-machine teaming for satellite ops</span><span class="meta">SpaceWERX · 46 days left</span></span><span class="badge tone-warn">68 possible</span></li>
+<li><span class="rank">10</span><span><span class="title">Secure data sharing for coalition operations</span><span class="meta">DIU · 33 days left</span></span><span class="badge tone-warn">66 possible</span></li>
+</ol>
+</div>
+<div class="content-card__foot"><span>30 new, 30 carried over, 4 dropped this week.</span><a href="Pipeline.dc.html">All 60 in Calls<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></div>
+</section>
+<section class="content-card" aria-labelledby="h-draft">
+<h2 id="h-draft"><a class="content-card__label" href="InProgress.dc.html">Drafting<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></h2>
+<div class="content-card__body grow">
+<div class="stat-cells" style="margin-top: -12px; border-top: 0;"><div><b>1</b><span>Pink team</span></div><div><b>1</b><span>Blue team</span></div><div><b>1</b><span>Final review</span></div></div>
+<article class="draft-item">
+<div class="draft-item__head"><span class="call-title">Satellite ops anomaly detection</span><span class="badge tone-warn">5 days left</span></div>
+<div class="meta">SSC · RFP · $500K · Analyst A</div>
+<div class="stage" role="img" aria-label="Stage 3 of 4: Final review" style="margin-top: 10px;"><span class="done"></span><span class="done"></span><span class="done"></span><span></span></div><div class="stage-labels"><span>Pink</span><span>Blue</span><span class="now">Final</span><span>Submit</span></div>
+<p class="meta" style="margin: 8px 0 0;"><span style="color: var(--ink-3);">Blocker</span> Signed cover letter</p>
+</article>
+<article class="draft-item">
+<div class="draft-item__head"><span class="call-title">Tactical edge AI assistant</span><span class="meta" style="margin: 0;">12 days left</span></div>
+<div class="meta">DSIP · SBIR · $250K · Analyst B</div>
+<div class="stage" role="img" aria-label="Stage 1 of 4: Pink team" style="margin-top: 10px;"><span class="done"></span><span></span><span></span><span></span></div><div class="stage-labels"><span class="now">Pink</span><span>Blue</span><span>Final</span><span>Submit</span></div>
+<p class="meta" style="margin: 8px 0 0;"><span style="color: var(--ink-3);">Blocker</span> Technical volume draft</p>
+</article>
+<article class="draft-item">
+<div class="draft-item__head"><span class="call-title">Mission data modernization</span><span class="meta" style="margin: 0;">18 days left</span></div>
+<div class="meta">AFWERX · CSO · $1.5M · Analyst C</div>
+<div class="stage" role="img" aria-label="Stage 2 of 4: Blue team" style="margin-top: 10px;"><span class="done"></span><span class="done"></span><span></span><span></span></div><div class="stage-labels"><span>Pink</span><span class="now">Blue</span><span>Final</span><span>Submit</span></div>
+<p class="meta" style="margin: 8px 0 0;"><span style="color: var(--ink-3);">Blocker</span> Pricing input</p>
+</article>
+<div class="notice tone-info" style="margin: 12px 0 0;"><span class="notice-word">Note</span><p>Ranks 1 and 2 have not been pursued. Pursuing one starts pink team.</p><span></span></div>
+</div>
+<div class="content-card__foot"><span>$2.25M in active drafts.</span><a href="InProgress.dc.html">Drafting in Proposals<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></div>
+</section>
+<section class="content-card" aria-labelledby="h-out">
+<h2 id="h-out"><a class="content-card__label" href="Outcomes.dc.html">Submitted and results<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></h2>
+<div class="content-card__body grow">
+<div style="display: flex; justify-content: flex-end;"><label style="display: inline-flex; align-items: center; gap: 8px; font: var(--type-small); color: var(--ink-2);"><span class="sr-only">Period</span><select><option>Last 12 months</option><option>Last 90 days</option><option>FY26</option><option>All time</option></select></label></div>
+<h3>Submitted and won by quarter, 2026</h3>
+<div class="qbars" role="img" aria-label="Submitted by quarter: Q1 2, Q2 3, Q3 3, Q4 4. Won: Q1 2, Q2 1, Q3 0, Q4 0 so far.">
+<div><span style="height: 50%; background: var(--ink-4);"></span><span style="height: 50%; background: var(--good);"></span></div>
+<div><span style="height: 75%; background: var(--ink-4);"></span><span style="height: 25%; background: var(--good);"></span></div>
+<div><span style="height: 75%; background: var(--ink-4);"></span><span style="height: 2px; background: var(--good);"></span></div>
+<div><span style="height: 100%; background: var(--ink-4);"></span><span style="height: 2px; background: var(--good);"></span></div>
+</div>
+<div class="qaxis"><span>Q1</span><span>Q2</span><span>Q3</span><span>Q4</span></div>
+<div class="meta" style="margin-top: 8px;"><span><span class="swatch" style="background: var(--ink-4);"></span>Submitted</span><span><span class="swatch" style="background: var(--good);"></span>Won</span></div>
+<table class="card-table">
+<thead><tr><th>Result</th><th class="num">Calls</th><th class="num">Value</th></tr></thead>
+<tbody>
+<tr><td><span class="badge tone-info">waiting</span> Submitted, no result yet</td><td class="num">4</td><td class="num">$2.4M</td></tr>
+<tr><td><span class="badge tone-grey">no answer</span></td><td class="num">2</td><td class="num">$1.3M</td></tr>
+<tr><td><span class="badge tone-bad">lost</span></td><td class="num">3</td><td class="num">$2.9M</td></tr>
+<tr><td><span class="badge tone-good">won</span> Awarded, contract to come</td><td class="num">1</td><td class="num">$250K</td></tr>
+<tr><td><span class="badge tone-good">won</span> Contracted</td><td class="num">2</td><td class="num">$850K</td></tr>
+</tbody>
+</table>
+<div class="notice tone-grey" style="margin: 12px 0 0;"><span class="notice-word">Note</span><p>3 of 15 drafts this period were stopped before submission.</p><span></span></div>
+</div>
+<div class="content-card__foot"><span>12 submitted · $1.1M won.</span><a href="Outcomes.dc.html">Results in Proposals<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></div>
+</section>
+</div>
+<p class="status-line">
+<a href="Review.dc.html">2 requests waiting</a>
+<span aria-hidden="true">·</span>
+<a href="Review.dc.html">Last scan completed Mon 30 Nov, 06:12 (2 days ago)</a>
+<span aria-hidden="true">·</span>
+<a href="Review.dc.html">Claude and Grok agree on 77% of the calls both judged</a>
+</p>
+<p class="brief-link"><a href="#">This week&#39;s brief and past weekly briefs</a></p>
+<p class="brief-link" style="margin-top: 6px; color: var(--ink-4);">RFIs and events are counted on Home, not ranked. Calls ranks all three.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1200}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

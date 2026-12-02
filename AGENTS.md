@@ -3,6 +3,23 @@
 Instructions for every agent that builds or maintains this repo. Read this file first, then
 docs/STATUS.md, then the phase prompt you were given.
 
+## This project
+
+The facts the Velocity Linear rulebook reads before any Linear call (David, 2 Dec 2026).
+
+| Fact | Value |
+|---|---|
+| Workspace, team and key | Velocity Explorations; Product; PRO |
+| Project | BD Automation (P-PRO-16) |
+| Coordinator | David Wood |
+| Observer | David Wood, for all work on this project (label `Observed by: David`) |
+| Pull requests | Yes: one ticket, one branch and one pull request each, squash-merged into main |
+| Verification commands | `pytest`; for dashboard work also `npm test` and `npm run build` in dashboard/, and the browser suites with `WORKSPACE_TESTS=1` |
+| Logs the coordinator reads | `data/logs/` on the scan PC, and the ledger's `runs` table |
+| Labels | One Kind label (`Feature`, `Improvement` or `Bug`), `Observed by: David`, and `Development` |
+| Priority | Importance to the deliverables |
+| Cycle | The Product team's weekly cycle |
+
 ## What this repo is
 
 velocity-bd-team scans government and prime-contractor portals for opportunities that fit
