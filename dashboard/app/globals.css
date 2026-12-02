@@ -2870,6 +2870,62 @@ a.top-tab {
   font: var(--type-small);
 }
 
+/* ------------------------------------------------------------------ a draft's review stage
+   Proposals, Drafting (Shaun's round, PRO-895): the seven color team gates as a track, the current one named under
+   it, the owner's button for the next gate, the blocker box and Stop, which asks first. */
+
+td.stage {
+  min-width: 14rem;
+}
+
+.stage-track {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.stage-track > span {
+  height: 4px;
+  background: var(--line);
+}
+
+.stage-track > span.done {
+  background: var(--accent);
+}
+
+.stage-now {
+  margin-top: 6px;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
+.stage-move {
+  margin-top: 8px;
+}
+
+td.blocker {
+  min-width: 13rem;
+}
+
+.blocker-form input[type="text"] {
+  width: 100%;
+}
+
+.stop-menu .menu-body {
+  left: auto;
+  right: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 16rem;
+  padding: 12px;
+}
+
+.stop-menu .menu-body p {
+  margin: 0;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
 .top-ten th.rank {
   width: 32px;
 }

@@ -1,5 +1,6 @@
 import { FolderOpen } from "lucide-react";
-import { noNewsYetAction, recordResultAction } from "@/app/actions";
+import { moveStageAction, noNewsYetAction, recordResultAction, stopDraftAction } from "@/app/actions";
+import { BlockerField } from "@/components/BlockerField";
 import { CallCell, DueCell } from "@/components/CallCells";
 import { DraftBadge } from "@/components/DraftBadge";
 import { FilterBar } from "@/components/FilterBar";
@@ -30,7 +31,10 @@ import {
   waitingDays,
 } from "@/lib/proposals";
 import { latestJudgments, listProposals, portals, proposalCalls, tagOptions, winRateByPortal, type DraftInfo } from "@/lib/queries";
+import { rowAnchor } from "@/lib/decide";
+import { nextStage, nextStageLabel, stageLabel, stageTrack } from "@/lib/stages";
 import { firstParam } from "@/lib/text";
+import { permissions } from "@/lib/workspace";
 import { pickAllowed } from "@/lib/values";
 import { allowlist, currentViewer } from "@/lib/viewer";
 
@@ -158,6 +162,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const path = PATHS[view];
   const filtered = Object.values(barParams).some((v) => v.length > 0);
   const clearHref = filterHref(path, { view: viewName });
+  const returnTo = filterHref(path, params);   // a stage, blocker or Stop comes back to this view
   const shown = view === "results" ? listed.length + register.length : listed.length;
   const sortHeader = {
     href: filterHref(path, { ...params, dir: dir === key.first ? (key.first === "asc" ? "desc" : "asc") : "" }),
@@ -264,6 +269,12 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                     <th>Call</th>
                     <HeaderCell label="Due" tableSettings={false} sort={sortHeader} />
                     {view === "to-draft" ? <th>Claude / Grok</th> : <th>Where it stands</th>}
+                    {view === "drafting" ? (
+                      <>
+                        <th className="stage">Stage</th>
+                        <th className="blocker">Next blocker</th>
+                      </>
+                    ) : null}
                     <th>{view === "to-draft" ? "Pursued" : "Owner"}</th>
                     <th>{view === "drafting" ? "Open" : "Draft"}</th>
                   </>
@@ -399,8 +410,11 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                   const block = draftBlock(r);
                   const drive = r.drive_folder_id ? `https://drive.google.com/drive/folders/${encodeURIComponent(r.drive_folder_id)}` : null;
                   const draft = draftOf(r);
+                  // Only the draft's owner moves its stage, edits its blocker or stops it (RS2, as PW17).
+                  const mine = view === "drafting" && Boolean(r.pursuit_id) && Boolean(viewer) && permissions(viewer, r.owner ?? "", []).decide;
+                  const next = nextStage(r.review_stage);
                   return (
-                    <tr key={r.id} data-call-id={r.id}>
+                    <tr key={r.id} id={rowAnchor(r.id)} data-call-id={r.id}>
                       <CallCell row={r} tags={[]} details reason={null} draft={draft ? <DraftBadge draft={draft} nameOf={nameOf} /> : null} />
                       <DueCell due={r.due_date} daysLeft={r.days_left} extra={r.extra} tz={tz} />
                       {view === "to-draft" ? (
@@ -419,6 +433,40 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                           )}
                         </td>
                       )}
+                      {view === "drafting" ? (
+                        <>
+                          <td className="stage">
+                            <div className="stage-track" role="img" aria-label={`Review stage: ${stageLabel(r.review_stage)}`}>
+                              {stageTrack(r.review_stage).map((g) => (
+                                <span key={g.key} className={g.done ? "done" : undefined} title={g.label} />
+                              ))}
+                            </div>
+                            <div className="stage-now">{stageLabel(r.review_stage)}</div>
+                            {mine ? (
+                              next ? (
+                                <form action={moveStageAction} className="stage-move">
+                                  <input type="hidden" name="call_id" value={r.id} />
+                                  <input type="hidden" name="expected" value={r.review_stage ?? ""} />
+                                  <input type="hidden" name="stage" value={next} />
+                                  <input type="hidden" name="return_to" value={returnTo} />
+                                  <button type="submit" className="btn">{nextStageLabel(r.review_stage)}</button>
+                                </form>
+                              ) : (
+                                <a className="btn stage-move" href={`/proposals/${encodeURIComponent(r.id)}?step=submit`}>Mark submitted</a>
+                              )
+                            ) : null}
+                          </td>
+                          <td className="blocker">
+                            {mine ? (
+                              <BlockerField callId={r.id} value={r.blocker ?? ""} returnTo={returnTo} title={r.title || r.id} />
+                            ) : r.blocker ? (
+                              r.blocker
+                            ) : (
+                              <span className="muted">none</span>
+                            )}
+                          </td>
+                        </>
+                      ) : null}
                       <td>
                         {view === "to-draft" || !r.pursuit_id ? (
                           <>
@@ -440,6 +488,19 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                                 <FolderOpen aria-hidden="true" />
                                 Open Drive folder
                               </a>
+                            ) : null}
+                            {mine ? (
+                              <details className="menu stop-menu">
+                                <summary className="btn btn-destructive">Stop</summary>
+                                <div className="menu-body">
+                                  <p>Stop this draft? It closes and counts as started, not finished. The workspace keeps its history.</p>
+                                  <form action={stopDraftAction}>
+                                    <input type="hidden" name="call_id" value={r.id} />
+                                    <input type="hidden" name="return_to" value={returnTo} />
+                                    <button type="submit" className="btn-destructive">Stop the draft</button>
+                                  </form>
+                                </div>
+                              </details>
                             ) : null}
                           </div>
                         ) : block ? (
