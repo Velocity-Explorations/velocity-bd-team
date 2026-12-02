@@ -126,6 +126,26 @@ def test_the_report_names_folders_without_rows_and_rows_without_folders(ledger_d
     assert "1 row synced" in text and NORTHERN in text and "no Register row" in text
 
 
+DRAFT = "2026-11-10_dsip_example-draft"
+
+
+def test_a_drafts_folder_is_named_as_a_draft_apart_from_folders_without_a_row(ledger_db: str) -> None:
+    """PRO-902: a folder a pursuit owns is a draft's folder, whose Register row the worker adds when it files the
+    submission, so the report names it apart from the folders that really lack a row."""
+    run_id = lq.start_run("sam_gov")
+    lq.upsert_call({"id": "reg-draft", "portal": "sam_gov", "title": "Example draft", "due_date": "2027-01-06"}, run_id)
+    pursuit_id = lq.start_pursuit("reg-draft", "David Wood")
+    assert lq.set_drive_folder(pursuit_id, "folder-1", f"02 Submissions/{DRAFT}")
+    assert lq.pursuit_folder_names() == {DRAFT}
+    report = register.sync(HEADER, [GOOD], [VIGILANT, DRAFT, NORTHERN])
+    assert report.draft_folders == [DRAFT]
+    assert report.folders_without_rows == [NORTHERN]
+    text = "\n".join(report.lines())
+    assert f"Draft's folder in 02 Submissions, its row added when it is submitted: {DRAFT}" in text
+    assert f"Folder in 02 Submissions with no Register row: {NORTHERN}" in text
+    assert f"no Register row: {DRAFT}" not in text
+
+
 def test_the_cli_syncs_from_the_files_the_connectors_wrote(ledger_db: str, tmp_path: Path,
                                                           capsys: pytest.CaptureFixture[str]) -> None:
     rows_file = tmp_path / "register_rows.json"
