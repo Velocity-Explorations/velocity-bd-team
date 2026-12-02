@@ -490,8 +490,9 @@ def outline(ctx: StepContext) -> StepResult:
     saved = ctx.save("outline.md", document or reply, "Outline")
     pink_saved, pink, pink_lines = pink_team(ctx, document or reply)
     summary = "\n".join(part for part in (points(data, document), f"- {bids.line}", pink_lines) if part)
+    sections = [{**s, "writer": writer_of(s)} for s in _sections(data.get("sections"))]   # as the card shows them (PRO-906)
     return StepResult(summary=summary, files=[saved, pink_saved, *bid_files],
-                      content={"document": document, "sections": _sections(data.get("sections")),
+                      content={"document": document, "sections": sections,
                                "page_limit": str(data.get("page_limit") or "").strip() or None, "pages": _pages(data.get("pages")),
                                "unmapped_criteria": strings(data.get("unmapped_criteria")), "evidence": strings(data.get("evidence")),
                                "direction": (ctx.pursuit.get("direction") or "").strip() or None, "pink_team": pink,

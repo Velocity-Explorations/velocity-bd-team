@@ -220,7 +220,8 @@ The 9 Nov review named two, and the gates keep them:
    section's title decides, and the technical volume writer takes whatever no other writer owns. Each writer drafts its
    own sections in turn, under its role file (`technical-writer.md`, `management-writer.md`,
    `past-performance-writer.md`) after the reference proposal writer's text, and Draft v1 puts them together in the
-   outline's order after one title page. When one writer has every section, the draft runs in one call as before. The
+   outline's order after one title page. The Outline card names each section's writer before the outline is approved
+   (PRO-906). When one writer has every section, the draft runs in one call as before. The
    writers run in turn rather than as separate worker jobs, the shape David chose for the Pink team; separate jobs
    could let them run side by side later.
 4. Let each gate, once built, move the draft's review stage.

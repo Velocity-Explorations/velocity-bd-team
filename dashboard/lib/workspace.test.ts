@@ -23,6 +23,7 @@ import {
   REQUIREMENT_ROWS,
   reviewLine,
   REVIEWERS,
+  sectionWriters,
   stageStates,
   stateTone,
   stateWord,
@@ -185,4 +186,13 @@ test("the result expected by date the Submit gate starts with: the pursuit's, th
     { date: "2027-03-01", note: "About 90 days after the deadline. Change it if the solicitation says otherwise." });
   assert.deepEqual(expectedDefault({ pursuit: null, pursuitSource: null, discovery: null, due: "30 OCT 2026 : 21:59 MDT" }),
     { date: "", note: "The deadline does not give a date to count from; set one." });
+});
+
+test("the Outline card names each section's writer only when more than one volume writer has sections (PRO-906)", () => {
+  assert.deepEqual(sectionWriters([{ writer: "technical" }, { writer: "past performance" }, { writer: "management" }]),
+    ["Technical", "Past performance", "Management"]);
+  assert.equal(sectionWriters([{ writer: "technical" }, { writer: "technical" }]), null);   // one writer: one call, no column
+  assert.equal(sectionWriters([{}, { writer: null }]), null);                               // an outline from before the writers
+  assert.deepEqual(sectionWriters([{ writer: "technical" }, { writer: "pricing" }, { writer: "management" }]),
+    ["Technical", "", "Management"]);
 });

@@ -191,7 +191,9 @@ def seed_screens(found: dict[str, int]) -> None:
     _saved(found["outline"], "outline", content={
         "page_limit": "10 pages", "unmapped_criteria": ["Cost realism"],
         "sections": [{"title": "1. Technical Approach", "criteria": ["Technical merit"], "share": "5 pages",
-                      "evidence": ["Cobra Gold 2026"]}]})
+                      "evidence": ["Cobra Gold 2026"], "writer": "technical"},
+                     {"title": "2. Past Performance", "criteria": ["Relevance"], "share": "3 pages",
+                      "evidence": ["Vulcan exercise"], "writer": "past performance"}]})
     found["draft"] = _pursuit("ws-draft", "Workspace draft")
     _through(found["draft"], "draft")
     _saved(found["draft"], "draft", content={"words": 3240, "placeholders": {"PERSON WRITES": 1, "NEEDS INPUT": 60,
@@ -691,7 +693,8 @@ def test_the_outline_lists_its_sections_and_locks_the_direction_and_past_work_wh
     card = page.locator(".ws-card")
     assert "direction, last chance to change" in card.inner_text().lower()
     assert [c.inner_text() for c in card.locator(".ws-sections tbody tr td").all()] == [
-        "1. Technical Approach", "Technical merit", "5 pages", "Cobra Gold 2026"]
+        "1. Technical Approach", "Technical merit", "5 pages", "Cobra Gold 2026", "Technical",
+        "2. Past Performance", "Relevance", "3 pages", "Vulcan exercise", "Past performance"]
     assert "No section answers: Cost realism" in card.inner_text()
     act(page, card.get_by_role("button", name="Remove C2 prototype white paper"))
     open_workspace(page, "ws-outline")          # a fresh page between actions, after the redirect's re-render
@@ -713,6 +716,17 @@ def test_the_outline_lists_its_sections_and_locks_the_direction_and_past_work_wh
     card = page.locator(".ws-card")
     assert "last chance" not in card.inner_text().lower()
     assert card.locator("input[name=add]").count() == 0 and card.locator("summary", has_text="Edit").count() == 0
+
+
+def test_the_outline_names_each_sections_writer_when_more_than_one_writes(page: Any, site: dict[str, int]) -> None:
+    """PRO-906: who drafts each section shows before the outline is approved, when the First draft will split it among the
+    volume writers (PRO-905); an outline with one writer, or from before the writers, has no Writer column."""
+    open_workspace(page, "ws-outline", "outline")
+    heads = page.locator(".ws-card .ws-sections thead th").all_inner_texts()
+    assert [h.strip().lower() for h in heads] == ["section", "criterion", "share", "draws on", "writer"]
+    open_workspace(page, "ws-outline-lib", "outline")
+    heads = page.locator(".ws-card .ws-sections thead th").all_inner_texts()
+    assert "writer" not in [h.strip().lower() for h in heads] and len(heads) == 4
 
 
 def test_the_first_draft_shows_its_size_and_what_is_left_to_fill(page: Any, site: dict[str, int]) -> None:
