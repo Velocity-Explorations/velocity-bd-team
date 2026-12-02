@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatAgo, formatDue, formatDuration, formatTime, isoNow, localInput, parseStageCounts, zonedToIso } from "./format.ts";
+import { formatAgo, formatDue, formatDuration, formatTime, isoNow, localDay, localInput, parseStageCounts, zonedToIso } from "./format.ts";
 
 test("isoNow matches the ledger format: second precision, Z suffix", () => {
   assert.equal(isoNow(new Date("2026-10-17T09:44:33.789Z")), "2026-10-17T09:44:33Z");
@@ -66,4 +66,12 @@ test("a time typed in the viewer's zone is kept in UTC, winter and summer alike"
 test("a stored time reads back as the zone's wall time for a datetime field", () => {
   assert.equal(localInput("2026-11-24T22:40:00Z", "America/Denver"), "2026-11-24T15:40");
   assert.equal(localInput(null, "UTC"), "");
+});
+
+test("localDay is the day a timestamp falls on in the zone; a bare date stays as it is", () => {
+  assert.equal(localDay("2026-10-01T03:00:00Z", "America/Denver"), "2026-09-30");   // still 30 Sep in Denver
+  assert.equal(localDay("2026-10-01T03:00:00Z", "UTC"), "2026-10-01");
+  assert.equal(localDay("2026-10-01", "America/Denver"), "2026-10-01");
+  assert.equal(localDay(null, "UTC"), "");
+  assert.equal(localDay("not a date", "UTC"), "");
 });

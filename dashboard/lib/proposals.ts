@@ -40,6 +40,8 @@ export type ProposalCall = {
   next_time: string | null;
   review_stage: string | null;   // the draft's review stage (RS1, migration 023), or null
   blocker: string | null;
+  pursuit_created_at: string | null;   // when the draft started: Results' submission rate counts from it (OC1)
+  submission_id: string | null;        // the Register row a filed draft became, so Results counts it once (OC2)
 };
 
 /** Days ahead that make a pursued or drafting call Closing in 14 days. */

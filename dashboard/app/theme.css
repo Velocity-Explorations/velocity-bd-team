@@ -68,6 +68,8 @@
   --approve: #80DBA2; --approve-active: #5FBF84;
   --change: #7ECCFF; --change-active: #5CB2EA;
   --stop: #FFA59D; --stop-active: #E8857C;
+  /* Chart series (Results' quarter chart, PRO-896), checked for colour-blind separation and contrast on --surface. */
+  --chart-1: #338CED; --chart-2: #E76624;
   --font-body: 'Inter Tight', Arial, sans-serif;
   --font-label: 'Chakra Petch', Arial, sans-serif;
   --transition: 120ms ease-out;

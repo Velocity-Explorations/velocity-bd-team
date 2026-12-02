@@ -43,6 +43,13 @@ export function formatTime(iso: string | null | undefined, timeZone: string): st
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute} ${parts.timeZoneName}`;
 }
 
+/** The day a ledger timestamp falls on in the given zone, "2026-09-30"; a bare date as it is; empty when it is neither. */
+export function localDay(value: string | null | undefined, timeZone: string): string {
+  const text = (value ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  return formatTime(text, timeZone).slice(0, 10);
+}
+
 /** A call's deadline for display. An ISO timestamp with a time (SAM.gov, DIU) shows in the given
  *  zone like every other time; text a portal wrote ("30 OCT 2026 : 21:59 MDT") or a bare date as is. */
 export function formatDue(due: string | null | undefined, timeZone: string): string {

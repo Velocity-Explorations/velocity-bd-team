@@ -1266,7 +1266,8 @@ export async function proposalCalls(f: BarFilters): Promise<ProposalCall[]> {
              NULL::int AS pursuit_id, NULL AS owner, NULL AS pursuit_state, NULL AS current_step, NULL AS step_state,
              NULL AS drive_folder_id, NULL AS submitted_at, NULL AS submitted_by, NULL AS confirmation_number,
              NULL AS result_expected_by, NULL AS result_expected_source, NULL AS result, NULL AS result_at,
-             NULL AS debrief, NULL AS next_time, NULL AS review_stage, NULL AS blocker
+             NULL AS debrief, NULL AS next_time, NULL AS review_stage, NULL AS blocker,
+             NULL AS pursuit_created_at, NULL AS submission_id
       FROM calls
       WHERE human_status IN ('pursue', 'submitted') ${panelWhere(db, barOnly(f))}`;
     return [...rows];
@@ -1279,7 +1280,7 @@ export async function proposalCalls(f: BarFilters): Promise<ProposalCall[]> {
            calls.extra, calls.ai_verdict, calls.ai_reasoning, calls.human_status, calls.human_by, calls.human_at,
            p.id AS pursuit_id, p.owner, p.state AS pursuit_state, p.current_step, s.state AS step_state, p.drive_folder_id,
            p.submitted_at, p.submitted_by, p.confirmation_number, p.result_expected_by, p.result_expected_source,
-           p.result, p.result_at, p.debrief, p.next_time,
+           p.result, p.result_at, p.debrief, p.next_time, p.created_at AS pursuit_created_at, p.submission_id,
            ${staged ? db`p.review_stage, p.blocker` : db`NULL AS review_stage, NULL AS blocker`}
     FROM calls
     LEFT JOIN pursuits AS p ON p.call_id = calls.id

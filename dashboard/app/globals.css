@@ -3186,6 +3186,151 @@ a.content-card__label:hover {
   margin-right: 6px;
 }
 
+/* Results' measures (Shaun's round, OC1 and OC2, PRO-896): the period menu and result filter in the bar, five tiles,
+   the list beside a side column holding the quarter chart and the rules in words. */
+.period-select label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
+.result-filter .count {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font: var(--type-code);
+}
+
+.result-filter a.active .count {
+  color: var(--ink);
+}
+
+.result-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  margin-top: 16px;
+}
+
+.result-tiles .tile-line {
+  padding: 0 14px 12px;
+  font: var(--type-detail);
+}
+
+.win-rates-title {
+  color: var(--ink-3);
+}
+
+.with-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+.with-side .side-col {
+  display: grid;
+  gap: 12px;
+}
+
+.with-side .side-col .content-card {
+  margin-bottom: 0;
+}
+
+@media (max-width: 1100px) {
+  .with-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .with-side .side-col {
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    align-items: start;
+  }
+}
+
+.quarter-chart {
+  margin: 0;
+}
+
+.quarter-chart figcaption {
+  font: var(--type-section);
+  color: var(--ink);
+}
+
+.quarter-chart .legend {
+  display: flex;
+  gap: 16px;
+  margin: 8px 0 4px;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
+.quarter-chart .key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quarter-chart .swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.quarter-chart .swatch.submitted,
+.quarter-chart .bar.submitted {
+  background: var(--chart-1);
+  fill: var(--chart-1);
+}
+
+.quarter-chart .swatch.won,
+.quarter-chart .bar.won {
+  background: var(--chart-2);
+  fill: var(--chart-2);
+}
+
+.quarter-chart svg {
+  display: block;
+  width: 100%;
+  max-width: 420px;   /* the labels stay near their type size when the side column stacks under the list */
+  height: auto;
+}
+
+.quarter-chart .baseline {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.quarter-chart .hit {
+  fill: transparent;
+}
+
+.quarter-chart g:hover > .hit {
+  fill: var(--surface-raised);
+}
+
+.quarter-chart text {
+  font: var(--type-code);
+}
+
+.quarter-chart text.count {
+  fill: var(--ink);
+}
+
+.quarter-chart text.quarter {
+  fill: var(--ink-3);
+}
+
+.how-counted ul {
+  margin: 0;
+  padding-left: 18px;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
+.how-counted li + li {
+  margin-top: 6px;
+}
+
 td.draft-cell {
   min-width: 11rem;
 }

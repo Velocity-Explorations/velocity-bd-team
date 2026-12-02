@@ -1,18 +1,24 @@
 import { FolderOpen } from "lucide-react";
 import { moveStageAction, noNewsYetAction, recordResultAction, stopDraftAction } from "@/app/actions";
+import { AutoSelect } from "@/components/AutoSelect";
 import { BlockerField } from "@/components/BlockerField";
 import { CallCell, DueCell } from "@/components/CallCells";
 import { DraftBadge } from "@/components/DraftBadge";
 import { FilterBar } from "@/components/FilterBar";
 import { HeaderCell } from "@/components/HeaderCell";
+import { HowCounted, QuarterChart, ResultsTable, ResultTiles, type Listed } from "@/components/Results";
 import { preloadShell, Shell } from "@/components/Shell";
 import { ViewCards } from "@/components/ViewCards";
 import { Badge, Flash } from "@/components/bits";
 import { filterHref, pickMany, pickState, type Params } from "@/lib/filters";
-import { formatDue, formatTime } from "@/lib/format";
+import { formatDue, formatTime, localDay } from "@/lib/format";
 import { dayMonth } from "@/lib/home";
 import { verdictsFor, type Verdicts } from "@/lib/judges";
 import { drafting, labeler, timeZone } from "@/lib/me";
+import {
+  byResult, dayOf, inPeriod, measures, periodChoices, periodStart, pickPeriod, pickResult, pursuitResult, quarters, registerResult,
+  RESULT_FILTERS, resultCounts, sortSubmissions, withoutFiled,
+} from "@/lib/outcomes";
 import { displayPerson } from "@/lib/people";
 import {
   CLOSING_DAYS,
@@ -102,7 +108,7 @@ function Empty({ view, filtered, clearHref }: { view: ProposalView; filtered: bo
     "to-draft": ["No proposals to draft", "Choose Pursue in a call's Decide menu and it shows here until it is submitted."],
     drafting: ["No draft under way.", "A draft shows here from Start the draft until it is submitted."],
     submitted: ["Nothing submitted is waiting on a result.", "A call shows here once it is marked Submitted, until its result is recorded."],
-    results: ["No results yet.", "Results recorded here and the Proposal Register's submissions show here, with win rate by portal."],
+    results: ["No submissions yet.", "Submissions recorded here and the Proposal Register's show here, with the measures and win rate by portal."],
   };
   const [title, why] = lines[view];
   return (
@@ -133,7 +139,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const dir = sp.dir === "asc" || sp.dir === "desc" ? sp.dir : key.first;
   const [rows, register, rates, tz, label, { readiness }, viewer] = await Promise.all([
     proposalCalls(bar),
-    listProposals(bar.portals, view === "results" ? dir : "desc"),
+    listProposals(bar.portals),
     winRateByPortal(),
     timeZone(),
     labeler(),
@@ -154,16 +160,46 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const startCall = startId && !listed.some((r) => r.id === startId)
     ? rows.find((r) => r.id === startId && r.human_status === "pursue" && r.pursuit_id === null && !draftBlock(r))
     : undefined;
-  const won = rates.reduce((sum, r) => sum + r.won, 0) + views.results.filter((r) => r.result === "won").length;
-  const lost = rates.reduce((sum, r) => sum + (r.decided - r.won), 0) + views.results.filter((r) => r.result === "lost").length;
+  // Results (OC1, OC2): every submission once, recorded here or in the Register, by the day it went in in the team's zone.
+  const day = localDay(now.toISOString(), tz);
+  const here = [...views.submitted, ...views.results];
+  const registered = new Map(register.map((p) => [p.submission_id, p]));
+  const submissions: Listed[] = [
+    ...here.map((r) => {
+      const twin = r.submission_id ? registered.get(r.submission_id) : undefined;   // a filed draft's own Register row
+      return {
+        key: r.id, title: r.title || r.id, portal: r.portal, type: r.type, submitted: localDay(r.submitted_at ?? r.human_at, tz) || null,
+        result: pursuitResult({ result: r.result, expectedBy: resultExpected(r, day).date, registerOutcome: twin?.outcome }, day),
+        source: "here" as const, call: r, reg: twin,
+      };
+    }),
+    ...withoutFiled(register, here.map((r) => r.submission_id)).map((p) => ({
+      key: p.submission_id, title: p.title || p.submission_id, portal: p.portal, type: p.type, submitted: dayOf(p.submitted_date),
+      result: registerResult({ outcome: p.outcome, submitted: dayOf(p.submitted_date) }, day), source: "register" as const, reg: p,
+    })),
+  ];
+  const won = submissions.filter((s) => s.result === "won").length;    // all time, as the Results card and All portals read
+  const lost = submissions.filter((s) => s.result === "lost").length;
+  const period = pickPeriod(firstParam(sp.period, 10));
+  const resultFilter = pickResult(firstParam(sp.result, 20));
+  const start = periodStart(period, day);
+  const inThePeriod = submissions.filter((s) => inPeriod(s.submitted, start, day));
+  const results = sortSubmissions(byResult(inThePeriod, resultFilter), dir);
+  const drafts = rows.filter((r) => r.pursuit_id !== null).map((r) => ({ created: localDay(r.pursuit_created_at, tz), state: r.pursuit_state ?? "" }));
   const barParams: Params = { portal: bar.portals, state: bar.state, tag: bar.tag };
   const viewName = view === "closing" || view === "drafting" ? view : "";
-  const params: Params = { view: viewName, ...barParams, dir: dir === key.first ? "" : dir };
+  const params: Params = {
+    view: viewName, ...barParams, dir: dir === key.first ? "" : dir,
+    ...(view === "results" ? { period: period === "12m" ? "" : period, result: resultFilter === "all" ? "" : resultFilter } : {}),
+  };
   const path = PATHS[view];
   const filtered = Object.values(barParams).some((v) => v.length > 0);
   const clearHref = filterHref(path, { view: viewName });
   const returnTo = filterHref(path, params);   // a stage, blocker or Stop comes back to this view
-  const shown = view === "results" ? listed.length + register.length : listed.length;
+  const shown = view === "results" ? results.length : listed.length;
+  const kept = Object.entries(params).filter(([name]) => name !== "period")
+    .flatMap(([name, value]) => (typeof value === "string" ? [value] : [...value]).filter(Boolean).map((v): [string, string] => [name, v]));
+  const counts = resultCounts(inThePeriod);
   const sortHeader = {
     href: filterHref(path, { ...params, dir: dir === key.first ? (key.first === "asc" ? "desc" : "asc") : "" }),
     active: true,
@@ -183,7 +219,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
             "to-draft": views["to-draft"].length,
             drafting: views.drafting.length,
             submitted: views.submitted.length,
-            results: views.results.length + register.length,
+            results: submissions.length,
           },
           dueBy: dayMonth(new Date(now.getTime() + CLOSING_DAYS * 24 * 3600 * 1000), tz),
           longestWait: Math.max(0, ...views.submitted.map((r) => waitingDays(r, now))),
@@ -214,13 +250,30 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
         filtered={filtered}
         clearHref={clearHref}
         settings={false}
-        summary={`${shown} ${view === "results" ? (shown === 1 ? "proposal" : "proposals") : shown === 1 ? "call" : "calls"}`}
+        summary={`${shown} ${view === "results" ? (shown === 1 ? "submission" : "submissions") : shown === 1 ? "call" : "calls"}`}
+        extra={view === "results" ? (
+          <>
+            <AutoSelect action={path} kept={kept} name="period" label="Period" value={period} options={periodChoices(day)} className="period-select" />
+            <nav className="segmented result-filter" aria-label="Result">
+              {RESULT_FILTERS.map((f) => (
+                <a key={f.key} href={filterHref(path, { ...params, result: f.key === "all" ? "" : f.key })}
+                  className={f.key === resultFilter ? "active" : undefined} aria-current={f.key === resultFilter ? "page" : undefined}>
+                  <span className="name">{f.label}</span>
+                  <span className="count">{counts[f.key]}</span>
+                </a>
+              ))}
+            </nav>
+          </>
+        ) : undefined}
       />
 
-      {view === "results" ? (
+      {view === "results" && submissions.length ? <ResultTiles m={measures(submissions, drafts, start, day)} /> : null}
+
+      {view === "results" && submissions.length ? (
         <div className="win-rates">
+          <span className="win-rates-title">Win rate by portal, all time</span>
           <span>
-            <strong>All portals</strong> {won + lost ? `${((100 * won) / (won + lost)).toFixed(1)}%` : "n/a"}
+            <strong>{bar.portals.length ? "Chosen portals" : "All portals"}</strong> {won + lost ? `${((100 * won) / (won + lost)).toFixed(1)}%` : "n/a"}
             <span className="muted"> {won} won of {won + lost} decided</span>
           </span>
           {rates
@@ -237,24 +290,42 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
         </div>
       ) : null}
 
-      {shown === 0 ? (
+      {view === "results" ? (
+        submissions.length === 0 ? (
+          <Empty view={view} filtered={filtered} clearHref={clearHref} />
+        ) : (
+          <div className="with-side">
+            <div className="main-col">
+              {results.length ? (
+                <ResultsTable rows={results} sort={sortHeader} />
+              ) : (
+                <div className="empty">
+                  <p className="title">Nothing in this period with this result.</p>
+                  <p className="muted">
+                    <a href={filterHref(path, { ...params, period: "all", result: "" })}>Show all time</a>
+                    {filtered ? <>, or <a href={clearHref}>clear filters</a></> : null}
+                  </p>
+                </div>
+              )}
+            </div>
+            <aside className="side-col" aria-label="Submitted and won by quarter, and how these are counted">
+              <section className="content-card chart-card">
+                <div className="content-card__body">
+                  <QuarterChart quarters={quarters(submissions, Number(day.slice(0, 4)))} year={Number(day.slice(0, 4))} />
+                </div>
+              </section>
+              <HowCounted />
+            </aside>
+          </div>
+        )
+      ) : shown === 0 ? (
         <Empty view={view} filtered={filtered} clearHref={clearHref} />
       ) : (
         <div className="table-wrap">
           <table className="proposals-table">
             <thead>
               <tr>
-                {view === "results" ? (
-                  <>
-                    <th>Submission</th>
-                    <th>Portal</th>
-                    <th>Type</th>
-                    <HeaderCell label="Submitted" tableSettings={false} sort={sortHeader} />
-                    <th>Outcome</th>
-                    <th>Strength</th>
-                    <th>Exemplar</th>
-                  </>
-                ) : view === "submitted" ? (
+                {view === "submitted" ? (
                   <>
                     <th>Call</th>
                     <th>Submitted by</th>
@@ -282,52 +353,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
               </tr>
             </thead>
             <tbody>
-              {view === "results" ? (
-                <>
-                  {listed.map((r) => (
-                    <tr key={r.id} data-call-id={r.id}>
-                      <td className="call">
-                        {r.title || r.id}
-                        {r.debrief ? <div className="meta">Debrief: {r.debrief}</div> : null}
-                        {r.next_time ? <div className="meta">Next time: {r.next_time}</div> : null}
-                      </td>
-                      <td>{r.portal}</td>
-                      <td>{r.type ?? ""}</td>
-                      <td className="when">{formatTime(r.submitted_at ?? r.human_at, tz)}</td>
-                      <td>
-                        <Badge value={r.result} />
-                      </td>
-                      <td></td>
-                      <td></td>
-                    </tr>
-                  ))}
-                  {register.map((p) => (
-                    <tr key={p.submission_id}>
-                      <td className="call">
-                        {p.drive_link ? (
-                          <a href={p.drive_link} target="_blank" rel="noreferrer">
-                            {p.title || p.submission_id}
-                          </a>
-                        ) : (
-                          p.title || p.submission_id
-                        )}
-                        <div className="meta">
-                          <code>{p.submission_id}</code>
-                          {p.agency ? <span>{p.agency}</span> : null}
-                        </div>
-                      </td>
-                      <td>{p.portal ?? ""}</td>
-                      <td>{p.type ?? ""}</td>
-                      <td className="when">{p.submitted_date ?? ""}</td>
-                      <td>
-                        <Badge value={p.outcome} empty="unknown" />
-                      </td>
-                      <td className="num">{p.strength_rating === null ? "" : `${p.strength_rating}/5`}</td>
-                      <td>{p.use_as_exemplar ? <span className="badge tone-info">exemplar</span> : "no"}</td>
-                    </tr>
-                  ))}
-                </>
-              ) : view === "submitted" ? (
+              {view === "submitted" ? (
                 listed.map((r) => {
                   const expected = resultExpected(r, today);
                   const days = waitingDays(r, now);
