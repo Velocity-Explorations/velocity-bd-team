@@ -1,0 +1,299 @@
+"""Calls, Top 10 as the live ranking (Shaun's round, spec RK1 to RK6, PRO-894), in a browser against a throwaway Postgres,
+never the live ledger.
+
+The view ranks the pool (open, scored, not ruled out, undecided, no draft, a call, more than 7 days from its deadline) by
+fit score under Proposals, RFIs, Events and All tabs, shows the first N (Show top, 10 by default), one fit badge and the
+reasons behind the score, and no verdicts, votes or Decide menu. Each row's menu saves the viewer's feedback on the rank
+or records Pursue. Under the table, how the rank is built and this week's pool.
+
+Opt in with WORKSPACE_TESTS=1 after `npm run build` in dashboard/. The tests start a postgres:17-alpine container
+(Docker) and the built dashboard on port 8016 against it, and remove both at the end.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ledger import migrate
+from ledger import queries as lq
+
+pytestmark = pytest.mark.skipif(not os.environ.get("WORKSPACE_TESTS"),
+                                reason="set WORKSPACE_TESTS=1 (needs Docker and a built dashboard)")
+
+REPO = Path(__file__).resolve().parent.parent
+DASHBOARD = REPO / "dashboard"
+DB_PORT, WEB_PORT = 55341, 8016
+WEB = f"http://localhost:{WEB_PORT}"
+DB_URL = f"postgresql://postgres@127.0.0.1:{DB_PORT}/postgres"
+PEOPLE = "David Wood,Shaun Jones"
+WHY = '["Primary focus Software: Core", "Customer USSF: Good"]'
+
+# id: (type, fit score, band, days to the deadline or None, listing, team decision)
+CALLS: dict[str, tuple[str, int | None, str | None, int | None, str | None, str | None]] = {
+    "rk-a": ("Solicitation", 90, "strong", 30, "Call", None),              # first seen last month: carried over
+    "rk-b": ("Solicitation", 60, "possible", 20, "Call", None),
+    "rk-c": ("SBIR Phase I", 60, "possible", 10, None, None),              # ties rk-b on fit, closes sooner
+    "rk-d": ("Solicitation", 55, "possible", None, "Call", None),           # no deadline: stays in
+    **{f"rk-f{n}": ("Solicitation", 46 - n, "weak", 40, "Call", None) for n in range(1, 7)},
+    "rk-rfi": ("Sources sought", 80, "strong", 30, "Call", None),
+    "rk-event": ("Industry day", 70, "strong", 12, "Call", None),
+    "rk-notice": ("Special notice", 95, "strong", 30, "Call", None),       # in no group: ranks under All only
+    "rk-decided": ("Solicitation", 99, "strong", 30, "Call", "dismissed"),
+    "rk-soon": ("Solicitation", 98, "strong", 0, "Call", None),
+    "rk-week": ("Solicitation", 97, "strong", 7, "Call", None),           # within 7 days: dropped from the pool
+    "rk-ruled": ("Solicitation", 0, "ruled out", 30, "Call", None),
+    "rk-umbrella": ("Solicitation", 96, "strong", 30, "Umbrella", None),
+    "rk-unscored": ("Solicitation", None, None, 30, "Call", None),
+    "rk-closed": ("Solicitation", 94, "strong", 30, "Call", None),         # its portal flagged it closed
+    "rk-pursued": ("Solicitation", 93, "strong", 30, "Call", "pursue"),    # pursued this week
+}
+PROPOSALS = ["rk-a", "rk-c", "rk-b", "rk-d", "rk-f1", "rk-f2", "rk-f3", "rk-f4", "rk-f5", "rk-f6"]
+ALL = ["rk-notice", "rk-a", "rk-rfi", "rk-event", "rk-c", "rk-b", "rk-d", "rk-f1", "rk-f2", "rk-f3", "rk-f4", "rk-f5", "rk-f6"]
+OUT = ["rk-decided", "rk-soon", "rk-week", "rk-ruled", "rk-umbrella", "rk-unscored", "rk-closed", "rk-pursued"]
+
+
+@contextmanager
+def ledger() -> Iterator[None]:
+    before = os.environ.get("DATABASE_URL")
+    os.environ["DATABASE_URL"] = DB_URL
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop("DATABASE_URL", None)
+        else:
+            os.environ["DATABASE_URL"] = before
+
+
+def _wait(check: Any, what: str, seconds: int = 90) -> None:
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            if check():
+                return
+        except Exception:   # noqa: BLE001 (not up yet)
+            pass
+        time.sleep(1)
+    raise RuntimeError(f"{what} did not come up within {seconds} seconds")
+
+
+def _sql(statement: str, params: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
+    import psycopg
+
+    with psycopg.connect(DB_URL) as conn:
+        cur = conn.execute(statement, params)
+        return cur.fetchall() if cur.description else []
+
+
+def _web_ready() -> bool:
+    with urllib.request.urlopen(f"{WEB}/healthz", timeout=3) as response:
+        return response.status == 200
+
+
+def _kill(process: subprocess.Popen[bytes]) -> None:
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, timeout=60)
+    else:
+        process.terminate()
+    process.wait(timeout=30)
+
+
+def seed() -> None:
+    run_id = lq.start_run("SAM.gov", component="sam_gov")
+    lq.finish_run(run_id, "completed", {"fetched": len(CALLS)})
+    for call_id, (kind, score, band, days, listing, status) in CALLS.items():
+        due = (date.today() + timedelta(days=days)).isoformat() if days is not None else None
+        lq.upsert_call({"id": call_id, "portal": "SAM.gov", "title": f"Call {call_id}", "type": kind, "due_date": due,
+                        "department": "Space Force", "url": f"https://example.invalid/{call_id}",
+                        "description": "Seeded for the ranking tests."}, run_id)
+        _sql("UPDATE calls SET filter_result = 'kept', ai_verdict = 'yes', ai_reasoning = 'Seeded.', fit_score = %s, fit_band = %s, "
+             "fit_why = %s, listing = %s WHERE id = %s", (score, band, WHY if score is not None else None, listing, call_id))
+        if status:
+            _sql("UPDATE calls SET human_status = %s, human_by = 'David Wood', human_at = %s WHERE id = %s",
+                 (status, lq.now_iso(), call_id))
+    _sql("UPDATE calls SET first_seen_at = '2026-10-01T12:00:00Z' WHERE id = 'rk-a'")
+    _sql("UPDATE calls SET extra = '{\"sam_closed\": true}' WHERE id = 'rk-closed'")
+    lq.save_brief("2026-11-16", None, {"top": [{"id": "rk-a", "title": "Call rk-a", "portal": "SAM.gov"}], "watch": [],
+                                       "ranked_by": "seeded"}, "tests")
+
+
+@pytest.fixture(scope="module")
+def site() -> Iterator[None]:
+    if not (DASHBOARD / ".next" / "BUILD_ID").exists():
+        pytest.skip("run `npm run build` in dashboard/ first")
+    name = f"bd-ranking-test-{os.getpid()}"
+    subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "-p", f"127.0.0.1:{DB_PORT}:5432",
+                    "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "postgres:17-alpine"], check=True, capture_output=True, timeout=180)
+    try:
+        _wait(lambda: _sql("SELECT 1") == [(1,)], "The throwaway Postgres")
+        migrate.apply(DB_URL)
+        with ledger():
+            seed()
+        env = {**os.environ, "DATABASE_URL": DB_URL, "DASHBOARD_USERS": PEOPLE, "DASHBOARD_IAP_AUDIENCE": "",
+               "DASHBOARD_USER_HEADER": "", "DASHBOARD_QUEUE": "", "AUTH_GOOGLE_ID": "", "AUTH_GOOGLE_SECRET": "", "AUTH_SECRET": "",
+               "DASHBOARD_CACHE_SECONDS": "0", "DASHBOARD_DB_MAX": "3", "DASHBOARD_TIMEZONE": "America/Denver"}
+        server = subprocess.Popen(["node", str(Path("node_modules") / "next" / "dist" / "bin" / "next"), "start", "--port", str(WEB_PORT)],
+                                  cwd=DASHBOARD, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            _wait(_web_ready, f"The dashboard on port {WEB_PORT}")
+            yield
+        finally:
+            _kill(server)
+    finally:
+        subprocess.run(["docker", "stop", name], capture_output=True, timeout=120)
+
+
+def log_in(page: Any, name: str) -> None:
+    page.goto(f"{WEB}/calls", wait_until="load", timeout=120_000)
+    menu = page.locator(".topbar details.account")
+    menu.locator("summary").click()
+    menu.locator("form.choose-viewer button[name=viewer]", has_text=name).click()
+    page.wait_for_timeout(1500)
+
+
+@pytest.fixture()
+def page(site: None) -> Iterator[Any]:
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        log_in(page, "David Wood")
+        yield page
+        browser.close()
+
+
+def ranked(page: Any, path: str) -> list[str]:
+    page.goto(f"{WEB}{path}", wait_until="load", timeout=120_000)
+    return [r.get_attribute("data-call-id") for r in page.locator("table.ranking tbody tr[data-call-id]").all()]
+
+
+def row(page: Any, call_id: str) -> Any:
+    return page.locator(f"table.ranking tbody tr[data-call-id='{call_id}']")
+
+
+def open_menu(page: Any, call_id: str) -> Any:
+    menu = row(page, call_id).locator("details.row-menu")
+    menu.locator("summary").click()
+    return menu
+
+
+def test_top_10_opens_on_proposals_ranked_by_fit(page: Any) -> None:
+    assert ranked(page, "/review?view=top10") == PROPOSALS
+    assert [t.strip() for t in page.locator("table.ranking tbody td.rank").all_inner_texts()] == [str(n) for n in range(1, 11)]
+    tabs = page.locator("nav.rank-tabs a.top-tab")
+    assert [(t.locator(".top-tab-name").inner_text().strip(), t.locator(".top-tab-count").inner_text().strip()) for t in tabs.all()] == [
+        ("Proposals", "10"), ("RFIs", "1"), ("Events", "1"), ("All", "13")]
+    assert tabs.first.get_attribute("aria-current") == "page"
+    assert page.locator(".filter-bar .bar-count").inner_text().strip() == "Top 10 of 10 proposals, ranked by fit"
+
+
+def test_each_tab_ranks_its_own_group(page: Any) -> None:
+    assert ranked(page, "/review?view=top10&group=rfis") == ["rk-rfi"]
+    assert ranked(page, "/review?view=top10&group=events") == ["rk-event"]
+    assert ranked(page, "/review?view=top10&group=all") == ALL[:10]
+    assert ranked(page, "/review?view=top10&group=all&top=20") == ALL
+    page.locator("nav.rank-tabs a.top-tab", has_text="RFIs").click()
+    page.wait_for_url("**group=rfis**", timeout=30_000)
+    assert [r.get_attribute("data-call-id") for r in page.locator("table.ranking tbody tr[data-call-id]").all()] == ["rk-rfi"]
+
+
+def test_calls_outside_the_pool_never_show(page: Any) -> None:
+    listed = ranked(page, "/review?view=top10&group=all&top=20")
+    assert [call_id for call_id in OUT if call_id in listed] == []
+
+
+def test_show_top_keeps_its_choice_in_the_address(page: Any) -> None:
+    assert ranked(page, "/review?view=top10&top=5") == PROPOSALS[:5]
+    assert page.locator(".filter-bar select[name=top]").input_value() == "5"
+    assert ranked(page, "/review?view=top10&top=15") == PROPOSALS   # a tab with ten calls shows all ten
+    assert ranked(page, "/review?view=top10&top=7") == PROPOSALS   # not a choice: the default ten
+    page.locator(".filter-bar select[name=top]").select_option("5")
+    page.wait_for_url("**top=5**", timeout=30_000)
+    assert len(page.locator("table.ranking tbody tr[data-call-id]").all()) == 5
+
+
+def test_one_fit_score_and_its_reasons_with_no_votes_or_decide(page: Any) -> None:
+    ranked(page, "/review?view=top10")
+    heads = [" ".join(t.split()) for t in page.locator("table.ranking thead th").all_text_contents()]
+    assert heads == ["#", "Call", "Due", "Fit", "Why it ranks here", "Options"]
+    first = row(page, "rk-a")
+    assert first.locator("td.fit").inner_text().strip() == "90 strong"
+    assert "Primary focus Software: Core" in first.locator("td.reason").inner_text()
+    assert page.locator("table.ranking .decide-menu").count() == 0
+    assert open_menu(page, "rk-a").locator("a.menu-item", has_text="Open on the portal").get_attribute("href") == "https://example.invalid/rk-a"
+
+
+def test_the_rank_and_this_weeks_pool_are_explained_under_the_table(page: Any) -> None:
+    ranked(page, "/review?view=top10")
+    how = page.locator("section.content-card", has_text="How the rank is built")
+    assert "7 days before" in how.inner_text() and "fit score" in how.inner_text()
+    pool = page.locator("section.content-card", has_text="This week's pool")
+    cells = {c.locator("span").inner_text().strip(): c.locator("b").inner_text().strip() for c in pool.locator(".stat-cells > div").all()}
+    assert cells["carried over"] == "1" and cells["new this week"] == "12" and cells["pursued"] == "1"
+    assert cells["dropped, inside 7 days"].isdigit()
+
+
+def test_needs_review_keeps_votes_and_decide_and_names_the_brief(page: Any) -> None:
+    page.goto(f"{WEB}/review", wait_until="load", timeout=120_000)
+    heads = [t.strip() for t in page.locator("table.calls-table thead th").all_inner_texts()]
+    assert "Votes" in heads and "Decide" in heads
+    assert page.locator("table.calls-table .decide-menu").count() > 0
+    assert page.locator("tr[data-call-id='rk-a'] .badge", has_text="Monday brief, #1").count() == 1   # Top 10 is the live ranking now
+
+
+def test_homes_top_10_rows_no_longer_open_calls_top_10(page: Any) -> None:
+    page.goto(f"{WEB}/", wait_until="load", timeout=120_000)
+    assert page.locator("section.top-ten tbody tr[data-call-id]").count() > 0
+    assert page.locator("section.top-ten tbody tr[data-href]").count() == 0   # Q15 retired with the live ranking
+
+
+def test_feedback_on_a_rank_is_kept_per_call_and_person(page: Any) -> None:
+    ranked(page, "/review?view=top10")
+    open_menu(page, "rk-b").locator(".menu-item", has_text="Give feedback on this rank").click()
+    panel = row(page, "rk-b").locator(".inline-panel")
+    panel.wait_for(timeout=30_000)
+    panel.locator("button, a", has_text="Cancel").click()   # Cancel saves nothing
+    page.wait_for_timeout(800)
+    assert row(page, "rk-b").locator(".inline-panel").count() == 0
+
+    open_menu(page, "rk-c").locator(".menu-item", has_text="Give feedback on this rank").click()
+    panel = row(page, "rk-c").locator(".inline-panel")
+    panel.wait_for(timeout=30_000)
+    assert "What is wrong with this rank?" in panel.inner_text()
+    panel.locator("textarea").fill("Ranks above a better fit")
+    panel.locator("button", has_text="Send feedback").click()
+    page.wait_for_selector("[role=status]", timeout=30_000)
+    assert "Feedback saved" in page.locator("[role=status]").inner_text()
+    assert row(page, "rk-c").locator(".badge", has_text="feedback sent").count() == 1
+    assert _sql("SELECT call_id, given_by, kind, note FROM call_feedback ORDER BY id") == [
+        ("rk-c", "David Wood", "rank", "Ranks above a better fit")]
+
+    log_in(page, "Shaun Jones")
+    ranked(page, "/review?view=top10")
+    assert row(page, "rk-c").locator(".badge", has_text="feedback sent").count() == 0   # each person's own
+    open_menu(page, "rk-c").locator(".menu-item", has_text="Give feedback on this rank").click()
+    row(page, "rk-c").locator(".inline-panel textarea").fill("Hardware heavy")
+    row(page, "rk-c").locator(".inline-panel button", has_text="Send feedback").click()
+    page.wait_for_selector("[role=status]", timeout=30_000)
+    assert _sql("SELECT given_by FROM call_feedback ORDER BY id") == [("David Wood",), ("Shaun Jones",)]
+
+
+def test_pursue_from_the_menu_moves_the_call_to_proposals(page: Any) -> None:
+    ranked(page, "/review?view=top10")
+    open_menu(page, "rk-d").locator(".menu-item", has_text="Pursue: move to Proposals").click()
+    page.wait_for_selector("[role=status]", timeout=30_000)
+    assert "Pursue: Call rk-d. It moved to Proposals, To draft." in page.locator("[role=status]").inner_text()
+    assert "rk-d" not in ranked(page, "/review?view=top10")
+    assert _sql("SELECT human_status FROM calls WHERE id = 'rk-d'") == [("pursue",)]
+    assert _sql("SELECT decided_by, status FROM decisions WHERE call_id = 'rk-d'") == [("David Wood", "pursue")]

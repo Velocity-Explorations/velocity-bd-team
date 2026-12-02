@@ -440,13 +440,6 @@ export async function queueCounts(f: BarFilters, waitingFor: string[] | null): P
   };
 }
 
-/** How many of these calls (the Top 10) the bar's filters leave, for its card. */
-export async function countAmong(ids: string[], f: BarFilters): Promise<number> {
-  if (ids.length === 0) return 0;
-  const db = sql();
-  const [row] = await db<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM calls WHERE id IN ${db(ids)} ${panelWhere(db, barOnly(f))}`;
-  return row?.n ?? 0;
-}
 
 /** All calls' count under the bar's filters, for its card. */
 export async function countCalls(f: BarFilters): Promise<number> {
@@ -560,6 +553,7 @@ export type RankingCall = RankingRow & {
   department: string | null;
   due_date: string | null;
   fit_why: string | null;
+  extra: string | null;
 };
 
 /**
@@ -567,16 +561,44 @@ export type RankingCall = RankingRow & {
  * whether its portal flagged it closed. lib/ranking.ts decides the pool from them (RK1); decided calls come along so
  * this week's pursued count can be read (RK6).
  */
-export async function rankingCandidates(): Promise<RankingCall[]> {
+export async function rankingCandidates(f: { portals?: string[]; tag?: string } = {}): Promise<RankingCall[]> {
   const db = sql();
   const drafts = await hasTable(db, "pursuits");
   return db<RankingCall[]>`
     SELECT id, portal, title, url, type, department, due_date, (${dueDate(db)} - CURRENT_DATE)::int AS days_left,
-           fit_score, fit_band, fit_why, listing, human_status, human_at, first_seen_at,
+           fit_score, fit_band, fit_why, listing, human_status, human_at, first_seen_at, extra,
            ${drafts ? db`EXISTS (SELECT 1 FROM pursuits WHERE pursuits.call_id = calls.id)` : db`false`} AS has_pursuit,
            (extra ~ ${CLOSED_PATTERN}) IS TRUE AS flagged_closed
     FROM calls
-    WHERE fit_score IS NOT NULL AND ${openWhere(db)}`;
+    WHERE fit_score IS NOT NULL AND ${openWhere(db)}
+      ${f.portals?.length ? db`AND portal IN ${db(f.portals)}` : db``}
+      ${f.tag ? db`AND EXISTS (SELECT 1 FROM call_tags AS t WHERE t.call_id = calls.id AND t.tag = ${f.tag})` : db``}`;
+}
+
+/** Which of these calls the person has noted something on about their rank (RK5); none before migration 023. */
+export async function rankFeedbackFrom(by: string, ids: string[]): Promise<Set<string>> {
+  const db = sql();
+  if (!ids.length || !(await hasTable(db, "call_feedback"))) return new Set();
+  const rows = await db<{ call_id: string }[]>`
+    SELECT call_id FROM call_feedback WHERE kind = 'rank' AND given_by = ${by} AND call_id IN ${db(ids)}`;
+  return new Set(rows.map((r) => r.call_id));
+}
+
+/**
+ * Keep one person's note on a call's rank (RK5, migration 023): one per call and person, so a second note replaces the
+ * first, dated to the week it was given (week_of, a Monday). The weekly review of the fit ratings reads them.
+ */
+export async function saveRankFeedback(input: { callId: string; by: string; note: string; weekOf: string }):
+    Promise<{ ok: true; title: string } | { ok: false; reason: string }> {
+  const db = sql();
+  if (!(await hasTable(db, "call_feedback"))) return { ok: false, reason: "Feedback is not set up yet (migration 023)." };
+  const [call] = await db<{ title: string | null }[]>`SELECT title FROM calls WHERE id = ${input.callId}`;
+  if (!call) return { ok: false, reason: "That call is not in the ledger." };
+  await db`
+    INSERT INTO call_feedback (call_id, given_by, kind, rating, note, week_of, given_at)
+    VALUES (${input.callId}, ${input.by}, 'rank', NULL, ${input.note}, ${input.weekOf}, ${isoNow()})
+    ON CONFLICT (call_id, given_by, kind) DO UPDATE SET note = excluded.note, week_of = excluded.week_of, given_at = excluded.given_at`;
+  return { ok: true, title: call.title || input.callId };
 }
 
 /** Which of these calls are open (openWhere): in the ledger, not flagged closed, and not past their deadline. */

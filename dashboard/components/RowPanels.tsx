@@ -38,7 +38,7 @@ function Panel({ id, callId, colSpan, title, open, children }: {
 /**
  * Reasons (PRO-572): why the call scored what it did, both judges' verdicts and reasons, then where the call's details
  * come from. Why this score (Task 4, 18 Nov 2026) shows only what was computed: the score and band, each part
- * review/fit.py rated, the keywords the filter matched, and, for a call in this week's Top 10, how its rule ranked it.
+ * review/fit.py rated, the keywords the filter matched, and, for a call in the Monday brief's Top 10, how its rule ranked it.
  */
 export function ReasonsPanel({ callId, colSpan, verdicts, sources, fit, rank, open = false }: {
   callId: string;
@@ -69,7 +69,7 @@ export function ReasonsPanel({ callId, colSpan, verdicts, sources, fit, rank, op
           ) : null}
           {rank ? (
             <p className="why-rank">
-              <strong>#{rank.place} in this week&apos;s Top 10.</strong>{" "}
+              <strong>#{rank.place} in the Monday brief&apos;s Top 10.</strong>{" "}
               {rankReason({ claude: verdicts.claude?.verdict ?? null, grok: verdicts.grok?.verdict ?? null, daysLeft: rank.daysLeft, score: fit?.fit_score ?? null })}
             </p>
           ) : null}

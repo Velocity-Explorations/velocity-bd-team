@@ -87,14 +87,16 @@ export function callViewCards(input: {
   perPerson: boolean;
   dueBy: string;
   newSince: string;
-  briefWeek: string | null;
+  pool: number;   // the live ranking's pool under the bar's filters (RK1)
   agree: { both: number; agree: number } | null;
 }): ViewCard[] {
   const { agree } = input;
   const lines: Record<CallCard, string> = {
     "needs-review": input.perPerson ? "every call waiting for you" : "nobody has decided these",
     unsure: "held for the team to settle",
-    top10: input.briefWeek ? `Monday brief, ${input.briefWeek}, decided or not` : "the live ranking, until the first brief",
+    top10: input.pool
+      ? `ranked across ${input.pool} open ${input.pool === 1 ? "call" : "calls"} nobody has decided`
+      : "no open call to rank yet",   // the live ranking (Shaun's round, RK3)
     "due-soon": `closing by ${input.dueBy}`,
     "judges-agree": agree && agree.both
       ? `same verdict; ${Math.round((100 * agree.agree) / agree.both)}% of all calls, ${agree.agree} of ${agree.both}`

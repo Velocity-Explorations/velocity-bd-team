@@ -1,8 +1,9 @@
 """Why this score (Task 4 of the 9 Nov call, 18 Nov 2026), in a browser against a throwaway Postgres, never the live ledger.
 
 A call's reasons panel says why it scored what it did, from what the scoring stored: the score and band, each part
-review/fit.py rated, and the keywords the filter matched; for a call in this week's Top 10, how the Top 10's rule ranked
-it; then both judges' reasons. Home's Top 10 shows Grok's reason beside Claude's, and its rows open that panel.
+review/fit.py rated, and the keywords the filter matched; for a call in the Monday brief's Top 10, how the brief's rule
+ranked it; then both judges' reasons. Home's Top 10 shows Grok's reason beside Claude's. Its rows no longer open Calls,
+Top 10, which is the live ranking since Shaun's round (Q15 retired, PRO-894).
 
 Opt in with WORKSPACE_TESTS=1 after `npm run build` in dashboard/. The tests start a postgres:17-alpine container
 (Docker) and the built dashboard on port 8011 against it, and remove both at the end.
@@ -153,14 +154,13 @@ def log_in(page: Any, name: str) -> None:
     page.wait_for_timeout(1500)
 
 
-def test_a_top_10_call_opened_from_home_shows_why_it_scored_and_how_it_ranked(page: Any) -> None:
+def test_a_brief_pick_on_needs_review_shows_why_it_scored_and_how_the_brief_ranked_it(page: Any) -> None:
     from playwright.sync_api import expect
 
     log_in(page, "David Wood")
-    page.goto(f"{WEB}/", wait_until="load", timeout=120_000)
+    page.goto(f"{WEB}/review", wait_until="load", timeout=120_000)
     page.wait_for_timeout(1200)
-    page.locator(f"tr[data-call-id='{TOP}'] td.call").click()   # a Home row opens Calls, Top 10, with its reasons open
-    page.wait_for_url(re.compile(r"/review\?view=top10&focus="), timeout=30_000)
+    page.locator(f"button[data-panel='reasons-{TOP}']").first.click()
     panel = page.locator(f"tr.panel-row[data-for='{TOP}']")
     expect(panel).to_be_visible(timeout=10_000)
     why = panel.locator(".panel-why")
@@ -169,7 +169,7 @@ def test_a_top_10_call_opened_from_home_shows_why_it_scored_and_how_it_ranked(pa
     assert [t.strip() for t in why.locator(".why-parts li").all_inner_texts()] == PARTS
     expect(why).to_contain_text("Keywords the filter matched: information, communications.")
     rank = why.locator(".why-rank")
-    expect(rank).to_contain_text("#1 in this week's Top 10.")
+    expect(rank).to_contain_text("#1 in the Monday brief's Top 10.")
     assert re.search(r"Yes from both judges; closes in \d+ days, within the 60 days that rank first; then its fit score, 89\.",
                      rank.inner_text()), rank.inner_text()
     expect(panel).to_contain_text("Claude says Why top call is software for the Air Force.")

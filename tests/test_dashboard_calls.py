@@ -212,19 +212,10 @@ def test_a_keyword_search_narrows_the_table_and_presses_no_card(page: Any) -> No
     assert page.locator("table.calls-table").count() == 0
 
 
-def test_a_top_10_row_on_home_opens_calls_with_that_call_focused(page: Any) -> None:
+def test_homes_top_10_rows_do_not_open_calls_top_10(page: Any) -> None:
+    """Q15 retired with the live ranking (Shaun's round, PRO-894): Calls, Top 10 no longer holds the brief's picks."""
     open_page(page, "/")
-    row = page.locator("section.top-ten tbody tr.row-link").first
-    if row.count() == 0:
-        pytest.skip("Home has no Top 10 yet")
-    row.locator("td.rank").click()
-    page.wait_for_url("**/review?view=top10&focus=*", timeout=30_000)
-    page.wait_for_timeout(1000)
-    focused = page.locator("table.calls-table tbody tr.focused")
-    assert focused.count() == 1
-    assert focused.evaluate("r => r === document.activeElement")
-    call_id = focused.get_attribute("data-call-id")
-    assert page.locator(f"[id='reasons-{call_id}']").is_visible()
+    assert page.locator("section.top-ten tbody tr[data-href]").count() == 0
 
 
 PAGE = 100   # calls a page on All calls and Needs review (dashboard/lib/filters.ts PAGE_SIZE)

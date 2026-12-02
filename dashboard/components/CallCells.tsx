@@ -26,7 +26,7 @@ type CallFields = Parameters<typeof callDetails>[0] & {
 /**
  * The Call cell: the portal's logo tile, the title linked to the portal's page, the details line (the
  * portal, then the facts the portal gives, separated by dots), the draft badge on its own line (DB1),
- * the badges line (with Top 10, #N for a call in this week's Top 10), the tags line, and, below
+ * the badges line (with Monday brief, #N for a call in the Monday brief's Top 10, since Calls, Top 10 is the live ranking), the tags line, and, below
  * 1280px, Claude's reason folded under it.
  */
 export function CallCell({ row, tags, details, reason, topRank, draft }: {
@@ -53,7 +53,7 @@ export function CallCell({ row, tags, details, reason, topRank, draft }: {
           {draft ?? null}
           {closed || badges.length || topRank || kind ? (
             <div className="meta badges">
-              {topRank ? <span className="badge tone-grey">Top 10, #{topRank}</span> : null}
+              {topRank ? <span className="badge tone-grey">Monday brief, #{topRank}</span> : null}
               {kind ? <span className="badge tone-info" title={kind.title}>{kind.text}</span> : null}
               {closed ? <span className="badge tone-grey">closed</span> : null}
               <Details items={badges} />

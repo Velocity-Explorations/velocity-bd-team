@@ -6,6 +6,7 @@ import {
   escapeLike,
   firstParam,
   fromQueue,
+  fromRanking,
   isClosed,
   isNoteStamp,
   noteLine,
@@ -212,4 +213,12 @@ test("a decision sent from Needs review, any view, counts as from the queue (PRO
   assert.equal(fromQueue("/review?view=top10&portal=NSTXL"), true);
   assert.equal(fromQueue("/"), false);
   assert.equal(fromQueue("/calls?q=x"), false);
+});
+
+test("a decision sent from Calls, Top 10 comes from the live ranking (RK5)", () => {
+  assert.equal(fromRanking("/review?view=top10"), true);
+  assert.equal(fromRanking("/review?view=top10&group=rfis&top=5"), true);
+  assert.equal(fromRanking("/review"), false);
+  assert.equal(fromRanking("/review?view=due-soon"), false);
+  assert.equal(fromRanking("/?view=top10"), false);
 });

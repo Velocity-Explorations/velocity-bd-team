@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ChevronDown, Settings2 } from "lucide-react";
 import { Kept, MenuLinks, type MenuGroup } from "@/components/HeaderCell";
 import { choiceLinks, filterHref, type CallState, type Params, type PortalOption } from "@/lib/filters";
@@ -28,6 +29,8 @@ export function FilterBar(props: {
   clearHref?: string;
   summary?: string;
   settings?: boolean;
+  states?: boolean;    // false: no Open or closed choice (the live ranking holds open calls only)
+  extra?: ReactNode;   // a control of the view's own, before Clear filters (Show top on Calls, Top 10)
 }) {
   const chosen = props.selected.length === 0 ? "All" : props.selected.length === 1 ? props.selected[0] : `${props.selected.length} chosen`;
   const tagGroups: MenuGroup[] = [
@@ -78,13 +81,16 @@ export function FilterBar(props: {
           </div>
         </details>
       ) : null}
-      <nav className="segmented" aria-label="Open or closed">
-        {STATES.map((s) => (
-          <a key={s.label} href={filterHref(props.action, { ...props.params, state: s.value })} className={props.state === s.value ? "active" : undefined}>
-            {s.label}
-          </a>
-        ))}
-      </nav>
+      {props.states === false ? null : (
+        <nav className="segmented" aria-label="Open or closed">
+          {STATES.map((s) => (
+            <a key={s.label} href={filterHref(props.action, { ...props.params, state: s.value })} className={props.state === s.value ? "active" : undefined}>
+              {s.label}
+            </a>
+          ))}
+        </nav>
+      )}
+      {props.extra ?? null}
       {props.filtered ? (
         <a href={props.clearHref ?? props.action} className="reset btn-text">
           Clear filters

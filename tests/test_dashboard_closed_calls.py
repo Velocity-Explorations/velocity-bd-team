@@ -97,7 +97,8 @@ def seed() -> None:
         due = (date.today() + timedelta(days=days)).isoformat() if days is not None else None
         lq.upsert_call({"id": call_id, "portal": "SAM.gov", "title": f"Call {call_id}", "type": "Solicitation", "due_date": due,
                         "url": f"https://example.invalid/{call_id}", "description": "Seeded for the closed call tests."}, run_id)
-        _sql("UPDATE calls SET filter_result = 'kept', ai_verdict = 'yes', ai_reasoning = 'Seeded.' WHERE id = %s", (call_id,))
+        _sql("UPDATE calls SET filter_result = 'kept', ai_verdict = 'yes', ai_reasoning = 'Seeded.', fit_score = 60, fit_band = 'possible' "
+             "WHERE id = %s", (call_id,))   # scored, so Calls, Top 10's live ranking can hold them
     _sql("UPDATE calls SET extra = %s WHERE id = %s", (json.dumps({"sam_closed": True}), FLAGGED))
     lq.save_brief("2026-11-16", None, {"top": [{"id": c, "title": f"Call {c}", "portal": "SAM.gov"} for c in BRIEF], "watch": [],
                                        "ranked_by": "seeded"}, "tests")

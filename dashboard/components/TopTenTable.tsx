@@ -53,9 +53,9 @@ export function preloadTopTen(ids: string[]): void {
  * and portal, the deadline and days left, both verdicts, the decision now, the description (Home only:
  * Claude's executive summary where there is one, the portal's words on hover) and Claude's reason, each
  * as the ledger has them now; a call with a draft shows its badge
- * (DB1). A row opens Calls, Top 10 with that call focused, except on the list to watch (`watch`), which Calls' Top 10
- * does not hold. An umbrella or announcement wears its badge. With `decide` (Home), each row also has the Decide menu,
- * and a decision comes back to Home.
+ * (DB1). Rows no longer open Calls, Top 10, which is the live ranking since Shaun's round (Q15 retired, 2 Dec 2026).
+ * An umbrella or announcement wears its badge. With `decide` (Home), each row also has the Decide menu, and a decision
+ * comes back to Home.
  */
 export async function TopTenTable({ ids, description, tz, nameOf, decide, rate, watch = false }: {
   ids: string[];
@@ -112,8 +112,6 @@ export async function TopTenTable({ ids, description, tz, nameOf, decide, rate, 
                 key={id}
                 id={rowAnchor(id)}
                 data-call-id={id}
-                className={watch ? undefined : "row-link"}
-                data-href={watch ? undefined : `/review?view=top10&focus=${encodeURIComponent(id)}`}
                 tabIndex={watch ? undefined : 0}
                 aria-label={watch ? undefined : `${call.title || call.id}: open it in Calls, Top 10`}
               >

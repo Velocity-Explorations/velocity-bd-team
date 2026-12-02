@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  groupCounts, pickGroup, pickTop, poolCounts, poolExclusion, rankPool, SHOW_TOP, topRanked, typeGroup, weekStart, type RankingRow,
+  groupCounts, HOW_THE_RANK_IS_BUILT, pickGroup, pickTop, poolCounts, poolExclusion, rankPool, rankSummary, SHOW_TOP, topRanked, typeGroup,
+  weekStart, type RankingRow,
 } from "./ranking.ts";
 
 function row(id: string, fields: Partial<RankingRow> = {}): RankingRow {
@@ -122,4 +123,18 @@ test("this week's pool: carried over, new, dropped and pursued", () => {
     row("dismissed", { human_status: "dismissed", human_at: "2026-12-01T15:00:00Z" }),
   ];
   assert.deepEqual(poolCounts(rows, week), { carriedOver: 1, fresh: 1, dropped: 2, pursued: 1 });
+});
+
+test("the bar's line says how many of how many, in the tab's own words", () => {
+  assert.equal(rankSummary(10, 32, "proposals"), "Top 10 of 32 proposals, ranked by fit");
+  assert.equal(rankSummary(1, 1, "rfis"), "Top 1 of 1 RFI, ranked by fit");
+  assert.equal(rankSummary(5, 60, "all"), "Top 5 of 60 open calls, ranked by fit");
+  assert.equal(rankSummary(0, 0, "events"), "No events to rank");
+});
+
+test("how the rank is built names the rules the ranking applies", () => {
+  const text = HOW_THE_RANK_IS_BUILT.join(" ");
+  for (const rule of ["nobody has decided", "rules out", "7 days before it closes", "fit score, highest first", "nearest deadline", "10 is the default"]) {
+    assert.ok(text.includes(rule), rule);
+  }
 });

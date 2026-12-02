@@ -18,7 +18,7 @@ const COUNTS: Record<CallCard, number> = {
 
 function cards(current: CallCard | null, perPerson = true) {
   return callViewCards({
-    current, params: PARAMS, counts: COUNTS, perPerson, dueBy: "8 Nov", newSince: "19 Oct", briefWeek: "week of 19 Oct",
+    current, params: PARAMS, counts: COUNTS, perPerson, dueBy: "8 Nov", newSince: "19 Oct", pool: 60,
     agree: { both: 62, agree: 48 },
   });
 }
@@ -57,7 +57,7 @@ test("each card says what it counts (VC1)", () => {
     [
       [28, "every call waiting for you"],
       [3, "held for the team to settle"],
-      [10, "Monday brief, week of 19 Oct, decided or not"],
+      [10, "ranked across 60 open calls nobody has decided"],
       [2, "closing by 8 Nov"],
       [19, "same verdict; 77% of all calls, 48 of 62"],
       [9, "yes vs no listed first"],
@@ -65,8 +65,8 @@ test("each card says what it counts (VC1)", () => {
       [187, "every call scanned, rejects too"],
     ],
   );
-  const shared = callViewCards({ current: "needs-review", params: {}, counts: COUNTS, perPerson: false, dueBy: "8 Nov", newSince: "19 Oct", briefWeek: null, agree: null });
-  assert.deepEqual([shared[0].description, shared[2].description, shared[4].description], ["nobody has decided these", "the live ranking, until the first brief", "same verdict"]);
+  const shared = callViewCards({ current: "needs-review", params: {}, counts: COUNTS, perPerson: false, dueBy: "8 Nov", newSince: "19 Oct", pool: 0, agree: null });
+  assert.deepEqual([shared[0].description, shared[2].description, shared[4].description], ["nobody has decided these", "no open call to rank yet", "same verdict"]);
 });
 
 test("the judges views set the judges filter themselves", () => {

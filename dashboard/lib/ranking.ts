@@ -134,6 +134,32 @@ export function pickTop(value: string | null | undefined): number {
   return (SHOW_TOP as readonly number[]).includes(n) ? n : DEFAULT_TOP;
 }
 
+const TAB_NOUNS: Record<RankTab, [string, string]> = {
+  proposals: ["proposal", "proposals"],
+  rfis: ["RFI", "RFIs"],
+  events: ["event", "events"],
+  all: ["open call", "open calls"],
+};
+
+/** RK3: the filter bar's line, for example "Top 10 of 32 proposals, ranked by fit". */
+export function rankSummary(shown: number, total: number, tab: RankTab): string {
+  const [one, many] = TAB_NOUNS[tab];
+  if (total === 0) return `No ${many} to rank`;
+  return `Top ${shown} of ${total} ${total === 1 ? one : many}, ranked by fit`;
+}
+
+/** RK6: how the rank is built, in words, under the table. Each line says what lib/ranking.ts does. */
+export const HOW_THE_RANK_IS_BUILT = [
+  "The pool is every open call nobody has decided or started a draft for, last week's included. Umbrellas, announcements and calls the fit score rules out stay out.",
+  `A call leaves the pool ${DROP_DAYS} days before it closes.`,
+  "Calls rank by fit score, highest first, then the nearest deadline, then the newest. The fit score runs from 0 to 100 and is built from the fit ratings in Automation.",
+  "Proposals, RFIs and Events group the calls by type; All ranks every call in the pool.",
+  `Show top sets how many show; ${DEFAULT_TOP} is the default.`,
+];
+
+/** The most a note on a call's rank holds, as the ledger's call_feedback allows. */
+export const RANK_FEEDBACK_MAX = 2000;
+
 /** The tab from the address (?group=), Proposals by default. */
 export function pickGroup(value: string | null | undefined): RankTab {
   return RANK_TABS.some((t) => t.key === value) ? (value as RankTab) : "proposals";

@@ -63,9 +63,12 @@ import {
   callExists,
   hasSuggestions,
   ratePick,
+  saveRankFeedback,
 } from "@/lib/queries";
 import { isRequestChoice } from "@/lib/requests";
-import { decidedNotice, fromQueue, isNoteStamp, safeReturnTo } from "@/lib/text";
+import { decidedNotice, fromQueue, fromRanking, isNoteStamp, safeReturnTo } from "@/lib/text";
+import { RANK_FEEDBACK_MAX, weekStart } from "@/lib/ranking";
+import { displayTimeZone } from "@/lib/settings";
 import { isDecision, isVote, STATUS_LABELS } from "@/lib/values";
 import { allowlist, currentViewer, team, VIEWER_COOKIE } from "@/lib/viewer";
 import { parseJson, permissions } from "@/lib/workspace";
@@ -129,6 +132,32 @@ function backToRow(returnTo: string, key: "notice" | "error", message: string, i
 }
 
 /**
+ * Give feedback on a call's rank (Calls, Top 10's row menu, RK5): a note kept per call and person in call_feedback,
+ * dated to this week (a Monday in the dashboard's time zone), which the weekly review of the fit ratings reads. Saving
+ * again replaces the person's note. Comes back to the row, which says feedback sent.
+ */
+export async function rankFeedbackAction(formData: FormData): Promise<void> {
+  const returnTo = safeReturnTo(formData.get("return_to"), "/review?view=top10");
+  const id = String(formData.get("id") ?? "").trim();
+  const note = String(formData.get("note") ?? "").trim();
+  if (!id) backTo(returnTo, "error", "Choose a call first.");
+  if (!note) backToRow(returnTo, "error", "Write what is wrong with the rank first.", id);
+  if (note.length > RANK_FEEDBACK_MAX) backToRow(returnTo, "error", `Feedback is at most ${RANK_FEEDBACK_MAX.toLocaleString("en-US")} characters.`, id);
+  const viewer = await currentViewer();
+  if (!viewer) backToRow(returnTo, "error", "Log in (top right) before giving feedback.", id);
+  let result: Awaited<ReturnType<typeof saveRankFeedback>>;
+  try {
+    result = await saveRankFeedback({ callId: id, by: viewer, note, weekOf: weekStart(new Date(), displayTimeZone()).day });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message.slice(0, 160) : "database error";
+    backToRow(returnTo, "error", `Could not save the feedback: ${detail}`, id);
+  }
+  if (!result.ok) backToRow(returnTo, "error", result.reason, id);
+  revalidatePath("/review");
+  backToRow(returnTo, "notice", `Feedback saved on ${result.title}. The team reads it each week with the fit ratings.`, id);
+}
+
+/**
  * Record or change a decision (the review queue's buttons, and the change control on
  * /calls). Writes human_status, human_by and human_at, appends the optional note, and keeps
  * the person's decision in `decisions`. Choosing the decision a call already has, when it is
@@ -169,10 +198,13 @@ export async function decide(formData: FormData): Promise<void> {
   revalidatePath("/", "layout");
   if (result.ok) {
     const stays = result.callStatus && result.callStatus !== status ? ` The call stays ${STATUS_LABELS[result.callStatus]}.` : "";
-    const queue = fromQueue(returnTo);
+    const ranking = fromRanking(returnTo);   // Calls, Top 10: the live ranking's row menu (RK5)
+    const queue = fromQueue(returnTo) && !ranking;
     const notice = result.plan === "clear"   // Unsure on a call whose decision was the person's own
       ? `Unsure: ${result.title}. Your decision is off the call, which waits for the team under Unsure.`
-      : decidedNotice(result.plan, STATUS_LABELS[status], result.title, stays, queue);
+      : ranking && result.plan === "decide"
+        ? `${STATUS_LABELS[status]}: ${result.title}.${status === "pursue" ? " It moved to Proposals, To draft." : " It left the ranking."}`
+        : decidedNotice(result.plan, STATUS_LABELS[status], result.title, stays, queue);
     if (thenDraft && result.callStatus === "pursue") backTo(`/proposals?start=${encodeURIComponent(id)}`, "notice", `${notice} Start the draft below.`);
     backToRow(returnTo, "notice", notice, id, queue && result.plan !== "note" && result.plan !== "already" ? result.title : undefined);
   }
