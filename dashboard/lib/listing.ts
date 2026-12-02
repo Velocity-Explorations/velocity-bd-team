@@ -3,7 +3,6 @@
 // umbrellas and announcements have a top 10 of their own on the next tab. No imports, so `node --test` can load it.
 
 export const WATCH = ["Umbrella", "Announcement"];
-export type TopTab = "calls" | "watch";
 
 const MEANS: Record<string, string> = {
   Umbrella: "A standing CSO, BAA or cycle: its calls come under it, or it takes white papers at any time.",
@@ -35,10 +34,4 @@ export function readListingChoice(raw: unknown): "Umbrella" | "Call" | null {
   if (raw === "listing:Umbrella") return "Umbrella";
   if (raw === "listing:Call") return "Call";
   return null;
-}
-
-/** Which of Home's two lists to open: the watch list only when the link asks for it (/?top=watch). */
-export function topTab(param: string | string[] | undefined): TopTab {
-  const value = Array.isArray(param) ? param[0] : param;
-  return value === "watch" ? "watch" : "calls";
 }

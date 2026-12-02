@@ -25,8 +25,8 @@ const AGREEMENT: Record<Agreement, { text: string; tone: string }> = {
 
 /**
  * Top 10 reviews (Task 5 of the 9 Nov review, 18 Nov 2026; section Automation): each week's Top 10, newest first, with every
- * reviewer's rating of each pick (Good pick, Not a fit or Unsure, and why) from Home, and whether they agree. The ratings
- * are kept apart from decisions, and nothing ranks calls by them yet.
+ * reviewer's rating of each pick (Good pick, Not a fit or Unsure, and why), given on Home until 2 Dec 2026 (H5), and whether
+ * they agree. Nothing is rated here (FR3); new calls are rated in Fit review.
  */
 export default async function TopTenReviewsPage({ searchParams }: { searchParams: SearchParams }) {
   preloadShell("automation");
@@ -45,8 +45,8 @@ export default async function TopTenReviewsPage({ searchParams }: { searchParams
       <Flash notice={firstParam(sp.notice, 300)} error={firstParam(sp.error, 300)} />
       <div className="lead-line">
         <p className="muted">
-          How each person rated each week&apos;s Top 10 picks on Home: Good pick, Not a fit or Unsure, and why. A split is a
-          pick people see differently. The ratings are kept apart from decisions, and nothing ranks calls by them yet.
+          How each person rated each week&apos;s Top 10 picks on Home, until Home stopped taking ratings on 2 Dec 2026: Good
+          pick, Not a fit or Unsure, and why. A split is a pick people saw differently. New calls are rated in Fit review.
         </p>
       </div>
       {!ready ? (

@@ -218,3 +218,14 @@ export function poolCounts(rows: RankingRow[], since: string): PoolCounts {
   }
   return counts;
 }
+
+export type BandShare = { band: "strong" | "possible" | "weak"; count: number; share: number };
+
+/** Home's Qualified pipeline (H2, PRO-899): the proposals by fit band and each band's share of them, for the fit bar. A
+ *  ruled out call is not in the pool (RK1). */
+export function bandMix(rows: { fit_band: string | null }[]): BandShare[] {
+  const bands = ["strong", "possible", "weak"] as const;
+  const counts = bands.map((band) => rows.filter((r) => r.fit_band === band).length);
+  const total = counts.reduce((sum, n) => sum + n, 0);
+  return bands.map((band, i) => ({ band, count: counts[i], share: total ? counts[i] / total : 0 }));
+}

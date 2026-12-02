@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isWatch, listingBadge, listingChoice, readListingChoice, topTab } from "./listing.ts";
+import { isWatch, listingBadge, listingChoice, readListingChoice } from "./listing.ts";
 
 test("umbrellas and announcements are the listings to watch; a call or no kind yet is not", () => {
   assert.equal(isWatch("Umbrella"), true);
@@ -19,14 +19,6 @@ test("a row shows a badge only when it is not a plain call", () => {
   assert.match(umbrella?.title ?? "", /calls come under it/);
   assert.equal(listingBadge("Announcement")?.text, "announcement");
   assert.match(listingBadge("Announcement")?.title ?? "", /nothing to submit yet/i);
-});
-
-test("Home opens the calls tab unless the link asks for the watch list", () => {
-  assert.equal(topTab(undefined), "calls");
-  assert.equal(topTab(""), "calls");
-  assert.equal(topTab("watch"), "watch");
-  assert.equal(topTab(["watch", "calls"]), "watch");
-  assert.equal(topTab("nonsense"), "calls");
 });
 
 test("a person tags a listing from the Decide menu: Umbrella announcement only, or back to a call (David, 16 Nov 2026)", () => {

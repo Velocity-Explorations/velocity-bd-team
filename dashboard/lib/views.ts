@@ -150,8 +150,9 @@ export function automationCards(input: {
     card("fit-review", "Fit review", "/fit-review", review.viewer || !review.total ? review.rated : review.total,
       !review.total ? "no new call this week" : review.viewer ? `rated of ${review.total} new this week` : "new this week, to rate"),
     card("fit", "Fit ratings", "/fit", input.ratings ?? "none", input.ratings ? "what every call's fit score is built from" : "nothing rated yet"),
-    card("reviews", "Top 10 reviews", "/top10-reviews", reviews?.ratings || "none",   // Task 5, 18 Nov 2026
-      reviews?.ratings ? `this week's picks rated, by ${reviews.people} ${reviews.people === 1 ? "person" : "people"}` : "no pick rated yet"),
+    // Task 5, 18 Nov 2026; past weeks only since Home stopped taking pick ratings (H5, FR3, 2 Dec 2026).
+    card("reviews", "Top 10 reviews", "/top10-reviews", reviews?.ratings || "none",
+      reviews?.ratings ? `past weeks' picks rated, by ${reviews.people} ${reviews.people === 1 ? "person" : "people"}` : "no pick was rated"),
     card("requests", "Agent update requests", "/requests", input.waiting, input.waiting ? input.kinds : "nothing waiting", true),
     card("decided", "Decided requests", "/requests?view=decided", input.decided, input.decided ? "the last 50, with their result" : "none decided yet"),
     card("runs", "Scans", "/runs", input.runs, input.runs ? input.lastRun : "no scans yet"),

@@ -210,3 +210,13 @@ export const HOW_COUNTED = [
   "The period counts submissions by the day they went in. The chart uses calendar quarters.",
   "No dollar figures until the ledger holds a value for each submission.",
 ];
+
+/** Home's results card (H2, PRO-899): how many went in during the period, leaving out Register rows never submitted. */
+export function submittedLine(rows: Pick<Submission, "submitted" | "result">[], period: Period, today: string): string {
+  const start = periodStart(period, today);
+  const count = rows.filter((r) => r.result !== "not submitted" && inPeriod(r.submitted, start, today)).length;
+  const when = period === "all" ? ", all time"
+    : period === "fy" ? ` in ${fiscalYear(today).label}`
+    : period === "90d" ? " in the last 90 days" : " in the last 12 months";
+  return `${count} submitted${when}.`;
+}

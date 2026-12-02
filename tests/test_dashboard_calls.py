@@ -212,12 +212,6 @@ def test_a_keyword_search_narrows_the_table_and_presses_no_card(page: Any) -> No
     assert page.locator("table.calls-table").count() == 0
 
 
-def test_homes_top_10_rows_do_not_open_calls_top_10(page: Any) -> None:
-    """Q15 retired with the live ranking (Shaun's round, PRO-894): Calls, Top 10 no longer holds the brief's picks."""
-    open_page(page, "/")
-    assert page.locator("section.top-ten tbody tr[data-href]").count() == 0
-
-
 PAGE = 100   # calls a page on All calls and Needs review (dashboard/lib/filters.ts PAGE_SIZE)
 
 

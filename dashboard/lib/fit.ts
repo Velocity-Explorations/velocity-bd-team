@@ -5,6 +5,11 @@ export type FitColumns = { fit_score: number | null; fit_band: string | null; fi
 
 const TONES: Record<string, string> = { strong: "good", possible: "warn", weak: "grey", "ruled out": "bad" };
 
+/** A band's badge tone, as the fit badge wears it. */
+export function bandTone(band: string): string {
+  return TONES[band] ?? "grey";
+}
+
 /** The fit badge's words, tone and hover text; null for a call with no score yet. */
 export function fitBadge(row: Partial<FitColumns>): { text: string; tone: string; why: string } | null {
   const { fit_score: score, fit_band: band } = row;

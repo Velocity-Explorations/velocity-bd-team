@@ -98,7 +98,7 @@ test("Automation has eight cards, Fit review first (FR3, 2 Dec 2026), then Fit r
     [
       ["Fit review", "/fit-review", 4, "rated of 11 new this week", false, false],
       ["Fit ratings", "/fit", 116, "what every call's fit score is built from", false, false],
-      ["Top 10 reviews", "/top10-reviews", 5, "this week's picks rated, by 2 people", false, false],
+      ["Top 10 reviews", "/top10-reviews", 5, "past weeks' picks rated, by 2 people", false, false],
       ["Agent update requests", "/requests", 2, "a keyword change, a scan", false, true],
       ["Decided requests", "/requests?view=decided", 3, "the last 50, with their result", false, false],
       ["Scans", "/runs", 26, "last completed 2026-10-24 08:07 MDT", false, false],
@@ -109,7 +109,7 @@ test("Automation has eight cards, Fit review first (FR3, 2 Dec 2026), then Fit r
   const none = automationCards({ current: "judges", waiting: 0, kinds: "", decided: 0, runs: 0, lastRun: "", problems: 0, agree: null, ratings: null });
   assert.deepEqual(
     none.map((c) => [c.count, c.description]),
-    [[0, "no new call this week"], ["none", "nothing rated yet"], ["none", "no pick rated yet"], [0, "nothing waiting"], [0, "none decided yet"],
+    [[0, "no new call this week"], ["none", "nothing rated yet"], ["none", "no pick was rated"], [0, "nothing waiting"], [0, "none decided yet"],
       [0, "no scans yet"], [0, "no timeouts or errors"], ["none", "no call judged by both yet"]],
   );
 });
@@ -139,8 +139,8 @@ test("the Scans card puts the last scan's time on a line of its own, so its date
   assert.equal(lastRunLine(""), "none completed yet");
 });
 
-test("one person's ratings this week say so in the singular", () => {
+test("one person's past ratings say so in the singular", () => {
   const row = automationCards({ current: "reviews", waiting: 0, kinds: "", decided: 0, runs: 0, lastRun: "", problems: 0, agree: null,
     ratings: null, reviews: { ratings: 1, people: 1 } });
-  assert.deepEqual([row[2].count, row[2].description, row[2].current], [1, "this week's picks rated, by 1 person", true]);
+  assert.deepEqual([row[2].count, row[2].description, row[2].current], [1, "past weeks' picks rated, by 1 person", true]);
 });

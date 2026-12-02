@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  groupCounts, HOW_THE_RANK_IS_BUILT, pickGroup, pickTop, poolCounts, poolExclusion, rankPool, rankSummary, SHOW_TOP, topRanked, typeGroup,
+  bandMix, groupCounts, HOW_THE_RANK_IS_BUILT, pickGroup, pickTop, poolCounts, poolExclusion, rankPool, rankSummary, SHOW_TOP, topRanked, typeGroup,
   weekStart, type RankingRow,
 } from "./ranking.ts";
 
@@ -137,4 +137,11 @@ test("how the rank is built names the rules the ranking applies", () => {
   for (const rule of ["nobody has decided", "rules out", "7 days before it closes", "fit score, highest first", "nearest deadline", "10 is the default"]) {
     assert.ok(text.includes(rule), rule);
   }
+});
+
+test("Home's fit mix counts the proposals by band, strong, possible and weak, with each share of the bar", () => {
+  const mix = bandMix([{ fit_band: "strong" }, { fit_band: "weak" }, { fit_band: "strong" }, { fit_band: "possible" }, { fit_band: null }]);
+  assert.deepEqual(mix.map((b) => [b.band, b.count]), [["strong", 2], ["possible", 1], ["weak", 1]]);
+  assert.deepEqual(mix.map((b) => b.share), [0.5, 0.25, 0.25]);
+  assert.deepEqual(bandMix([]).map((b) => [b.band, b.count, b.share]), [["strong", 0, 0], ["possible", 0, 0], ["weak", 0, 0]]);
 });

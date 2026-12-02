@@ -1,10 +1,43 @@
 import { HeaderCell } from "@/components/HeaderCell";
-import { HOW_COUNTED, percent, resultTone, type Measures, type Quarter, type Submission } from "@/lib/outcomes";
-import type { ProposalCall } from "@/lib/proposals";
+import { localDay } from "@/lib/format";
+import {
+  dayOf, HOW_COUNTED, percent, pursuitResult, registerResult, resultTone, withoutFiled, type Measures, type Quarter, type Submission,
+} from "@/lib/outcomes";
+import { resultExpected, sortIntoViews, type ProposalCall } from "@/lib/proposals";
 import type { ProposalRow } from "@/lib/queries";
 
 /** One submission on Results, with the call it came from here or its Register row (a filed draft has both). */
 export type Listed = Submission & { call?: ProposalCall; reg?: ProposalRow };
+
+/**
+ * OC2: every submission once, for Results and Home's results card: the calls submitted here, and the Register's rows; a
+ * draft filed in the Register is listed as its pursuit, with the Register's strength and exemplar. Days are the team's
+ * (`tz`); `day` is today there.
+ */
+export function listSubmissions(rows: ProposalCall[], register: ProposalRow[], tz: string, day: string): Listed[] {
+  const views = sortIntoViews(rows);
+  const here = [...views.submitted, ...views.results];
+  const registered = new Map(register.map((p) => [p.submission_id, p]));
+  return [
+    ...here.map((r) => {
+      const twin = r.submission_id ? registered.get(r.submission_id) : undefined;   // a filed draft's own Register row
+      return {
+        key: r.id, title: r.title || r.id, portal: r.portal, type: r.type, submitted: localDay(r.submitted_at ?? r.human_at, tz) || null,
+        result: pursuitResult({ result: r.result, expectedBy: resultExpected(r, day).date, registerOutcome: twin?.outcome }, day),
+        source: "here" as const, call: r, reg: twin,
+      };
+    }),
+    ...withoutFiled(register, here.map((r) => r.submission_id)).map((p) => ({
+      key: p.submission_id, title: p.title || p.submission_id, portal: p.portal, type: p.type, submitted: dayOf(p.submitted_date),
+      result: registerResult({ outcome: p.outcome, submitted: dayOf(p.submitted_date) }, day), source: "register" as const, reg: p,
+    })),
+  ];
+}
+
+/** OC1: every draft with the day it started, for the submission rate and started, not finished. */
+export function draftsStarted(rows: ProposalCall[], tz: string): { created: string; state: string }[] {
+  return rows.filter((r) => r.pursuit_id !== null).map((r) => ({ created: localDay(r.pursuit_created_at, tz), state: r.pursuit_state ?? "" }));
+}
 
 function Tile({ label, value, line }: { label: string; value: string; line: string }) {
   return (

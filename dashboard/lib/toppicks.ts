@@ -1,6 +1,7 @@
 // Ratings of the Top 10's picks (Task 5 of the 9 Nov review, 18 Nov 2026): whether each pick in a week's Top 10 belongs
 // there, in each person's view, kept apart from their decision on the call (migration 022, top10_ratings). Nothing ranks
-// calls by them; Automation's Top 10 reviews shows where people agree. No imports, so `node --test` can load it directly.
+// calls by them; Automation's Top 10 reviews shows where people agreed. Home took them until 2 Dec 2026 (H5); new calls are
+// rated in Fit review since. No imports, so `node --test` can load it directly.
 
 export const PICK_RATINGS = ["good_pick", "not_a_fit", "unsure"] as const;
 export type PickRating = (typeof PICK_RATINGS)[number];
@@ -8,15 +9,9 @@ export type PickRating = (typeof PICK_RATINGS)[number];
 export const PICK_LABELS: Record<PickRating, string> = { good_pick: "Good pick", not_a_fit: "Not a fit", unsure: "Unsure" };
 export const PICK_TONES: Record<PickRating, string> = { good_pick: "good", not_a_fit: "bad", unsure: "warn" };
 
-export const MAX_PICK_COMMENT = 300;
-
 export type PickRow = { week_of: string; call_id: string; rated_by: string; rating: string; comment: string | null; rated_at: string };
 export type PickRated = { rating: string; comment: string | null };
 export type Agreement = "agree" | "split" | "one" | "none";
-
-export function isPickRating(value: unknown): value is PickRating {
-  return typeof value === "string" && (PICK_RATINGS as readonly string[]).includes(value);
-}
 
 /** Whether the people who rated a pick agree: two or more alike agree, any difference splits them. */
 export function agreementOf(ratings: string[]): Agreement {
@@ -57,21 +52,4 @@ export function reviewWeeks(briefs: { week: string; picks: { id: string; title: 
       },
     };
   });
-}
-
-/** For Home: the viewer's own rating of each pick in a week, and everyone else's, by call. */
-export function picksFor(rows: PickRow[], week: string, viewer: string | null): {
-  mine: Map<string, PickRated>;
-  others: Map<string, { person: string; rating: string; comment: string | null }[]>;
-} {
-  const mine = new Map<string, PickRated>();
-  const others = new Map<string, { person: string; rating: string; comment: string | null }[]>();
-  for (const r of rows.filter((x) => x.week_of === week)) {
-    if (viewer && r.rated_by === viewer) {
-      mine.set(r.call_id, { rating: r.rating, comment: r.comment });
-    } else {
-      others.set(r.call_id, [...(others.get(r.call_id) ?? []), { person: r.rated_by, rating: r.rating, comment: r.comment }]);
-    }
-  }
-  return { mine, others };
 }

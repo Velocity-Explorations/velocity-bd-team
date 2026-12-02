@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agreementOf, isPickRating, PICK_LABELS, picksFor, reviewWeeks, type PickRow } from "./toppicks.ts";
+import { agreementOf, PICK_LABELS, reviewWeeks, type PickRow } from "./toppicks.ts";
 
 const ROWS: PickRow[] = [
   { week_of: "2026-11-16", call_id: "a", rated_by: "David Wood", rating: "good_pick", comment: "fits our C2 work", rated_at: "2026-11-18T10:00:00Z" },
@@ -10,12 +10,8 @@ const ROWS: PickRow[] = [
   { week_of: "2026-11-09", call_id: "b", rated_by: "Shaun Jones", rating: "not_a_fit", comment: "too broad", rated_at: "2026-11-10T09:00:00Z" },
 ];
 
-test("a pick is rated Good pick, Not a fit or Unsure, and nothing else (Task 5, 18 Nov 2026)", () => {
+test("a pick was rated Good pick, Not a fit or Unsure (Task 5, 18 Nov 2026)", () => {
   assert.deepEqual(Object.values(PICK_LABELS), ["Good pick", "Not a fit", "Unsure"]);
-  assert.equal(isPickRating("good_pick"), true);
-  assert.equal(isPickRating("unsure"), true);
-  assert.equal(isPickRating("pursue"), false);
-  assert.equal(isPickRating(undefined), false);
 });
 
 test("two or more ratings agree or split; one rating or none says so", () => {
@@ -44,13 +40,4 @@ test("each week's Top 10 lists every reviewer's rating and comment per pick, wit
   assert.deepEqual(before.reviewers, ["Shaun Jones"]);
   assert.deepEqual(before.picks[0].by["Shaun Jones"], { rating: "not_a_fit", comment: "too broad" });   // each week keeps its own
   assert.equal(before.picks[0].agreement, "one");
-});
-
-test("on Home the viewer sees their own rating of each pick and everyone else's", () => {
-  const { mine, others } = picksFor(ROWS, "2026-11-16", "David Wood");
-  assert.deepEqual(mine.get("a"), { rating: "good_pick", comment: "fits our C2 work" });
-  assert.deepEqual(others.get("a"), [{ person: "Shaun Jones", rating: "not_a_fit", comment: null }]);
-  assert.equal(mine.get("c"), undefined);
-  assert.equal(picksFor(ROWS, "2026-11-16", null).mine.size, 0);
-  assert.equal(picksFor(ROWS, "2026-11-16", null).others.get("b")?.length, 2);
 });

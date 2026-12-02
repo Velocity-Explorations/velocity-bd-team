@@ -1,6 +1,6 @@
 """The four sections, their view cards and Home (PRO-570): the bar marks the open section and labels
 its counts, every old address opens its view, each section opens on a row of view cards, switching
-cards keeps the bar's filters, and Home shows five link cards and the Top 10.
+cards keeps the bar's filters, and Home shows three content cards and records nothing (Shaun's round, 2 Dec 2026).
 
 These only read, never write to the ledger. Name a serving dashboard in DASHBOARD_TEST_URL; without it
 they are skipped.
@@ -111,65 +111,19 @@ def test_switching_cards_keeps_the_bar_filters_and_drops_the_sort(page: Any) -> 
     assert href == "/calls?state=open"
 
 
-def test_home_shows_five_link_cards_then_the_top_10(page: Any) -> None:
+def test_home_shows_three_cards_and_records_nothing(page: Any) -> None:
+    """Shaun's round, option A (H1, H5, VC3; David, 2 Dec 2026): three content cards whose bands open their views, the
+    status line and the briefs link, and nothing that records. The Top 10 and its Decide menus and pick ratings left Home."""
     open_page(page, "/")
-    labels = [t.strip().lower() for t in page.locator(".view-cards .vt-card .vt-card__label").all_inner_texts()]
-    assert labels == ["needs review", "due soon", "agent update requests", "proposals to draft", "submitted and waiting"]
-    assert page.locator(".view-cards .vt-card[aria-current]").count() == 0
-    # Home records only the Top 10's decisions (H5, David 5 Nov) and, since 18 Nov 2026, its pick ratings (Task 5, migration 022)
-    assert page.locator("main form").count() == (page.locator("section.top-ten form.decide-form").count()
-                                                 + page.locator("section.top-ten form.pick-form").count())
-    top = page.locator("section.top-ten")
-    assert top.count() == 1
-    panels = top.locator("[role=tabpanel]")
-    assert panels.count() == 2   # the calls, and the umbrellas and announcements to watch (David, 7 Nov)
-    for i in range(2):
-        assert panels.nth(i).locator("table").count() + panels.nth(i).locator(".empty").count() == 1
+    bands = page.locator(".home-cards .home-card > a.content-card__label")
+    assert [t.strip().lower() for t in bands.all_inner_texts()] == ["qualified pipeline", "drafting", "submitted and results"]
+    assert [bands.nth(i).get_attribute("href") for i in range(3)] == ["/review?view=top10", "/proposals?view=drafting", "/proposals/results"]
+    assert page.locator("main .view-cards").count() == 0
+    assert page.locator("main section.top-ten").count() == 0
+    assert page.locator("main form:not([method=get])").count() == 0
+    assert "$" not in page.locator("main").inner_text()
+    assert page.locator("main .status-line a").count() == 3
     assert page.locator("main a[href='/brief']").count() >= 1
-
-
-def open_tab(page: Any, key: str) -> None:
-    """Click a Top 10 tab, again if the page had not finished starting when the first click landed."""
-    for _ in range(3):
-        page.locator(f"#top-tab-{key}").click()
-        try:
-            page.wait_for_function(f"!document.querySelector('#top-panel-{key}').hidden", timeout=5_000)
-            return
-        except Exception:
-            continue
-    raise AssertionError(f"the {key} tab did not open")
-
-
-def test_home_keeps_its_two_top_10s_in_tabs_and_a_link_opens_either(page: Any) -> None:
-    """David, 7 Nov: the calls to respond to now on one tab, the umbrellas and announcements to watch on the next."""
-    open_page(page, "/")
-    tabs = page.locator("section.top-ten [role=tab]")
-    assert [re.sub(r"\s*\d+$", "", t).strip() for t in tabs.all_inner_texts()] == ["Top 10 calls", "Top 10 to watch"]
-    assert tabs.first.get_attribute("aria-selected") == "true"
-    assert page.locator("#top-panel-calls").is_visible() and page.locator("#top-panel-watch").is_hidden()
-    open_tab(page, "watch")
-    assert page.locator("#top-panel-calls").is_hidden()
-    assert page.url.endswith("/?top=watch")
-    page.keyboard.press("ArrowLeft")   # the arrow keys move between the tabs
-    page.wait_for_function("!document.querySelector('#top-panel-calls').hidden", timeout=5_000)
-    assert "top=" not in page.url
-    open_page(page, "/?top=watch")
-    assert page.locator("#top-tab-watch").get_attribute("aria-selected") == "true"
-    assert page.locator("#top-panel-watch").is_visible()
-    rows = page.locator("#top-panel-watch tbody tr")
-    if rows.count():
-        assert rows.first.locator(".badge", has_text=re.compile(r"^(umbrella|announcement)$")).count() == 1
-        assert rows.first.get_attribute("data-href") is None   # Calls' Top 10 does not hold them
-
-
-def test_home_top_10_heads_its_summaries_summary_description(page: Any) -> None:
-    open_page(page, "/")
-    table = page.locator("section.top-ten table")
-    if table.count() == 0:
-        pytest.skip("there is no Top 10 yet")
-    heads = [t.strip().lower() for t in table.locator("thead th").all_inner_texts()]
-    assert "summary description" in heads and "description" not in heads
-    assert "summary" not in [t.strip().lower() for t in table.locator(".desc-label").all_inner_texts()]
 
 
 @pytest.mark.parametrize("path", ["/", "/review", "/calls"])
@@ -182,26 +136,9 @@ def test_a_page_streams_its_loading_screen_before_its_content(path: str) -> None
     assert html.index('class="loading-page"') < html.index("<main>")
 
 
-def test_each_top_10_call_on_home_can_be_decided_there(page: Any) -> None:
-    """David, 5 Nov: a Top 10 call is decided from Home, without going to Calls first."""
-    open_page(page, "/")
-    rows = page.locator("#top-panel-calls tbody tr")
-    if rows.count() == 0:
-        pytest.skip("there is no Top 10 yet")
-    assert "decide" in [t.strip().lower() for t in page.locator("#top-panel-calls thead th").all_inner_texts()]
-    assert page.locator("#top-panel-calls tbody td.decide").count() == rows.count()
-    first = rows.first
-    first.locator("details.decide-menu > summary").click()
-    items = [t.strip() for t in first.locator("details.decide-menu > .menu-body > button, details.decide-menu > .menu-body > details > summary").all_inner_texts()]
-    assert items[:5] == ["Pursue", "Not relevant", "Unsure", "Submitted", "Dismiss"]   # Unsure since 16 Nov 2026
-    assert page.url.rstrip("/") == URL   # opening the menu stays on Home; the row's link is not followed
-    assert first.locator("form.decide-form input[name=return_to]").get_attribute("value") == "/"
-    page.keyboard.press("Escape")   # closes the menu without deciding
-
-
 def test_a_not_relevant_decision_wears_the_red_of_a_judges_no(page: Any) -> None:
-    """David, 5 Nov: the team's not relevant chip looks like the judges' no chip."""
-    open_page(page, "/")
+    """David, 5 Nov: the team's not relevant chip looks like the judges' no chip. On /brief since Home's Top 10 left (2 Dec)."""
+    open_page(page, "/brief")
     chips = page.locator("section.top-ten tbody .badge", has_text="not relevant")
     if chips.count() == 0:
         pytest.skip("no Top 10 call is marked not relevant")

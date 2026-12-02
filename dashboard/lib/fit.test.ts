@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fitBadge, fitReasons, rankReason, whyThisScore } from "./fit.ts";
+import { bandTone, fitBadge, fitReasons, rankReason, whyThisScore } from "./fit.ts";
 
 test("the fit badge gives the score and band, toned by band, with the reasons on hover", () => {
   assert.deepEqual(fitBadge({ fit_score: 88, fit_band: "strong", fit_why: '["Primary focus Software: Core","Customer USSF: Core"]' }),
@@ -60,4 +60,8 @@ test("the Top 10's ranking line follows its rule: the judges' yeses, then closin
     "No yes from either judge; closes today, within the 60 days that rank first; then its fit score, 40.");
   assert.equal(rankReason({ claude: "yes", grok: null, daysLeft: -2, score: 69 }),
     "Yes from one judge (Claude); it closed 2 days ago, after the brief ranked it; then its fit score, 69.");
+});
+
+test("each band's tone matches the fit badge's", () => {
+  assert.deepEqual(["strong", "possible", "weak", "ruled out", "odd"].map(bandTone), ["good", "warn", "grey", "bad", "grey"]);
 });

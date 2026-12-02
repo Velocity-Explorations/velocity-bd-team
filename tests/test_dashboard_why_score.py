@@ -176,15 +176,16 @@ def test_a_brief_pick_on_needs_review_shows_why_it_scored_and_how_the_brief_rank
     expect(panel).to_contain_text("Grok says Why top call fits on communications.")
 
 
-def test_homes_top_10_shows_grok_reason_beside_claudes(page: Any) -> None:
+def test_the_briefs_top_10_shows_grok_reason_beside_claudes(page: Any) -> None:
+    """On /brief since Home's Top 10 left (H5, 2 Dec 2026); the same table."""
     from playwright.sync_api import expect
 
     log_in(page, "David Wood")
-    page.goto(f"{WEB}/", wait_until="load", timeout=120_000)
+    page.goto(f"{WEB}/brief", wait_until="load", timeout=120_000)
     cell = page.locator(f"tr[data-call-id='{TOP}'] td.reason").last
     expect(cell).to_contain_text("Claude says Why top call is software for the Air Force.")
     expect(cell).to_contain_text("Grok says Why top call fits on communications.")
-    expect(page.locator("#top-panel-calls thead th", has_text="Judges' reasons")).to_have_count(1)
+    expect(page.locator("section[aria-labelledby='top-ten-title'] thead th", has_text="Judges' reasons")).to_have_count(1)
     # The fit badge stays inside its column: since the Fit column came on 6 Nov, "55 possible" ran into Claude's badge.
     _sql("UPDATE calls SET fit_score = 69, fit_band = 'possible' WHERE id = %s", (TOP,))
     page.reload(wait_until="load")
@@ -208,16 +209,16 @@ def test_a_call_outside_the_top_10_shows_why_it_scored_without_a_rank(page: Any)
     expect(why.locator(".why-rank")).to_have_count(0)
 
 
-def test_homes_top_10_headers_line_up_with_their_cells(page: Any) -> None:
+def test_the_briefs_top_10_headers_line_up_with_their_cells(page: Any) -> None:
     """Every header is a table cell over its column. On 18 Nov the Claude and Grok headers took a class another style made a
-    flex box, which stacked them in one column and shifted every header after them."""
+    flex box, which stacked them in one column and shifted every header after them. On /brief since 2 Dec (H5)."""
     log_in(page, "David Wood")
     for width in (1024, 1440):
         page.set_viewport_size({"width": width, "height": 900})
-        page.goto(f"{WEB}/", wait_until="load", timeout=120_000)
+        page.goto(f"{WEB}/brief", wait_until="load", timeout=120_000)
         page.wait_for_timeout(800)
         found = page.evaluate("""() => {
-          const table = document.querySelector('#top-panel-calls table');
+          const table = document.querySelector("section[aria-labelledby='top-ten-title'] table");
           const shown = (el) => getComputedStyle(el).display !== 'none';
           const heads = [...table.querySelectorAll('thead th')].filter(shown);
           const cells = [...table.querySelector('tbody tr').children].filter(shown);

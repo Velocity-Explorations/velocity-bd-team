@@ -69,3 +69,19 @@ export function portalLogo(portal: string): { src: string } | { initials: string
 export function topTenOrder(ids: string[], known: Set<string>): string[] {
   return ids.filter((id) => known.has(id));
 }
+
+/** Home's Drafting card (H2, PRO-899): when the next draft is due, from each draft's days left; a passed deadline is not
+ *  the next one. Empty when none is ahead. */
+export function nextDueLine(days: (number | null)[]): string {
+  const ahead = days.filter((d): d is number => d !== null && d >= 0);
+  if (!ahead.length) return "";
+  const next = Math.min(...ahead);
+  return next === 0 ? "next due today" : `next due in ${next} ${next === 1 ? "day" : "days"}`;
+}
+
+/** H2: the note naming the top-ranked proposals nobody has pursued (the top of the pool, which a pursued call leaves),
+ *  at most two; null when the pool holds none. */
+export function unpursuedLead(count: number): string | null {
+  if (count <= 0) return null;
+  return count === 1 ? "Nobody has pursued the top proposal yet:" : "Nobody has pursued the top two proposals yet:";
+}

@@ -1,7 +1,7 @@
 """Deciding a call from the Decide menu (Task 1 of the 9 Nov call, 18 Nov 2026), in a browser against a throwaway Postgres,
 never the live ledger.
 
-Pursue saves on the first click from Home's Top 10 and from Calls. While it saves, the button says Saving and the menu
+Pursue saves on the first click from Calls (Home's Top 10 and its Decide menus left Home on 2 Dec 2026, H5). While it saves, the button says Saving and the menu
 cannot be chosen again; then the page comes back to the row, whose Decide cell says Saved (or why nothing was saved) beside
 the person's own vote. A second Pursue from a page that had not reloaded is already saved, never refused, and writes no
 second vote. A call someone else changed since the page showed it is refused at the row. Another person still sees the
@@ -38,7 +38,6 @@ WEB = f"http://localhost:{WEB_PORT}"
 DB_URL = f"postgresql://postgres@127.0.0.1:{DB_PORT}/postgres"
 PEOPLE = "David Wood,Shaun Jones"
 
-HOME = "decide-home"          # in the Monday brief's Top 10, undecided
 LOW = "decide-low"            # oldest, so it sits at the foot of All calls
 TWICE = "decide-twice"        # chosen from two tabs that both showed it undecided
 MOVED = "decide-moved"        # Shaun decides it after David's page showed it undecided
@@ -108,14 +107,11 @@ def _call(call_id: str, title: str, seen: str) -> None:
 
 def seed() -> None:
     _call(LOW, "Decide low call", "2026-11-01T00:00:00Z")
-    _call(HOME, "Decide home call", "2026-11-02T00:00:00Z")
     _call(TWICE, "Decide twice call", "2026-11-03T00:00:00Z")
     _call(MOVED, "Decide moved call", "2026-11-04T00:00:00Z")
     _call(QUEUED, "Decide queued call", "2026-11-05T00:00:00Z")
     for n in range(FILLERS):   # newer, so All calls (newest first) puts them above the calls under test
         _call(f"decide-filler-{n:02d}", f"Decide filler {n:02d}", f"2026-11-10T00:{n:02d}:00Z")
-    lq.save_brief("2026-11-16", None, {"top": [{"id": HOME, "title": "Decide home call", "portal": "SAM.gov"}], "watch": [],
-                                       "ranked_by": "seeded"}, "tests")
 
 
 @pytest.fixture(scope="module")
@@ -238,24 +234,6 @@ def test_pursue_on_all_calls_says_saving_then_comes_back_to_the_row_saved(browse
     shaun = row_on(other, "/calls", LOW)
     expect(shaun.locator("td.decide")).to_contain_text("needs your decision")
     expect(shaun.locator("td.decide")).not_to_contain_text("You:")
-
-
-def test_pursue_on_homes_top_10_saves_on_the_first_click_and_stays_on_the_row(browser: Any) -> None:
-    from playwright.sync_api import expect
-
-    page = new_page(browser)
-    log_in(page, "David Wood")
-    page.goto(f"{WEB}/", wait_until="load", timeout=120_000)
-    page.wait_for_timeout(1500)
-    row = page.locator(f"tr[data-call-id='{HOME}']")
-    choose(row, "pursue")
-    came_back(page)
-    assert re.search(r"^/(\?|$)", page.url.removeprefix(WEB)), page.url   # still Home
-    row = page.locator(f"tr[data-call-id='{HOME}']")
-    expect(row.locator(".decide-outcome")).to_have_text("Saved")
-    expect(row.locator("td.decide")).to_contain_text("You: Pursue")
-    assert decision_of(HOME) == ("pursue", "David Wood")
-    assert votes_of(HOME) == [("David Wood", "pursue")]
 
 
 def test_a_second_pursue_from_a_page_that_had_not_reloaded_is_already_saved(browser: Any) -> None:

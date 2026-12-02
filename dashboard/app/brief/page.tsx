@@ -135,7 +135,7 @@ export default async function BriefPage({ searchParams }: { searchParams: Search
           </p>
         </div>
         {top && top.top.length ? (
-          <TopTenTable ids={top.top.map((c) => c.id)} description={false} tz={tz} nameOf={nameOf} />
+          <TopTenTable ids={top.top.map((c) => c.id)} tz={tz} nameOf={nameOf} />
         ) : (
           <div className="empty">
             <p className="title">No Top 10 that week.</p>
@@ -151,7 +151,7 @@ export default async function BriefPage({ searchParams }: { searchParams: Search
             <p className="muted">Umbrellas and announcements: standing CSOs, BAAs and cycles, and notices with nothing to submit yet.</p>
           </div>
           {top.watch.length ? (
-            <TopTenTable ids={top.watch.map((c) => c.id)} description={false} tz={tz} nameOf={nameOf} watch />
+            <TopTenTable ids={top.watch.map((c) => c.id)} tz={tz} nameOf={nameOf} watch />
           ) : (
             <div className="empty">
               <p className="title">Nothing to watch that week.</p>

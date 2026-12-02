@@ -6,7 +6,7 @@ import { CallCell, DueCell } from "@/components/CallCells";
 import { DraftBadge } from "@/components/DraftBadge";
 import { FilterBar } from "@/components/FilterBar";
 import { HeaderCell } from "@/components/HeaderCell";
-import { HowCounted, QuarterChart, ResultsTable, ResultTiles, type Listed } from "@/components/Results";
+import { draftsStarted, HowCounted, listSubmissions, QuarterChart, ResultsTable, ResultTiles } from "@/components/Results";
 import { preloadShell, Shell } from "@/components/Shell";
 import { ViewCards } from "@/components/ViewCards";
 import { Badge, Flash } from "@/components/bits";
@@ -16,8 +16,7 @@ import { dayMonth } from "@/lib/home";
 import { verdictsFor, type Verdicts } from "@/lib/judges";
 import { drafting, labeler, timeZone } from "@/lib/me";
 import {
-  byResult, dayOf, inPeriod, measures, periodChoices, periodStart, pickPeriod, pickResult, pursuitResult, quarters, registerResult,
-  RESULT_FILTERS, resultCounts, sortSubmissions, withoutFiled,
+  byResult, inPeriod, measures, periodChoices, periodStart, pickPeriod, pickResult, quarters, RESULT_FILTERS, resultCounts, sortSubmissions,
 } from "@/lib/outcomes";
 import { displayPerson } from "@/lib/people";
 import {
@@ -162,22 +161,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
     : undefined;
   // Results (OC1, OC2): every submission once, recorded here or in the Register, by the day it went in in the team's zone.
   const day = localDay(now.toISOString(), tz);
-  const here = [...views.submitted, ...views.results];
-  const registered = new Map(register.map((p) => [p.submission_id, p]));
-  const submissions: Listed[] = [
-    ...here.map((r) => {
-      const twin = r.submission_id ? registered.get(r.submission_id) : undefined;   // a filed draft's own Register row
-      return {
-        key: r.id, title: r.title || r.id, portal: r.portal, type: r.type, submitted: localDay(r.submitted_at ?? r.human_at, tz) || null,
-        result: pursuitResult({ result: r.result, expectedBy: resultExpected(r, day).date, registerOutcome: twin?.outcome }, day),
-        source: "here" as const, call: r, reg: twin,
-      };
-    }),
-    ...withoutFiled(register, here.map((r) => r.submission_id)).map((p) => ({
-      key: p.submission_id, title: p.title || p.submission_id, portal: p.portal, type: p.type, submitted: dayOf(p.submitted_date),
-      result: registerResult({ outcome: p.outcome, submitted: dayOf(p.submitted_date) }, day), source: "register" as const, reg: p,
-    })),
-  ];
+  const submissions = listSubmissions(rows, register, tz, day);
   const won = submissions.filter((s) => s.result === "won").length;    // all time, as the Results card and All portals read
   const lost = submissions.filter((s) => s.result === "lost").length;
   const period = pickPeriod(firstParam(sp.period, 10));
@@ -185,7 +169,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const start = periodStart(period, day);
   const inThePeriod = submissions.filter((s) => inPeriod(s.submitted, start, day));
   const results = sortSubmissions(byResult(inThePeriod, resultFilter), dir);
-  const drafts = rows.filter((r) => r.pursuit_id !== null).map((r) => ({ created: localDay(r.pursuit_created_at, tz), state: r.pursuit_state ?? "" }));
+  const drafts = draftsStarted(rows, tz);
   const barParams: Params = { portal: bar.portals, state: bar.state, tag: bar.tag };
   const viewName = view === "closing" || view === "drafting" ? view : "";
   const params: Params = {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   byResult, dayOf, fiscalYear, HOW_COUNTED, inPeriod, measures, percent, periodChoices, periodStart, pickPeriod, pickResult, pursuitResult,
-  quarters, registerResult, resultCounts, sortSubmissions, withoutFiled, type Submission,
+  quarters, registerResult, resultCounts, sortSubmissions, submittedLine, withoutFiled, type Submission,
 } from "./outcomes.ts";
 
 const TODAY = "2026-12-02";
@@ -131,4 +131,12 @@ test("submissions sort by the day they went in, newest first by default, undated
 test("each result filter's count", () => {
   const rows = [sub("a", null, "won"), sub("b", null, "won"), sub("c", null, "no answer"), sub("d", null, "withdrawn"), sub("e", null, "waiting")];
   assert.deepEqual(resultCounts(rows), { all: 5, waiting: 1, "no-answer": 1, lost: 0, won: 2 });
+});
+
+test("Home's results card says how many went in during the period, leaving out rows never submitted", () => {
+  const rows = [sub("a", "2026-11-01", "won"), sub("b", "2026-10-01", "waiting"), sub("c", null, "not submitted")];
+  assert.equal(submittedLine(rows, "12m", TODAY), "2 submitted in the last 12 months.");
+  assert.equal(submittedLine(rows.slice(0, 1), "90d", TODAY), "1 submitted in the last 90 days.");
+  assert.equal(submittedLine(rows, "fy", TODAY), "2 submitted in FY27.");
+  assert.equal(submittedLine(rows, "all", TODAY), "2 submitted, all time.");
 });

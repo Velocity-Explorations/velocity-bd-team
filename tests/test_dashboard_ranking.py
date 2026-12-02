@@ -252,10 +252,12 @@ def test_needs_review_keeps_votes_and_decide_and_names_the_brief(page: Any) -> N
     assert page.locator("tr[data-call-id='rk-a'] .badge", has_text="Monday brief, #1").count() == 1   # Top 10 is the live ranking now
 
 
-def test_homes_top_10_rows_no_longer_open_calls_top_10(page: Any) -> None:
+def test_homes_qualified_pipeline_lists_the_rankings_first_five_proposals(page: Any) -> None:
+    """Home's first card (H2, PRO-899) reads the same ranking: its five proposals are Calls, Top 10's first five, in order."""
+    first = ranked(page, "/review?view=top10")[:5]
     page.goto(f"{WEB}/", wait_until="load", timeout=120_000)
-    assert page.locator("section.top-ten tbody tr[data-call-id]").count() > 0
-    assert page.locator("section.top-ten tbody tr[data-href]").count() == 0   # Q15 retired with the live ranking
+    page.wait_for_selector(".home-cards", timeout=60_000)
+    assert [li.get_attribute("data-call-id") for li in page.locator(".home-card[data-card='pipeline'] ol.home-top li").all()] == first
 
 
 def test_feedback_on_a_rank_is_kept_per_call_and_person(page: Any) -> None:
