@@ -29,7 +29,7 @@ function call(id: string, over: Partial<ProposalCall> = {}): ProposalCall {
     human_status: "pursue", human_by: "David Wood", human_at: "2026-10-20T10:00:00Z",
     pursuit_id: null, owner: null, pursuit_state: null, current_step: null, step_state: null, drive_folder_id: null,
     submitted_at: null, submitted_by: null, confirmation_number: null, result_expected_by: null, result_expected_source: null, debrief: null, next_time: null,
-    result: null, result_at: null,
+    result: null, result_at: null, review_stage: null, blocker: null, pursuit_created_at: null, submission_id: null,
     ...over,
   };
 }

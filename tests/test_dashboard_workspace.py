@@ -1012,7 +1012,7 @@ def test_record_result_moves_the_call_to_results_with_its_notes(page: Any, site:
     pursuit = pursuit_of(site["sw-result"])
     assert (pursuit["result"], pursuit["result_by"], pursuit["debrief"], pursuit["next_time"]) == (
         "lost", "David Wood", "Weak teaming", "Name the research partner before the outline.")
-    page.goto(f"{WEB}/proposals/results", wait_until="load", timeout=120_000)
+    page.goto(f"{WEB}/proposals/results?period=all", wait_until="load", timeout=120_000)   # seeded on a fixed day (OC1's periods)
     result = page.locator("tbody tr", has_text="Waiting for a result").inner_text()
     assert "lost" in result and "Debrief: Weak teaming" in result and "Next time: Name the research partner" in result
 
