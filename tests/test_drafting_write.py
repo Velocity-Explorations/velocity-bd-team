@@ -240,6 +240,141 @@ def test_a_failed_facts_check_leaves_the_draft_and_says_so(ledger_db: str, tmp_p
     assert result.summary.splitlines()[-1].startswith("- Facts used: the check did not run")
 
 
+# Color team plan, step 3 (PRO-905): the volume writers. Section 2 names no writer, so its title decides.
+SPLIT_OUTLINE = {"pages": 10, "page_limit": "10 pages",
+                 "sections": [{"title": "1. Technical Approach", "writer": "technical", "pages": 5, "share": "5 pages"},
+                              {"title": "2. Related Work", "share": "2 pages"},
+                              {"title": "3. Key Personnel", "writer": "management", "pages": 1, "share": "1 page"},
+                              {"title": "4. Commercialization", "writer": "technical", "pages": 1, "share": "1 page"}]}
+WRITTEN = {"drafting the technical volume": ("# Edge AI white paper\n\nCompany: Velocity Explorations\n\n---\n\n"
+                                             "## 1. Technical Approach\n\nThe approach. [NEEDS INPUT: rates]\n\n"
+                                             "## 4. Commercialization\n\nThe market."),
+           "drafting past performance": "## 2. Related Work\n\nCobra Gold 2026. [NEEDS FACT: the result]",
+           "drafting the management volume": "## 3. Key Personnel\n\nThe team."}
+WRITER_LABELS = ["drafting the technical volume", "drafting past performance", "drafting the management volume"]
+
+
+class Writers(Model):
+    """The volume writers' replies, by their calls' labels."""
+
+    def __init__(self, written: dict[str, str] | None = None, fail: set[str] | None = None) -> None:
+        super().__init__(fail)
+        self.written = WRITTEN if written is None else written
+
+    def __call__(self, prompt: Prompt, label: str, max_tokens: int) -> str:
+        if label in self.written and not any(label.startswith(f) for f in self.fail):
+            self.asked.append((label, prompt, max_tokens))
+            return self.written[label]
+        return super().__call__(prompt, label, max_tokens)
+
+
+def _split(tmp_path: Path, model: Model, outline: dict[str, Any] | None = None) -> steps.StepContext:
+    """A First draft whose approved Outline gives its sections to the volume writers."""
+    from tests.test_drafting_pages import outline_step   # here: that module imports this one
+
+    ctx = _context(tmp_path, model, "draft", {**EARLIER, "outline.md": "# Proposal outline"})
+    outline_step(ctx.pursuit["id"], SPLIT_OUTLINE if outline is None else outline)
+    return ctx
+
+
+def test_the_outline_names_who_writes_each_section() -> None:
+    """The proposal manager hands each section to a volume writer; a name the code does not know is left out."""
+    assert '"writer"' in write.OUTLINE_SPEC and "past performance" in write.OUTLINE_SPEC
+    found = write._sections([{"title": "1. Approach", "writer": "Technical volume writer"},
+                             {"title": "2. Related Work", "writer": "past_performance"},
+                             {"title": "3. Team", "writer": "Management"},
+                             {"title": "4. Cost", "writer": "the pricing analyst"}])
+    assert [s.get("writer") for s in found] == ["technical", "past performance", "management", None]
+    assert "writer" not in found[3]
+
+
+@pytest.mark.parametrize("title, writer", [
+    ("2. Related Work", "past performance"), ("Prior, Current or Pending Support", "past performance"),
+    ("Past Performance", "past performance"), ("3. Key Personnel", "management"), ("Management Approach", "management"),
+    ("Project Schedule and Milestones", "management"), ("Facilities and Equipment", "management"),
+    ("Subcontractors and Consultants", "management"), ("The Project Team", "management"),
+    ("1. Technical Approach and Team", "technical"), ("Commercialization Strategy", "technical"),
+    ("Executive Summary", "technical"), ("Cost Summary", "technical")])
+def test_a_section_the_outline_gave_no_writer_is_read_from_its_title(title: str, writer: str) -> None:
+    assert write.writer_of({"title": title}) == writer
+    assert write.writer_of({"title": title, "writer": "management"}) == "management"   # the outline's word comes first
+
+
+def test_the_first_draft_shares_the_sections_out_among_the_volume_writers(ledger_db: str, tmp_path: Path) -> None:
+    """Each writer drafts only its own sections, and Draft v1 puts them back in the outline's order after one title
+    page; the card says who wrote what."""
+    model = Writers()
+    ctx = _split(tmp_path, model)
+    result = write.draft(ctx)
+    assert model.labels() == [*WRITER_LABELS, "facts used: Draft v1"]
+    saved = (ctx.work_dir / "draft_v1.md").read_text(encoding="utf-8")
+    places = [saved.find(h) for h in ("# Edge AI white paper", "## 1. Technical Approach", "## 2. Related Work",
+                                      "## 3. Key Personnel", "## 4. Commercialization")]
+    assert -1 not in places and places == sorted(places), places
+    assert saved.count("Edge AI white paper") == 1 and "The market." in saved and "The team." in saved
+    assert result.content["writers"] == [
+        {"writer": "Technical volume writer", "sections": ["1. Technical Approach", "4. Commercialization"]},
+        {"writer": "Past performance writer", "sections": ["2. Related Work"]},
+        {"writer": "Management volume writer", "sections": ["3. Key Personnel"]}]
+    assert ("- Volume writers: technical, 2 sections; past performance, 1 section; management, 1 section"
+            in result.summary.splitlines())
+    assert (result.content["placeholders"]["NEEDS INPUT"], result.content["placeholders"]["NEEDS FACT"]) == (1, 1)
+    assert [f["name"] for f in result.files] == ["Draft v1", "Facts used, Draft v1"]
+
+
+def test_each_volume_writer_works_from_its_role_and_knows_the_other_writers_sections(ledger_db: str, tmp_path: Path) -> None:
+    model = Writers()
+    write.draft(_split(tmp_path, model))
+    technical, past, management = (model.prompt(label) for label in WRITER_LABELS)
+    assert technical.system.startswith("You are a proposal writer at Velocity Explorations")
+    assert "You are the technical volume writer at Velocity Explorations" in technical.system
+    assert "You are the past performance writer at Velocity Explorations" in past.system
+    assert "You are the management volume writer at Velocity Explorations" in management.system
+    part = technical.user.split("YOUR PART OF THE DRAFT", 1)[1]
+    assert "- 1. Technical Approach\n- 4. Commercialization\n" in part
+    assert "- 2. Related Work (the past performance writer)" in part and "- 3. Key Personnel (the management volume writer)" in part
+    assert "6 pages, about 2,100 words" in part and "write the title page" in part
+    other = management.user.split("YOUR PART OF THE DRAFT", 1)[1]
+    assert "Do not write a title page" in other and "1 page, about 350 words" in other and "- 3. Key Personnel\n" in other
+    for label, prompt in zip(WRITER_LABELS, (technical, past, management)):
+        assert "Lead with Echo C2" in prompt.user and write.PLACEHOLDER_RULE in prompt.user, label
+        assert "{company_name}" not in prompt.system and steps.count_dashes(prompt.system + prompt.user) == 0, label
+    assert write.TARGETS_RULE in technical.user                       # success measures are the technical writer's
+    assert write.TARGETS_RULE not in past.user and write.TARGETS_RULE not in management.user
+
+
+def test_an_outline_with_one_writer_is_drafted_in_one_call_as_before(ledger_db: str, tmp_path: Path) -> None:
+    model = Writers()
+    result = write.draft(_split(tmp_path, model, {"pages": 5, "sections": [
+        {"title": "1. Technical Approach"}, {"title": "2. Commercialization", "writer": "technical"}]}))
+    assert model.labels() == ["drafting response", "facts used: Draft v1"]
+    assert result.content["writers"] == []
+    assert not any(line.startswith("- Volume writers") for line in result.summary.splitlines())
+
+
+def test_a_writer_that_leaves_out_a_heading_keeps_its_text_and_the_card_says_so(ledger_db: str, tmp_path: Path) -> None:
+    """A writer's opening words stay in its own section, a lone section gets its heading, and a heading left out of a
+    longer part is named on the card, with its text still in Draft v1."""
+    model = Writers({"drafting the technical volume": "# Edge AI white paper\n\n## 1. Technical Approach\n\nThe approach.\n\nThe market.",
+                     "drafting past performance": "Here is the past performance.\n\n## 2. Related Work\n\nCobra Gold 2026.",
+                     "drafting the management volume": "The team is three people."})
+    ctx = _split(tmp_path, model)
+    result = write.draft(ctx)
+    saved = (ctx.work_dir / "draft_v1.md").read_text(encoding="utf-8")
+    assert "## 2. Related Work\n\nHere is the past performance.\n\nCobra Gold 2026." in saved
+    assert "## 3. Key Personnel\n\nThe team is three people." in saved
+    assert "The market." in saved and "## 4. Commercialization" not in saved
+    assert ("- Missing headings: 4. Commercialization; the writer's text is in Draft v1, without the heading"
+            in result.summary.splitlines())
+
+
+def test_a_volume_writer_that_fails_fails_the_first_draft(ledger_db: str, tmp_path: Path) -> None:
+    ctx = _split(tmp_path, Writers(fail={"drafting the management volume"}))
+    with pytest.raises(llm.PhaseError, match="drafting the management volume"):
+        write.draft(ctx)
+    assert not (ctx.work_dir / "draft_v1.md").exists()
+
+
 def test_the_compliance_check_saves_its_report_and_the_next_draft(ledger_db: str, tmp_path: Path) -> None:
     ctx = _context(tmp_path, Model(), "compliance", {**EARLIER, "draft_v1.md": "# Edge AI white paper"})
     result = write.compliance(ctx)

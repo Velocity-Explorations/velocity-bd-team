@@ -5,8 +5,9 @@ docs/plans/color-team.md). `drafting/prompts.py` reads each file with `role("<na
 ending in one newline that the reader drops; `{company_name}` and the other braces are filled in when a prompt is built.
 
 Eleven texts came over unchanged from the reference pipeline's prompts, apart from the dashes: every file below except
-`editor.md` and `pink-team.md`, which are Velocity's own. Do not edit the reference wording here: propose prompt changes
-in docs/WRITER_FINDINGS.md (W4). `tests/test_drafting_prompts.py` compares those eleven with the reference, and
+`editor.md`, `pink-team.md` and the three volume writers, which are Velocity's own. Do not edit the reference wording
+here: propose prompt changes in docs/WRITER_FINDINGS.md (W4). A volume writer's file is added after the reference
+proposal writer's text, so each writer keeps the reference's drafting rules and adds its own part. `tests/test_drafting_prompts.py` compares those eleven with the reference, and
 `tests/test_drafting_roles.py` checks that each file is here and read.
 
 | File | Role | Where it runs | Color team gate it will serve |
@@ -24,6 +25,9 @@ in docs/WRITER_FINDINGS.md (W4). `tests/test_drafting_prompts.py` compares those
 | `formatter.md` | the markdown formatter | the command-line pipeline | White glove |
 | `editor.md` | cutting a draft to its page budget | the page budget pass (`drafting/write.py`) | White glove |
 | `pink-team.md` | the Pink team's review of the plan: every requirement has a home, every section fits its pages, every theme sits where it is scored | the end of Outline (`drafting/write.py` pink_team; PRO-904) | Pink team |
+| `technical-writer.md` | the technical volume writer: the approach, and any section no other writer owns | First draft, when the outline gives sections to more than one writer (`drafting/write.py` volume writers; PRO-905) | Red team |
+| `management-writer.md` | the management volume writer: management, staffing, schedule, facilities | First draft, as above | Red team |
+| `past-performance-writer.md` | the past performance writer: relevant past work, from the facts and the past bids | First draft, as above | Red team |
 
 The workspace's other steps (Discovery, Opportunity summary, Alignment, Go or no-go, Reviews and the Submit gate) build
 their system text in `drafting/steps.py` system_prompt from the proposal skills in `drafting/skills/`; they move to role

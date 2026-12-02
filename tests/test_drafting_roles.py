@@ -28,6 +28,9 @@ ROLE_TEXTS = {
     "formatter": lambda: prompts.FORMAT_SYSTEM_PROMPT,
     "editor": lambda: write.TIGHTEN_SYSTEM,
     "pink-team": lambda: write.PINK_SYSTEM,   # the Pink team's pass at the end of Outline (PRO-904)
+    "technical-writer": lambda: write.WRITER_ROLES["technical"],   # the volume writers of the First draft (PRO-905)
+    "management-writer": lambda: write.WRITER_ROLES["management"],
+    "past-performance-writer": lambda: write.WRITER_ROLES["past performance"],
 }
 
 

@@ -6,7 +6,9 @@ the reference pipeline's prompts, whose words stay unchanged (drafting/prompts.p
 
 Outline, First draft and Compliance check send the reference prompt with a workspace block after it: the
 owner's direction and chosen past work, the skill's part for the step, the no-dash rule, and on a redo the
-owner's note. Reviews runs three reviewers in turn, who propose changes the owner decides one by one
+owner's note. When the outline gives sections to more than one volume writer, the First draft runs each
+writer in turn on its own sections and puts Draft v1 together in the outline's order (color team plan,
+step 3; PRO-905). Reviews runs three reviewers in turn, who propose changes the owner decides one by one
 (PW12). Final checks puts the decided changes into Draft v3, then runs the reference's last phases: the
 readiness checklist, the formatting pass, the opening held for a person to write (PRO-494), the
 compliance check once more as a report only, and the AI slop check (PRO-510), with the dashes replaced
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -68,6 +71,7 @@ OUTLINE_SPEC = """{"key_points": ["three to six short points for the step's card
  "sections": [{"title": "the section's number and title", "criteria": ["each evaluation criterion it answers"],
                "share": "its share of the page limit, for example 4 pages, about 1,400 words",
                "pages": "that share as a number of pages, such as 4, or null for a part outside the limit",
+               "writer": "who drafts it: technical (the approach, and any section no other writer owns), management (management, staffing, schedule, facilities) or past performance (relevant past work)",
                "evidence": ["the past work and evidence it draws on"]}],
  "unmapped_criteria": ["each evaluation criterion with no natural home"],
  "evidence": ["the past work and evidence the proposal draws on, for the owner to add to or drop"]}"""
@@ -170,13 +174,19 @@ def page_budget(ctx: StepContext) -> Budget | None:
     return budget_for(ctx.pursuit["id"])
 
 
-def budget_for(pursuit_id: int) -> Budget | None:
-    """page_budget for a pursuit, for the worker's Check again, which runs outside a step."""
+def _outline_content(pursuit_id: int) -> dict[str, Any]:
+    """The newest Outline's content: its page limit and its sections."""
     found = lq.latest_steps(pursuit_id).get("outline")
     try:
         content = json.loads(found["content"] or "{}") if found else {}
     except ValueError:
         content = {}
+    return content if isinstance(content, dict) else {}
+
+
+def budget_for(pursuit_id: int) -> Budget | None:
+    """page_budget for a pursuit, for the worker's Check again, which runs outside a step."""
+    content = _outline_content(pursuit_id)
     pages = _pages(content.get("pages")) or _pages(content.get("page_limit"))
     if not pages:
         return None
@@ -328,11 +338,140 @@ def _sections(found: Any) -> list[dict[str, Any]]:
     sections = []
     for item in found if isinstance(found, list) else []:
         if isinstance(item, dict) and str(item.get("title") or "").strip():
-            pages = _pages(item.get("pages"))
+            pages, writer = _pages(item.get("pages")), _writer(item.get("writer"))
             sections.append({"title": str(item["title"]).strip(), "criteria": strings(item.get("criteria")),
                              "share": str(item.get("share") or "").strip() or None, "evidence": strings(item.get("evidence")),
-                             **({"pages": pages} if pages else {})})
+                             **({"pages": pages} if pages else {}), **({"writer": writer} if writer else {})})
     return sections
+
+
+# ------------------------------------------------------- The volume writers (color team plan, step 3; PRO-905)
+
+WRITERS = {   # each volume writer: its name on the card, and its call's label
+    "technical": ("Technical volume writer", "drafting the technical volume"),
+    "management": ("Management volume writer", "drafting the management volume"),
+    "past performance": ("Past performance writer", "drafting past performance"),
+}
+WRITER_ROLES = {key: prompts.role(f"{key.replace(' ', '-')}-writer") for key in WRITERS}   # drafting/roles/
+TECHNICAL_TITLE = re.compile(r"\btechnical\b", re.I)
+PAST_TITLE = re.compile(r"\b(past performance|related (work|research|experience)|prior (work|experience|performance)|"
+                        r"corporate experience|relevant experience|pending support|current and pending)\b", re.I)
+MANAGEMENT_TITLE = re.compile(r"\b(management|personnel|staff(ing)?|key persons?|team(ing)?|organi[sz]ation(al)?|schedule|"
+                              r"milestones?|facilities|equipment|subcontract(ors?|ing)?|consultants?|"
+                              r"foreign (citizens|nationals))\b", re.I)
+
+
+def _writer(value: Any) -> str | None:
+    """The volume writer an outline named for a section, or None for a name it does not know."""
+    text = str(value or "").lower()
+    return ("past performance" if "past" in text else "management" if "manag" in text
+            else "technical" if "techn" in text else None)
+
+
+def writer_of(section: Mapping[str, Any]) -> str:
+    """Who drafts a section: the volume writer the outline named, or, for an outline that named none, the one its
+    title points to. The technical volume writer drafts whatever no other writer owns."""
+    title = str(section.get("title") or "")
+    return (_writer(section.get("writer")) or ("technical" if TECHNICAL_TITLE.search(title) else None)
+            or ("past performance" if PAST_TITLE.search(title) else "management" if MANAGEMENT_TITLE.search(title)
+                else "technical"))
+
+
+def volume_shares(pursuit_id: int) -> list[tuple[dict[str, Any], str]]:
+    """The newest Outline's sections, each with the writer who drafts it; empty when they all fall to one writer or
+    the outline lists none, so the draft is written in one call as before."""
+    shares = [(s, writer_of(s)) for s in _sections(_outline_content(pursuit_id).get("sections"))]
+    return shares if len({writer for _, writer in shares}) > 1 else []
+
+
+def _your_part(key: str, shares: list[tuple[dict[str, Any], str]], first: bool) -> str:
+    """What a volume writer is told of its part: its sections in order and the heading each starts with, whether it
+    writes the title page, the other writers' sections so it leaves them alone, and its share of the page limit."""
+    mine = [section for section, writer in shares if writer == key]
+    lines = ["", "", "YOUR PART OF THE DRAFT",
+             "The volume writers each draft their own sections of this proposal, and the draft is put together in the "
+             f"outline's order. You are the {WRITERS[key][0].lower()}. Write only these sections, in this order, each "
+             "starting with its heading on a line of its own: two hash marks, a space, then the title exactly as listed.",
+             *[f"- {section['title']}" for section in mine],
+             "You start the document: write the title page first, as the formatting rules above ask, then your sections."
+             if first else "Do not write a title page or an introduction: begin with the heading of your first section.",
+             "The other writers draft these sections. Do not write them, and do not repeat what they cover:",
+             *[f"- {section['title']} (the {WRITERS[writer][0].lower()})" for section, writer in shares if writer != key]]
+    pages = sum(_pages(s.get("pages")) or _pages(s.get("share")) or 0.0 for s in mine)
+    if pages:
+        lines.append(f"Your sections' share of the page limit: {pages:g} {'page' if pages == 1 else 'pages'}, "
+                     f"about {round(pages * WORDS_PER_PAGE):,} words.")
+    return "\n".join(lines)
+
+
+def _heading_key(line: str) -> str:
+    """A heading or a section title as the two are matched: no marks, no number, no case."""
+    text = re.sub(r"[*_`]", "", line.strip().lstrip("#")).strip().lower()
+    text = re.sub(r"^(section|volume|part)\s+", "", text)
+    text = re.sub(r"^[0-9ivx]+(\.[0-9]+)*[.):]?\s+", "", text)
+    return re.sub(r"[^a-z0-9]+", " ", text).strip()
+
+
+def _cut(text: str, titles: list[str]) -> tuple[str, dict[str, str]]:
+    """A writer's text cut at its sections' headings: what comes before the first, and each section's text from its
+    heading on, by title. A section whose heading the writer left out has no entry; its text stays with the one before."""
+    keys: dict[str, str] = {}
+    for title in titles:
+        keys.setdefault(_heading_key(title), title)
+    lead: list[str] = []
+    found: dict[str, list[str]] = {}
+    current = ""
+    for line in text.splitlines(keepends=True):
+        title = keys.get(_heading_key(line)) if line.lstrip().startswith("#") else None
+        if title and title not in found:
+            current, found[title] = title, [line]
+        elif current:
+            found[current].append(line)
+        else:
+            lead.append(line)
+    return "".join(lead), {title: "".join(lines) for title, lines in found.items()}
+
+
+def assemble(order: list[str], parts: list[tuple[list[str], str]]) -> tuple[str, list[str]]:
+    """Draft v1 from the volume writers' texts, each with its sections' titles, the first writer's first: that
+    writer's opening (the title page), then every section in the outline's order. Another writer's opening words go
+    under its first heading, and a writer that gave its one section no heading gets it. Returns the draft and the
+    sections that still have no heading of their own; their text is kept, under the writer's section before."""
+    opening, pieces, missing = "", {}, []
+    for n, (titles, text) in enumerate(parts):
+        lead, found = _cut(text, titles)
+        if n == 0:
+            opening = lead
+        elif not found:
+            found = {titles[0]: f"## {titles[0]}\n\n{text.strip()}"}
+        elif lead.strip():
+            first = next(iter(found))
+            heading, _, rest = found[first].partition("\n")
+            found[first] = f"{heading.strip()}\n\n{lead.strip()}\n\n{rest.strip()}"
+        pieces.update(found)
+        missing += [title for title in titles if title not in found]
+    body = "\n\n".join(pieces[title].strip() for title in order if title in pieces)
+    return "\n\n".join(part for part in (opening.strip(), body) if part) + "\n", missing
+
+
+def _volume_writers(ctx: StepContext, p: Prompt, shares: list[tuple[dict[str, Any], str]],
+                    workspace: Callable[[bool], str]) -> tuple[str, list[dict[str, Any]], list[str]]:
+    """Each volume writer drafts its own sections in turn, the writer of the outline's first section first, under its
+    own role after the reference writer's; success measures and their targets are the technical writer's. Returns
+    Draft v1, who wrote which sections, and the card's lines on it."""
+    company = profile().get("company_name", "Velocity Explorations")
+    keys = list(dict.fromkeys(writer for _, writer in shares))
+    titles = {key: [section["title"] for section, writer in shares if writer == key] for key in keys}
+    texts = [ctx.ask(Prompt(p.system + "\n\n" + WRITER_ROLES[key].replace("{company_name}", company),
+                            p.user + workspace(key == "technical") + _your_part(key, shares, first=n == 0)),
+                     WRITERS[key][1], pipeline.MAX_TOKENS["6"])
+             for n, key in enumerate(keys)]
+    text, missing = assemble([section["title"] for section, _ in shares], [(titles[key], t) for key, t in zip(keys, texts)])
+    lines = ["Volume writers: " + "; ".join(f"{key}, {len(titles[key])} {'section' if len(titles[key]) == 1 else 'sections'}"
+                                            for key in keys)]
+    if missing:
+        lines.append(f"Missing headings: {', '.join(missing)}; the writer's text is in Draft v1, without the heading")
+    return text, [{"writer": WRITERS[key][0], "sections": titles[key]} for key in keys], lines
 
 
 def outline(ctx: StepContext) -> StepResult:
@@ -361,7 +500,8 @@ def outline(ctx: StepContext) -> StepResult:
 
 def draft(ctx: StepContext) -> StepResult:
     """Step 6: the reference drafting prompt, section by section from the outline, with the skill's drafting
-    principles; the card counts the placeholders a person must fill."""
+    principles; the card counts the placeholders a person must fill. When the outline gives sections to more than
+    one volume writer, each drafts its own and the card says who wrote what (PRO-905)."""
     d = draft_inputs(ctx.record)
     p = prompts.p6_draft(company=profile(), knowledge_base=d.company_context, rag_context=d.past_experience[:30_000],
                          title=d.title, agency=d.agency, portal=d.portal, opp_type=d.opp_type, due_date=d.due_date,
@@ -370,20 +510,28 @@ def draft(ctx: StepContext) -> StepResult:
                          alignment=ctx.earlier("alignment.md", 20_000))
     bids, bid_files = _past_bids(ctx)
     budget = page_budget(ctx)
-    text = ctx.ask(Prompt(p.system, p.user + _workspace(ctx, _skill("## Phase 3:"), placeholders=True, targets=True,
-                                                        past=bids.text, budget=budget.lines() if budget else "")),
-                   "drafting response", pipeline.MAX_TOKENS["6"])
+
+    def workspace(targets: bool) -> str:
+        return _workspace(ctx, _skill("## Phase 3:"), placeholders=True, targets=targets, past=bids.text,
+                          budget=budget.lines() if budget else "")
+
+    shares = volume_shares(ctx.pursuit["id"])
+    if shares:
+        text, writers, writer_lines = _volume_writers(ctx, p, shares, workspace)
+    else:
+        text = ctx.ask(Prompt(p.system, p.user + workspace(True)), "drafting response", pipeline.MAX_TOKENS["6"])
+        writers, writer_lines = [], []
     ctx.save("draft_v1.md", text, "Draft v1")
     slop = _scan(ctx, "draft_v1.md")
     saved = ctx.entry("draft_v1.md", "Draft v1")
     document = (ctx.work_dir / "draft_v1.md").read_text(encoding="utf-8")
     counts, words = placeholder_counts(document), len(document.split())
     notes, facts_line = _facts_used(ctx, document, "v1", "Draft v1")
-    return StepResult(summary=bullets([f"{words:,} words", placeholder_line(counts), f"AI slop check: {slop['verdict']}",
-                                       bids.line, facts_line]),
+    return StepResult(summary=bullets([f"{words:,} words", placeholder_line(counts), *writer_lines,
+                                       f"AI slop check: {slop['verdict']}", bids.line, facts_line]),
                       files=[saved, *bid_files, *([notes] if notes else [])],
                       content={"document": document, "words": words, "placeholders": counts, "slop": slop["verdict"],
-                               "question": QUESTIONS["draft"]})
+                               "writers": writers, "question": QUESTIONS["draft"]})
 
 
 # ---------------------------------------------------------------------------------- Review
