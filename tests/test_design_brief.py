@@ -166,3 +166,19 @@ def test_review_stages_follow_the_color_team_white_paper() -> None:
 def test_the_design_runtime_has_no_en_or_em_dash() -> None:
     """support.js is the boards' runtime; its comments follow the writing rule like the rest of the package."""
     assert not DASHES.search((SHAUN / "design" / "support.js").read_text(encoding="utf-8"))
+
+
+def test_shauns_round_is_marked_built_with_the_answers_given_during_it() -> None:
+    """PR 9 of the round (PRO-900): the package says it is built and by which pull requests, ANSWERS.md carries the
+    answers David gave while it was built, and the spec matches them."""
+    readme = (SHAUN / "README.md").read_text(encoding="utf-8")
+    assert "Built on 2 Dec 2026" in readme
+    for pr in range(204, 214):
+        if pr != 205:   # 205 is the Coordinator issue, not a pull request
+            assert f"#{pr}" in readme, pr
+    answers = (SHAUN / "ANSWERS.md").read_text(encoding="utf-8")
+    assert "## Answers given during the build" in answers
+    for point in ("ruled out", "pool card", "Fit review's queue", "Who rates", "quarters", "Register"):
+        assert point in answers, point
+    fr1 = re.search(r"^\| FR1 \|(.*)$", SPEC.read_text(encoding="utf-8"), flags=re.M)
+    assert fr1 and "Anyone signed in may rate" in fr1.group(1) and "Anyone in `DASHBOARD_USERS` may rate" not in fr1.group(1)
