@@ -2865,6 +2865,11 @@ a.top-tab {
   color: var(--ink-3);
 }
 
+.pool-window {
+  margin: 10px 0 0;
+  font: var(--type-small);
+}
+
 .top-ten th.rank {
   width: 32px;
 }

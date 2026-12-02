@@ -41,12 +41,12 @@ import {
   hasFitScore,
 } from "@/lib/queries";
 import {
-  DEFAULT_TOP, groupCounts, HOW_THE_RANK_IS_BUILT, pickGroup, pickTop, poolCounts, RANK_TABS, rankSummary, topRanked, weekStart,
+  DEFAULT_TOP, groupCounts, HOW_THE_RANK_IS_BUILT, pickGroup, pickTop, poolCounts, RANK_TABS, rankSummary, topRanked,
 } from "@/lib/ranking";
 import { votesByCall } from "@/lib/scoreboard";
 import { defaultsRedirect, drafting, labeler, timeZone } from "@/lib/me";
 import { draftBlock, draftFormat } from "@/lib/proposals";
-import { displayTimeZone, hiddenColumns, queueMode } from "@/lib/settings";
+import { hiddenColumns, queueMode } from "@/lib/settings";
 import { tagsByCall } from "@/lib/tags";
 import { firstParam, notesByPerson, votedHref } from "@/lib/text";
 import { pickAllowed } from "@/lib/values";
@@ -174,7 +174,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
     const topN = pickTop(firstParam(sp.top, 4));
     const groups = groupCounts(candidates);
     const shown = topRanked(candidates, tab, topN);
-    const pool = poolCounts(candidates, weekStart(new Date(), displayTimeZone()));
+    const pool = poolCounts(candidates, new Date(now - NEW_DAYS * 24 * 3600 * 1000).toISOString());   // New this week's window
     const feedbackFrom = viewer ? await rankFeedbackFrom(viewer, shown.map((r) => r.id)) : new Set<string>();
     const rankParams: Params = {
       view: "top10", portal: filters.portals, tag: filters.tag, group: tab === "proposals" ? "" : tab, top: topN === DEFAULT_TOP ? "" : String(topN),
@@ -255,6 +255,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
                 <div><b>{pool.dropped}</b><span>dropped, inside 7 days</span></div>
                 <div><b>{pool.pursued}</b><span>pursued</span></div>
               </div>
+              <p className="muted pool-window">The last {NEW_DAYS} days, as New this week counts them.</p>
             </div>
           </section>
         </div>

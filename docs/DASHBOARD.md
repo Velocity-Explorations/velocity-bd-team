@@ -155,8 +155,10 @@ call with a fit score, with its days left and whether it has a pursuit.
 - The order (RK3): fit score, highest first; then the nearest deadline, a call with none after any date; then the
   newest; then the id. Show top is 5, 10, 15 or 20 (`?top=`, 10 by default); the tab is `?group=`, Proposals by
   default.
-- This week's pool (RK6), weeks starting Monday in the dashboard's time zone: carried over, new, dropped (its days
-  left reached 7 this week) and pursued (its decision became Pursue this week).
+- This week's pool (RK6), over the last 7 days as the New this week card counts them (David, 2 Dec 2026: the weekly
+  scan runs Sunday night, so a week from Monday would count its calls as carried over): carried over, new (first seen
+  in them), dropped (every call that would be in the pool but is now inside 7 days of its deadline) and pursued
+  (pursued in them). Feedback is still dated to the Monday its week starts on (`weekStart`).
 
 Calls, Top 10 (`/review?view=top10`, PRO-894) shows it: tabs for Proposals, RFIs, Events and All, each with its
 count (`?group=`); the filter bar with Portals, Tag and Show top (5, 10, 15 or 20, `?top=`, applied when chosen) and

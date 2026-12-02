@@ -241,7 +241,7 @@ def test_the_rank_and_this_weeks_pool_are_explained_under_the_table(page: Any) -
     pool = page.locator("section.content-card", has_text="This week's pool")
     cells = {c.locator("span").inner_text().strip(): c.locator("b").inner_text().strip() for c in pool.locator(".stat-cells > div").all()}
     assert cells["carried over"] == "1" and cells["new this week"] == "12" and cells["pursued"] == "1"
-    assert cells["dropped, inside 7 days"].isdigit()
+    assert int(cells["dropped, inside 7 days"]) >= 1   # rk-week, 7 days from its deadline
 
 
 def test_needs_review_keeps_votes_and_decide_and_names_the_brief(page: Any) -> None:

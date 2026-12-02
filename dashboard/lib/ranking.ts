@@ -198,20 +198,21 @@ export function weekStart(now: Date, timeZone: string): Week {
 export type PoolCounts = { carriedOver: number; fresh: number; dropped: number; pursued: number };
 
 /**
- * RK6: this week's pool. Carried over: in the pool and first seen before this week. New: in the pool and first seen
- * this week. Dropped: left the pool this week by coming within 7 days of its deadline. Pursued: a call pursued this
- * week.
+ * RK6: this week's pool, over the last 7 days as the New this week card counts them (`since`, an instant; David,
+ * 2 Dec 2026: the weekly scan runs Sunday night, so a week from Monday would count its calls as carried over). New: in
+ * the pool and first seen since then. Carried over: in the pool and first seen before. Dropped: every call that would
+ * be in the pool but is now inside 7 days of its deadline. Pursued: a call pursued since then.
  */
-export function poolCounts(rows: RankingRow[], week: Week): PoolCounts {
-  const start = Date.parse(week.instant);
+export function poolCounts(rows: RankingRow[], since: string): PoolCounts {
+  const start = Date.parse(since);
   const counts: PoolCounts = { carriedOver: 0, fresh: 0, dropped: 0, pursued: 0 };
   for (const row of rows) {
     const out = poolExclusion(row);
     if (out === null) {
       if (Date.parse(row.first_seen_at) >= start) counts.fresh += 1;
       else counts.carriedOver += 1;
-    } else if (out === "within 7 days" && row.days_left !== null && row.days_left >= DROP_DAYS - week.daysIn) {
-      counts.dropped += 1;   // its days left reached 7 on a day this week
+    } else if (out === "within 7 days") {
+      counts.dropped += 1;
     }
     if (row.human_status === "pursue" && row.human_at && Date.parse(row.human_at) >= start && !notACall(row)) counts.pursued += 1;
   }
