@@ -240,6 +240,13 @@ export const WRITERS: Record<string, string> = { technical: "Technical", managem
 
 /** Each section's writer in words, for the Outline card's Writer column (PRO-906); null when one writer drafts every
  * section, so the First draft runs in one call, or the outline is from before the writers. */
+/** An evaluator's deficiencies as a list (the Red team, PRO-911): the worker stores a list, and an older or odd rating
+ * may hold one string or nothing. */
+export function deficiencyList(value: unknown): string[] {
+  const found = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
+  return found.filter((d): d is string => typeof d === "string").map((d) => d.trim()).filter(Boolean);
+}
+
 export function sectionWriters(sections: { writer?: string | null }[]): string[] | null {
   const words = sections.map((s) => (s.writer ? WRITERS[s.writer] ?? "" : ""));
   return new Set(words.filter(Boolean)).size > 1 ? words : null;

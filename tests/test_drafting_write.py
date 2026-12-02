@@ -82,7 +82,9 @@ FACTS_USED = (f"{FENCE}json\n" + json.dumps({"used": [{"id": "F-02", "claims": [
 def review_reply(n: int) -> str:
     """A reviewer's evaluation: one change whose text is in the draft, one whose text is not; evaluators rate."""
     data = {"key_points": [f"Pass {n} found one fix"],
-            "ratings": [{"criterion": "Technical merit", "rating": "Good", "strengths": "Clear", "weaknesses": "Thin evidence"}] if n < 3 else [],
+            "ratings": [{"criterion": "Technical merit", "rating": "Good", "strengths": "Clear", "weaknesses": "Thin evidence",
+                         "deficiencies": ["No baseline measurement (page 4)"] if n == 1 else [], "risks": "Schedule (page 6)"}]
+                       if n < 3 else [],
             "changes": [{"section": "1. Approach", "now": f"Claim {n}.", "suggested": f"Claim {n}, with evidence.", "why": "Unsupported"},
                         {"section": "2. Team", "now": "Text that is not in the draft", "suggested": "x", "why": "y"}]}
     return f"# Review {n}\n\nThe evaluation.\n\n{FENCE}json\n{json.dumps(data)}\n{FENCE}"
@@ -474,9 +476,41 @@ def test_reviews_end_with_a_gold_team_recommendation(ledger_db: str, tmp_path: P
     system, user = model.prompt("gold team review")
     assert "Gold team" in system and "{company_name}" not in system
     for expected in ("TIME LEFT: 3 days to the deadline, 2026-12-01.", "The evaluation.", "External evaluator: Technical merit: Good",
-                     "Placeholders to fill: 1 NEEDS INPUT", "## 1. Keyword Verification", "Moderate fit.", "Edge AI for C2"):
+                     "Placeholders to fill: 1 NEEDS INPUT", "## 1. Keyword Verification", "Moderate fit.", "Edge AI for C2",
+                     "External evaluator: Technical merit: No baseline measurement (page 4)"):
         assert expected in user, expected
     assert steps.count_dashes(system + user) == 0
+
+
+def test_the_two_evaluators_score_as_the_red_team(ledger_db: str, tmp_path: Path) -> None:
+    """Color team gate 4 (PRO-911): the two evaluators score on the call's own factors and scale, recording strengths,
+    weaknesses and significant weaknesses, deficiencies and risks, each citing its page; a deficiency is disqualifying
+    until it is fixed. The leadership pass is unchanged. The stage moves to Red team, then to Gold team."""
+    model = Model()
+    ctx = _context(tmp_path, model, "reviews", {**EARLIER, "draft_v2.md": "# Edge AI white paper\n\nClaim 1. Claim 2. Claim 3."})
+    result = write.reviews(ctx)
+    for label in ("review 1 of 3: External evaluator", "review 2 of 3: Second independent evaluator"):
+        system = model.prompt(label).system
+        assert "as the Red team" in system and '"deficiencies"' in system and '"risks"' in system, label
+        assert "{company_name}" not in system and steps.count_dashes(system) == 0, label
+    leadership = model.prompt("review 3 of 3: Velocity leadership").system
+    assert "as the Red team" not in leadership and '"ratings"' not in leadership
+    first = result.content["passes"][0]["ratings"][0]
+    assert (first["deficiencies"], first["risks"]) == (["No baseline measurement (page 4)"], "Schedule (page 6)")
+    assert "- Red team: 1 deficiency, disqualifying until fixed" in result.summary.splitlines()
+    movers = [e["text"] for e in lq.pursuit_events(ctx.pursuit["id"]) if e["kind"] == "stage"]
+    assert movers == ["Review stage: Red team", "Review stage: Gold team"]
+
+
+def test_the_red_team_line_counts_the_evaluators_deficiencies() -> None:
+    def passes(*found: list[str], status: str = "done") -> list[dict[str, Any]]:
+        return [{"code": "evaluator_1", "status": status, "ratings": [{"deficiencies": d} for d in found]},
+                {"code": "leadership", "status": "done", "ratings": []}]
+
+    assert write.red_team_line(passes([])) == "Red team: no deficiencies"
+    assert write.red_team_line(passes(["a"])) == "Red team: 1 deficiency, disqualifying until fixed"
+    assert write.red_team_line(passes(["a"], ["b", "c"])) == "Red team: 3 deficiencies, disqualifying until fixed"
+    assert write.red_team_line(passes(status="failed")) == ""   # no evaluator ran: no line
 
 
 def test_a_gold_team_reply_without_a_recommendation_says_to_read_it(ledger_db: str, tmp_path: Path) -> None:
@@ -498,7 +532,8 @@ def test_a_gold_team_that_fails_leaves_the_reviews_standing(ledger_db: str, tmp_
     assert [p["status"] for p in result.content["passes"]] == ["done", "done", "done"]
     assert result.content["gold_team"] is None and not (ctx.work_dir / "gold_team_review.md").exists()
     assert "- Gold team: did not run (gold team review: the model refused this request)" in result.summary.splitlines()
-    assert lq.get_pursuit(ctx.pursuit["id"])["review_stage"] is None   # no review, no move
+    assert lq.get_pursuit(ctx.pursuit["id"])["review_stage"] == "red"   # the Red team ran (PRO-911); the Gold team moved nothing
+    assert "- Review stage moved to Red team" in result.summary.splitlines()
 
 
 def test_every_step_reads_the_whole_draft_and_a_rewrite_has_room_for_all_of_it(ledger_db: str, tmp_path: Path) -> None:
@@ -542,6 +577,7 @@ def test_a_review_cut_off_before_its_changes_fails_rather_than_proposing_none(le
     assert [r["reviewer"] for r in lq.step_changes(ctx.step["id"])] == ["evaluator_1"]
     assert result.summary.splitlines() == ["- External evaluator: 1 change proposed", "- Second independent evaluator: failed",
                                            "- Velocity leadership: 0 changes proposed",
+                                           "- Red team: 1 deficiency, disqualifying until fixed",
                                            "- Gold team: fix first: Cost realism has no section (compliance report)",
                                            "- Review stage moved to Gold team"]
 

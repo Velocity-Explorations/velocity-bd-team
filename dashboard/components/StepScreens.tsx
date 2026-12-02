@@ -16,6 +16,7 @@ import {
   changeCounts,
   changeTone,
   changeWord,
+  deficiencyList,
   DISCOVERY_TASKS,
   fitTone,
   parseJson,
@@ -469,7 +470,7 @@ export function ComplianceView({ step, content }: { step: string; content: Conte
   );
 }
 
-type Rating = { criterion: string; rating: string; strengths?: string; weaknesses?: string };
+type Rating = { criterion: string; rating: string; strengths?: string; weaknesses?: string; deficiencies?: unknown; risks?: string };
 type Pass = { pass?: number; code?: string; status?: string; error?: string; ratings?: Rating[] };
 
 /** One reviewer's change (PW12): the section, the text now, the suggestion and why, with Accept, Reject and Edit. */
@@ -607,13 +608,17 @@ export function ReviewsView({ callId, row, content, changes, scan, decidable, la
                     ))}
                   </span>
                 ) : null}
-                {ratings.some((r) => r.strengths || r.weaknesses) ? (
+                {ratings.some((r) => r.strengths || r.weaknesses || r.risks || deficiencyList(r.deficiencies).length) ? (
                   <details className="ws-more">
-                    <summary className="btn-text">Strengths and weaknesses</summary>
+                    <summary className="btn-text">Findings</summary>
                     <Rows rows={ratings.map((r) => [r.criterion, (
                       <>
                         {r.strengths ? <p><strong>Strengths.</strong> {r.strengths}</p> : null}
                         {r.weaknesses ? <p><strong>Weaknesses.</strong> {r.weaknesses}</p> : null}
+                        {deficiencyList(r.deficiencies).length ? (
+                          <p><strong>Deficiencies, disqualifying until fixed.</strong> {deficiencyList(r.deficiencies).join("; ")}</p>
+                        ) : null}
+                        {r.risks ? <p><strong>Risks.</strong> {r.risks}</p> : null}
                       </>
                     )])} />
                   </details>
