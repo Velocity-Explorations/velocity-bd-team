@@ -47,7 +47,7 @@ David, 2 Dec 2026, as each pull request raised them. The spec carries each one.
 | Register rows with no submitted date | They show under All time only; filling the dates in the Register sheet is a follow-up. | Results; PRO-897 |
 | Fit review's queue | Calls first seen in the last 7 days, as New this week counts them, for the same reason as the pool card. | FR1 |
 | Who rates on Fit review | Anyone signed in, as with rank feedback and decisions; since 29 Oct anyone at Velocity can sign in, so A29's DASHBOARD_USERS is not a narrower list. | FR1 |
-| The color team plan | Follows the seven gates of Shaun's white paper; ticketed for after this round. | PRO-890 |
+| The color team plan | Follows the seven gates of Shaun's white paper; ticketed for after this round, and rewritten on 2 Dec. | PRO-890, `docs/plans/color-team.md` |
 | Show top's default (A13) | The team's default of 10, kept in the address; no per-person setting. | RK3 |
 | Pursue in the ranking's row menu (A14) | Records the decision only; Start the draft stays a separate step. | RK5 |
 
