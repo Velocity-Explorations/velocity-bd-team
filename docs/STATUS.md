@@ -312,8 +312,7 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   and won, a result filter and submitted and won by calendar quarter, and no dollar figure; Automation still opens on Fit
   ratings, and its first card is Fit review, where anyone signed in rates the week's new calls. Migration 023 (review
   stage, blocker, call_feedback) is applied. Follow-ups: the color team plan (PRO-890) and the Register's missing
-  submitted dates (PRO-897). Open with Shaun: the call types in each tab (RK2, David's interim mapping). Open with David:
-  whether Show top's default of 10 is the team's or each person's (A13), and whether Pursue should also open Start the
-  draft (A14).
+  submitted dates (PRO-897). Open with Shaun: the call types in each tab (RK2, David's interim mapping). Show top's
+  default of 10 is the team's (A13), and Pursue records the decision only (A14), as David answered on 2 Dec.
 
 ## Known breakages
