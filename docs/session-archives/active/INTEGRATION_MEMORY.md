@@ -10,16 +10,18 @@ portal content.
 ## Current Session
 
 **Date**: 2026-12-02
-**Focus**: Shaun's round of dashboard updates, built and live; the color team plan; the Register's dates
+**Focus**: Shaun's round of dashboard updates, built and live; the color team plan and its first three steps; the Register's dates
 
 ### What Was Done
 - Shaun's round, #204 to #214 (PRO-889, PRO-891 to PRO-900): Home is three cards and records nothing; Calls, Top 10 is the live ranking by fit; Drafting has the seven-gate review stage, a blocker and Stop (migration 023, applied); Results counts each submission once, with the period's measures, a result filter and a quarter chart; Automation leads with Fit review. Package, answers and where the code differs: docs/design/shaun-round/.
 - docs/plans/color-team.md rewritten around the seven gates of Shaun's white paper (#215, PRO-890); the paper stays out of the repo.
+- Color team steps 1 to 3 (#219 to #222, PRO-903 to PRO-906): each role's prompt in `drafting/roles/`; the Outline ends with a Pink team review; the First draft splits among technical, management and past performance writers when the outline gives them sections, and the Outline card names each section's writer. The worker was restarted after each and runs them (20:20 UTC).
 - Register: the undated rows whose folder names carry a date got it in the sheet, with David's OK, then a sync (PRO-897). The sync steps give a draft's folder no starter row (#216, PRO-901) and name it as a draft (#217, PRO-902).
 - Linear's GitHub link does not track this repo's PRs: tickets go to In Review and Merged by hand, with the PR attached.
 
 ### Key Decisions
 - David, 2 Dec: option A Home; the live ranking; ruled out calls left out of the pool; 7-day windows for the pool card and Fit review; one won; win rate over won plus lost; no dollar figures; calendar quarters; anyone signed in rates; Show top's team default of 10; Pursue records the decision only. All in shaun-round/ANSWERS.md.
+- Color team (David, 2 Dec): the Pink team is a pass inside Outline, and the owner still moves the review stage. The volume writers take the same shape, in turn inside the First draft.
 
 ### Key Files Modified
 | File | Change |
@@ -28,10 +30,12 @@ portal content.
 | `dashboard/components/HomeCards.tsx`, `Results.tsx`; `dashboard/app/fit-review/page.tsx` | Home, Results and Fit review |
 | `ledger/migrations/023_review_stage_and_feedback.sql` | Review stage, blocker, call_feedback |
 | `docs/design/dashboard-design-spec.md`, `docs/DASHBOARD.md`, `docs/STATUS.md`, `docs/plans/color-team.md` | Spec, guide, status, plan |
+| `drafting/roles/`, `drafting/write.py`, `dashboard/components/StepScreens.tsx` | Role files, the Pink team pass, the volume writers, the Writer column |
 
 ### In Progress
 - PRO-897 (Blocked): the submitted dates of three Vulcan SOF rows, from David or the Vulcan portal; then sync.
-- Shaun refines which call types go in each ranking tab (RK2). PRO-889 to PRO-902 are Merged; Done is David's after he observes them.
+- Shaun refines which call types go in each ranking tab (RK2). PRO-889 to PRO-906 are Merged; Done is David's after he observes them.
+- No pursuit has reached the Outline yet: the first to get there is the first live run of the Pink team and the volume writers. Color team step 4 (gates move the stage) waits on David.
 
 ### Blockers
 - Unchanged: PRO-477 waits on Alec; the Gmail API grant waits on a Workspace super admin.
