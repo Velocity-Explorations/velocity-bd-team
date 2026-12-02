@@ -146,6 +146,12 @@ export function fromQueue(returnTo: string): boolean {
   return new URL(returnTo, "http://dashboard.local").pathname === "/review";
 }
 
+/** Whether a decision's return address is Calls, Top 10, the live ranking (RK5), where Pursue sends a call to Proposals. */
+export function fromRanking(returnTo: string): boolean {
+  const url = new URL(returnTo, "http://dashboard.local");
+  return url.pathname === "/review" && url.searchParams.get("view") === "top10";
+}
+
 /** All calls, filtered to a call's title (the title filter reads 120 characters), where every
  *  person's vote on it shows. */
 export function votedHref(title: string): string {

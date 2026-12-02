@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  groupCounts, pickGroup, pickTop, poolCounts, poolExclusion, rankPool, SHOW_TOP, topRanked, typeGroup, weekStart, type RankingRow,
+  groupCounts, HOW_THE_RANK_IS_BUILT, pickGroup, pickTop, poolCounts, poolExclusion, rankPool, rankSummary, SHOW_TOP, topRanked, typeGroup,
+  weekStart, type RankingRow,
 } from "./ranking.ts";
 
 function row(id: string, fields: Partial<RankingRow> = {}): RankingRow {
@@ -107,19 +108,33 @@ test("weeks start on Monday in the dashboard's time zone", () => {
   assert.deepEqual(weekStart(new Date("2026-11-30T00:00:00Z"), "UTC"), { day: "2026-11-30", instant: "2026-11-30T00:00:00.000Z", daysIn: 0 });
 });
 
-test("this week's pool: carried over, new, dropped and pursued", () => {
-  const week = { day: "2026-11-30", instant: "2026-11-30T07:00:00.000Z", daysIn: 2 };   // a Wednesday
+test("this week's pool over the last 7 days, as New this week counts them: carried over, new, dropped and pursued", () => {
+  const since = "2026-11-25T18:00:00.000Z";   // 7 days before Wednesday 2 Dec, 18:00 UTC
   const rows = [
     row("carried-over", { first_seen_at: "2026-11-20T12:00:00Z" }),
-    row("new", { first_seen_at: "2026-12-01T12:00:00Z" }),
-    row("dropped-today", { days_left: 7 }),               // came within 7 days today
-    row("dropped-monday", { days_left: 5 }),              // came within 7 days on Monday
-    row("dropped-last-week", { days_left: 4 }),           // came within 7 days on Sunday: last week's
-    row("dropped-but-decided", { days_left: 6, human_status: "dismissed", human_at: "2026-11-20T12:00:00Z" }),
+    row("new", { first_seen_at: "2026-11-30T05:00:00Z" }),   // Sunday night's scan counts as new (David, 2 Dec 2026)
+    row("inside-7-days", { days_left: 7 }),
+    row("inside-today", { days_left: 0 }),
+    row("inside-but-decided", { days_left: 6, human_status: "dismissed", human_at: "2026-11-20T12:00:00Z" }),
+    row("closed", { days_left: -1 }),
     row("pursued", { human_status: "pursue", human_at: "2026-12-01T15:00:00Z" }),
-    row("pursued-last-week", { human_status: "pursue", human_at: "2026-11-25T15:00:00Z" }),
+    row("pursued-before", { human_status: "pursue", human_at: "2026-11-24T15:00:00Z" }),
     row("pursued-umbrella", { human_status: "pursue", human_at: "2026-12-01T15:00:00Z", listing: "Umbrella" }),
     row("dismissed", { human_status: "dismissed", human_at: "2026-12-01T15:00:00Z" }),
   ];
-  assert.deepEqual(poolCounts(rows, week), { carriedOver: 1, fresh: 1, dropped: 2, pursued: 1 });
+  assert.deepEqual(poolCounts(rows, since), { carriedOver: 1, fresh: 1, dropped: 2, pursued: 1 });
+});
+
+test("the bar's line says how many of how many, in the tab's own words", () => {
+  assert.equal(rankSummary(10, 32, "proposals"), "Top 10 of 32 proposals, ranked by fit");
+  assert.equal(rankSummary(1, 1, "rfis"), "Top 1 of 1 RFI, ranked by fit");
+  assert.equal(rankSummary(5, 60, "all"), "Top 5 of 60 open calls, ranked by fit");
+  assert.equal(rankSummary(0, 0, "events"), "No events to rank");
+});
+
+test("how the rank is built names the rules the ranking applies", () => {
+  const text = HOW_THE_RANK_IS_BUILT.join(" ");
+  for (const rule of ["nobody has decided", "rules out", "7 days before it closes", "fit score, highest first", "nearest deadline", "10 is the default"]) {
+    assert.ok(text.includes(rule), rule);
+  }
 });

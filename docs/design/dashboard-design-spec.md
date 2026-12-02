@@ -127,7 +127,7 @@ Calls, Top 10 is a live ranking by fit score (Shaun's round, David, 2 Dec 2026).
 | RK3 | The chosen group ranks by fit score, highest first; ties go to the nearest deadline, then the newest. The view shows the first N: Show top offers 5, 10, 15 and 20, kept in the address (?top=), 10 by default. |
 | RK4 | Each row shows the rank, logo, title linked to its portal page, portal and agency, type, deadline and days left, one fit badge and the reasons behind the score. No judge verdicts, votes or Decide menu on this view; Needs review and All calls keep them. |
 | RK5 | Each row has an options menu: Give feedback on this rank (a note kept per call and person, in the same table as Fit review's ratings, read in the weekly review of the fit ratings), Pursue (records the Pursue decision; the call moves to Proposals, To draft, and no draft starts) and Open on the portal. |
-| RK6 | Under the table: how the rank is built, in words, and this week's pool, weeks starting Monday: carried over (in the pool and first seen before this week), new (first seen this week), dropped (left the pool this week by coming within 7 days of its deadline) and pursued (pursued this week). |
+| RK6 | Under the table: how the rank is built, in words, and this week's pool over the last 7 days, as the New this week card counts them (the weekly scan runs Sunday night, so a week from Monday would count its calls as carried over; David, 2 Dec 2026): carried over (in the pool and first seen before them), new (first seen in them), dropped (every call that would be in the pool but is now inside 7 days of its deadline) and pursued (pursued in them). |
 
 ## Calls: All
 

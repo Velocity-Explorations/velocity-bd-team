@@ -134,6 +134,32 @@ export function pickTop(value: string | null | undefined): number {
   return (SHOW_TOP as readonly number[]).includes(n) ? n : DEFAULT_TOP;
 }
 
+const TAB_NOUNS: Record<RankTab, [string, string]> = {
+  proposals: ["proposal", "proposals"],
+  rfis: ["RFI", "RFIs"],
+  events: ["event", "events"],
+  all: ["open call", "open calls"],
+};
+
+/** RK3: the filter bar's line, for example "Top 10 of 32 proposals, ranked by fit". */
+export function rankSummary(shown: number, total: number, tab: RankTab): string {
+  const [one, many] = TAB_NOUNS[tab];
+  if (total === 0) return `No ${many} to rank`;
+  return `Top ${shown} of ${total} ${total === 1 ? one : many}, ranked by fit`;
+}
+
+/** RK6: how the rank is built, in words, under the table. Each line says what lib/ranking.ts does. */
+export const HOW_THE_RANK_IS_BUILT = [
+  "The pool is every open call nobody has decided or started a draft for, last week's included. Umbrellas, announcements and calls the fit score rules out stay out.",
+  `A call leaves the pool ${DROP_DAYS} days before it closes.`,
+  "Calls rank by fit score, highest first, then the nearest deadline, then the newest. The fit score runs from 0 to 100 and is built from the fit ratings in Automation.",
+  "Proposals, RFIs and Events group the calls by type; All ranks every call in the pool.",
+  `Show top sets how many show; ${DEFAULT_TOP} is the default.`,
+];
+
+/** The most a note on a call's rank holds, as the ledger's call_feedback allows. */
+export const RANK_FEEDBACK_MAX = 2000;
+
 /** The tab from the address (?group=), Proposals by default. */
 export function pickGroup(value: string | null | undefined): RankTab {
   return RANK_TABS.some((t) => t.key === value) ? (value as RankTab) : "proposals";
@@ -172,20 +198,21 @@ export function weekStart(now: Date, timeZone: string): Week {
 export type PoolCounts = { carriedOver: number; fresh: number; dropped: number; pursued: number };
 
 /**
- * RK6: this week's pool. Carried over: in the pool and first seen before this week. New: in the pool and first seen
- * this week. Dropped: left the pool this week by coming within 7 days of its deadline. Pursued: a call pursued this
- * week.
+ * RK6: this week's pool, over the last 7 days as the New this week card counts them (`since`, an instant; David,
+ * 2 Dec 2026: the weekly scan runs Sunday night, so a week from Monday would count its calls as carried over). New: in
+ * the pool and first seen since then. Carried over: in the pool and first seen before. Dropped: every call that would
+ * be in the pool but is now inside 7 days of its deadline. Pursued: a call pursued since then.
  */
-export function poolCounts(rows: RankingRow[], week: Week): PoolCounts {
-  const start = Date.parse(week.instant);
+export function poolCounts(rows: RankingRow[], since: string): PoolCounts {
+  const start = Date.parse(since);
   const counts: PoolCounts = { carriedOver: 0, fresh: 0, dropped: 0, pursued: 0 };
   for (const row of rows) {
     const out = poolExclusion(row);
     if (out === null) {
       if (Date.parse(row.first_seen_at) >= start) counts.fresh += 1;
       else counts.carriedOver += 1;
-    } else if (out === "within 7 days" && row.days_left !== null && row.days_left >= DROP_DAYS - week.daysIn) {
-      counts.dropped += 1;   // its days left reached 7 on a day this week
+    } else if (out === "within 7 days") {
+      counts.dropped += 1;
     }
     if (row.human_status === "pursue" && row.human_at && Date.parse(row.human_at) >= start && !notACall(row)) counts.pursued += 1;
   }

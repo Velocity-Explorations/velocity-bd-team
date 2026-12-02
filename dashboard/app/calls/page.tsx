@@ -9,7 +9,6 @@ import { ReasonsPanel } from "@/components/RowPanels";
 import { preloadShell, Shell } from "@/components/Shell";
 import { ViewCards } from "@/components/ViewCards";
 import { Badge, Flash, PageLinks } from "@/components/bits";
-import { weekLabel } from "@/lib/brief";
 import { shows } from "@/lib/columns";
 import { asksReason, rowAnchor, yourVote } from "@/lib/decide";
 import { callDetails, deadlineNote } from "@/lib/details";
@@ -24,7 +23,7 @@ import { pickJudgeFilter, verdictsFor } from "@/lib/judges";
 import { aliasesFor, displayPerson } from "@/lib/people";
 import {
   callsPage,
-  countAmong,
+  rankingCandidates,
   decisionsOn,
   draftsFor,
   judgeAgreement,
@@ -45,6 +44,7 @@ import { hiddenColumns, queueMode } from "@/lib/settings";
 import { tagsByCall } from "@/lib/tags";
 import { firstParam, notesByPerson } from "@/lib/text";
 import { FILTER_RESULTS, HUMAN_STATUSES, pickAllowed, VERDICTS } from "@/lib/values";
+import { DEFAULT_TOP, groupCounts } from "@/lib/ranking";
 import { callViewCards, DUE_SOON_DAYS, NEW_DAYS } from "@/lib/views";
 import { allowlist, currentViewer } from "@/lib/viewer";
 
@@ -104,10 +104,10 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
   const page = pickPage(sp.page);
   const offset = (page - 1) * PAGE_SIZE;
   const onPage = callsPage(filters, PAGE_SIZE, offset);   // the per-row reads run beside the rows, not after them
-  const [{ rows, total }, counts, topCount, agreement, judged, decisions, tagRows, drafts, { readiness }] = await Promise.all([
+  const [{ rows, total }, counts, candidates, agreement, judged, decisions, tagRows, drafts, { readiness }] = await Promise.all([
     listCalls(filters, PAGE_SIZE, offset),
     queueCounts(filters, waitingFor),
-    countAmong(top.ids, filters),
+    rankingCandidates({ portals: filters.portals, tag: filters.tag }),
     judgeAgreement(),
     latestJudgments(onPage),
     decisionsOn(onPage),
@@ -144,7 +144,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
           counts: {
             "needs-review": counts.waiting,
             unsure: counts.unsure,
-            top10: topCount,
+            top10: Math.min(DEFAULT_TOP, groupCounts(candidates).proposals),
             "due-soon": counts.dueSoon,
             "judges-agree": counts.agree,
             "judges-disagree": counts.disagree,
@@ -154,7 +154,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
           perPerson: Boolean(waitingFor),
           dueBy: dayMonth(new Date(now + DUE_SOON_DAYS * 24 * 3600 * 1000), tz),
           newSince: dayMonth(new Date(now - NEW_DAYS * 24 * 3600 * 1000), tz),
-          briefWeek: top.week ? weekLabel(top.week) : null,
+          pool: groupCounts(candidates).all,
           agree: agreement,
         })}
       />
