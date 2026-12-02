@@ -23,6 +23,7 @@ import {
   RECOMMENDATIONS,
   REQUIREMENT_ROWS,
   reviewLine,
+  sectionWriters,
   REVIEWERS,
   tagTone,
   taskLine,
@@ -312,8 +313,9 @@ export function OutlineView({ call, pursuit, content, row, canDecide, canContrib
   library: { groups: { title: string; items: { id: string; label: string }[] }[]; indexed: string | null };
 }) {
   const sections = Array.isArray(content.sections)
-    ? (content.sections as { title: string; criteria?: string[]; share?: string | null; evidence?: string[] }[])
+    ? (content.sections as { title: string; criteria?: string[]; share?: string | null; evidence?: string[]; writer?: string | null }[])
     : [];
+  const writers = sectionWriters(sections);
   const pastWork = parseJson<{ name: string }[]>(pursuit.builds_on, []).filter((item) => item && item.name);
   const open = !isLocked && pursuit.state === "working";
   const hidden = (
@@ -409,6 +411,7 @@ export function OutlineView({ call, pursuit, content, row, canDecide, canContrib
                   <th>Criterion</th>
                   <th>Share</th>
                   <th>Draws on</th>
+                  {writers ? <th>Writer</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -418,6 +421,7 @@ export function OutlineView({ call, pursuit, content, row, canDecide, canContrib
                     <td>{(section.criteria ?? []).join("; ")}</td>
                     <td className="when">{section.share ?? ""}</td>
                     <td>{(section.evidence ?? []).join("; ")}</td>
+                    {writers ? <td>{writers[i]}</td> : null}
                   </tr>
                 ))}
               </tbody>

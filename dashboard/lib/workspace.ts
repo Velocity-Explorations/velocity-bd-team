@@ -235,6 +235,16 @@ export function fitTone(fit: string): "good" | "warn" | "conflict" | "grey" {
 
 export const RECOMMENDATIONS: Record<string, string> = { go: "Go", go_with_conditions: "Go with conditions", no_go: "No-go" };
 
+/** The volume writers as the Outline card names them (color team plan, step 3; PRO-905). */
+export const WRITERS: Record<string, string> = { technical: "Technical", management: "Management", "past performance": "Past performance" };
+
+/** Each section's writer in words, for the Outline card's Writer column (PRO-906); null when one writer drafts every
+ * section, so the First draft runs in one call, or the outline is from before the writers. */
+export function sectionWriters(sections: { writer?: string | null }[]): string[] | null {
+  const words = sections.map((s) => (s.writer ? WRITERS[s.writer] ?? "" : ""));
+  return new Set(words.filter(Boolean)).size > 1 ? words : null;
+}
+
 /** Requirements and checklist's summary rows (PW9). */
 export const REQUIREMENT_ROWS: [string, string][] = [
   ["volumes", "Volumes"],

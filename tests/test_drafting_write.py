@@ -139,9 +139,10 @@ def test_the_outline_follows_the_direction_and_lists_its_sections(ledger_db: str
     result = write.outline(ctx)
     saved = (ctx.work_dir / "outline.md").read_text(encoding="utf-8")
     assert saved.startswith("# Proposal outline") and "json" not in saved
-    assert result.content["sections"] == [
-        {"title": "1. Technical Approach", "criteria": ["Technical merit"], "share": "5 pages", "evidence": ["Cobra Gold 2026"]},
-        {"title": "2. Past Performance", "criteria": [], "share": "3 pages", "evidence": []}]
+    assert result.content["sections"] == [   # each with the writer the First draft will use, read from its title (PRO-906)
+        {"title": "1. Technical Approach", "criteria": ["Technical merit"], "share": "5 pages", "evidence": ["Cobra Gold 2026"],
+         "writer": "technical"},
+        {"title": "2. Past Performance", "criteria": [], "share": "3 pages", "evidence": [], "writer": "past performance"}]
     assert (result.content["page_limit"], result.content["unmapped_criteria"]) == ("10 pages", ["Cost realism"])
     assert result.content["direction"] == "Lead with Echo C2"
     system, user = model.prompt("building outline")
