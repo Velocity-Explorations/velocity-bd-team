@@ -2,12 +2,13 @@
 
 Proposal, 18 Nov 2026; rewritten on 2 Dec 2026 to follow Shaun's color team white paper (PRO-890). What is built: the
 review stage on each draft (spec RS1, Proposals, Drafting), which its owner sets by hand and which follows these seven
-gates in this order, and the first three steps below: each role's text in its own file, the Pink team's review of the
-outline, and the volume writers of the First draft. The other gates' agents are not built yet.
+gates in this order, and the four steps below: each role's text in its own file, the Pink team's review of the outline,
+the volume writers of the First draft, and a built gate moving the review stage. The other gates' agents are not built
+yet.
 
 On 2 Dec 2026 David chose Shaun's white paper on Shipley-style color reviews as the guide for the color team review
 process and for each color team agent. The paper stays outside this public repo; this plan restates its gates in our
-own words. Each step is built once David gives it the go-ahead; he gave it for steps 1 to 3 on 2 Dec 2026.
+own words. Each step is built once David gives it the go-ahead; he gave it for steps 1 to 4 on 2 Dec 2026.
 
 ## The rule every gate follows
 
@@ -199,8 +200,8 @@ The 9 Nov review named two, and the gates keep them:
   and whether any of them needs a login.
 - Whether the pricing analyst and the Green team may see labor rates and past prices. Contract values are marked
   sensitive, so this may stay with a person.
-- Whether a gate's agent moves the review stage itself or proposes it for the draft's owner to confirm. RS1 leaves room
-  for automated updates.
+- Whether a gate's agent moves the review stage itself or proposes it for the draft's owner to confirm. Answered on
+  2 Dec 2026: it moves the stage itself, forward only (step 4, PRO-907).
 - One model for every role, or a different one for some, such as the Red team.
 - Cost. Today a pursuit makes about one call per step. Seven gates and the volume writers multiply that, so the
   per-pursuit cap needs a new figure.
@@ -214,7 +215,7 @@ The 9 Nov review named two, and the gates keep them:
    by `prompts.role()`, word for word as before. The steps that build their text in `drafting/steps.py` move later.
 2. Add the Pink team review after the Outline. **Built** on 2 Dec 2026 (PRO-904) as a pass at the end of the Outline
    step, as David chose: the review is saved beside the outline and its pass or gaps show on the Outline card; the
-   owner still approves the outline, and the review stage stays theirs to move.
+   owner still approves the outline, and the review stage stayed theirs to move until step 4.
 3. Split the first draft into volume writers. **Built** on 2 Dec 2026 (PRO-905) inside the First draft step. The
    Outline names each section's writer: technical, management or past performance; for an outline that names none, the
    section's title decides, and the technical volume writer takes whatever no other writer owns. Each writer drafts its
@@ -224,6 +225,10 @@ The 9 Nov review named two, and the gates keep them:
    (PRO-906). When one writer has every section, the draft runs in one call as before. The
    writers run in turn rather than as separate worker jobs, the shape David chose for the Pink team; separate jobs
    could let them run side by side later.
-4. Let each gate, once built, move the draft's review stage.
+4. Let each gate, once built, move the draft's review stage. **Built** on 2 Dec 2026 (PRO-907): when a built gate
+   finishes its review, the worker moves the draft's review stage to that gate, with its line in the history and one on
+   the step's card. It moves the stage only forward, so a stage the owner set at that gate or later stays, and the owner
+   can still set it by hand. The Pink team, at the end of the Outline, is the first; each gate built later calls the same
+   function (`drafting/write.py`, gate_reached).
 
 Each is one pull request.

@@ -171,11 +171,11 @@ Proposals follows a call from Pursue to its result: five view cards (P1), the St
 
 ## Proposals: review stage
 
-Drafts carry a review stage and a blocker, set by hand for now (Shaun's round, 2 Dec 2026).
+Drafts carry a review stage and a blocker, set by hand (Shaun's round, 2 Dec 2026); a built gate's review also moves the stage forward to its gate (PRO-907).
 
 | ID | Requirement |
 | --- | --- |
-| RS1 | Each pursuit has a review stage, set by hand, and a free-text next blocker. The stages follow Shaun's color team white paper, which David chose on 2 Dec 2026 as the guide for the color team review process and its agents, in its order: Blue team (strategy and win themes), Black hat (competitor assessment), Pink team (plan and compliance), Red team (the full draft, scored), Green team (price and cost realism), Gold team (the submit decision) and White glove (final production). The track ends at Submitted, read from the pursuit's state once Mark submitted records it (P7). The stage accepts automated updates later, from the color team agents ([color-team.md](../plans/color-team.md)). |
+| RS1 | Each pursuit has a review stage, set by hand, and a free-text next blocker. The stages follow Shaun's color team white paper, which David chose on 2 Dec 2026 as the guide for the color team review process and its agents, in its order: Blue team (strategy and win themes), Black hat (competitor assessment), Pink team (plan and compliance), Red team (the full draft, scored), Green team (price and cost realism), Gold team (the submit decision) and White glove (final production). The track ends at Submitted, read from the pursuit's state once Mark submitted records it (P7). A built gate's agent moves the stage to its gate when its review finishes, never backward; the first is the Pink team, at the end of the Outline ([color-team.md](../plans/color-team.md), step 4; PRO-907). |
 | RS2 | Proposals, Drafting adds the stage track, the blocker and a button for the next stage to its live columns, which stay (P3): the workspace step and its state, the owner, Open workspace and the Drive folder. Stop closes the pursuit and counts it as started, not finished (OC1). Mark submitted opens the Submit gate (P7) and does not bypass it. The owner moves the stage, edits the blocker and stops a draft, as with the workspace's other actions (PW17). |
 
 ## Proposals: outcomes
