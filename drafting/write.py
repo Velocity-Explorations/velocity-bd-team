@@ -34,7 +34,7 @@ from drafting.inputs import builds_on_text, draft_inputs, hoverslam_bid
 from drafting.phases import Phase
 from drafting.prompts import Prompt
 from drafting.steps import (FACT_POINTER, OTHER_NOTE, PLACEHOLDER, StepContext, StepResult, bullets, count_dashes, fix_dashes,
-                            latest_draft, text_words,
+                            gate_reached, latest_draft, text_words,
                             placeholder_counts, placeholder_line, points, skill_part, split_reply, strings, system_prompt,
                             user_prompt)
 from ledger import queries as lq
@@ -227,17 +227,6 @@ def pink_team(ctx: StepContext, outline: str) -> tuple[dict[str, str], dict[str,
     else:
         lines = ["- Pink team: read its review; it gave no verdict the dashboard could read"]
     return saved, {"verdict": verdict, "gaps": gaps}, "\n".join(lines)
-
-
-def gate_reached(pursuit_id: int, stage: str) -> str:
-    """Color team plan, step 4 (PRO-907): a built gate that finishes its review moves the draft's review stage to its
-    gate, as the owner would by hand, with the worker's line in the history. Only forward: a stage already at this
-    gate or later stays where the owner put it. Returns the card's line when the stage moved."""
-    now = (lq.get_pursuit(pursuit_id) or {}).get("review_stage")
-    if now in lq.REVIEW_STAGES and lq.REVIEW_STAGES.index(now) >= lq.REVIEW_STAGES.index(stage):
-        return ""
-    return (f"- Review stage moved to {lq.REVIEW_STAGE_LABELS[stage]}"
-            if lq.set_review_stage(pursuit_id, stage, lq.WORKER) else "")
 
 
 def _headings(text: str) -> int:
