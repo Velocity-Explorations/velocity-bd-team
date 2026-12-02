@@ -504,3 +504,24 @@ CREATE TABLE IF NOT EXISTS top10_ratings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_top10_ratings_week ON top10_ratings (week_of, call_id);
+
+-- 023_review_stage_and_feedback: a draft's review stage (the seven color team gates) and next blocker, and the
+-- feedback people give on a call's rank and fit, one row per call, person and kind.
+
+ALTER TABLE pursuits ADD COLUMN review_stage TEXT CHECK (review_stage IS NULL OR review_stage IN ('blue', 'black_hat', 'pink', 'red', 'green', 'gold', 'white_glove'));
+ALTER TABLE pursuits ADD COLUMN blocker TEXT;
+
+CREATE TABLE IF NOT EXISTS call_feedback (
+  id         INTEGER PRIMARY KEY @@AUTOINCREMENT@@,
+  call_id    TEXT NOT NULL REFERENCES calls (id),
+  given_by   TEXT NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('rank', 'fit')),
+  rating     TEXT CHECK (rating IS NULL OR rating IN ('good_fit', 'not_a_fit', 'unsure')),
+  note       TEXT,
+  week_of    TEXT NOT NULL,
+  given_at   TEXT NOT NULL,
+  CHECK ((kind = 'rank' AND rating IS NULL AND note IS NOT NULL) OR (kind = 'fit' AND rating IS NOT NULL)),
+  UNIQUE (call_id, given_by, kind)
+);
+
+CREATE INDEX IF NOT EXISTS idx_call_feedback_week ON call_feedback (week_of, kind);

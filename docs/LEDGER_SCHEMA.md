@@ -5,7 +5,7 @@ every component reads and writes these tables through `ledger/queries.py`, and t
 dashboard reads them directly. This document is complete enough to build against on its
 own.
 
-Current migration: `022_top10_ratings.sql`. The full current schema is in `ledger/schema.sql`.
+Current migration: `023_review_stage_and_feedback.sql`. The full current schema is in `ledger/schema.sql`.
 
 ## Conventions
 
@@ -253,6 +253,25 @@ people agree. Nothing ranks calls by it. Added by `022_top10_ratings.sql`.
 Unique: `(week_of, call_id, rated_by)`: rating a pick again replaces that person's row for that week. Index:
 `(week_of, call_id)`. A call picked in two weeks is rated in each.
 
+## Table: call_feedback
+
+What each person says about a call in Shaun's round (PRO-891, 2 Dec 2026): a note on its rank in Calls, Top 10 (RK5),
+or a rating of its fit in Automation, Fit review (FR1). One table holds both (David, 2 Dec 2026). The weekly review
+of the fit ratings reads it; nothing changes a score by it. Added by `023_review_stage_and_feedback.sql`.
+
+| Column | Type | Values | Written by |
+|---|---|---|---|
+| id | INTEGER, primary key, auto-increment | | database |
+| call_id | TEXT, not null | `calls.id` | the dashboard; `save_call_feedback` |
+| given_by | TEXT, not null | the person signed in, as in `decisions.decided_by` | same |
+| kind | TEXT, not null | `rank` (a note on the call's rank) or `fit` (a rating of its fit) | same |
+| rating | TEXT | on `fit` rows, `good_fit`, `not_a_fit` or `unsure`; NULL on `rank` rows | same |
+| note | TEXT | the note on a `rank` row (required) or the reason on a `fit` row (optional); at most 2,000 characters | same |
+| week_of | TEXT date, not null | `YYYY-MM-DD`, the Monday of the week it was given | same |
+| given_at | TEXT timestamp, not null | when the person last gave it | same |
+
+Unique: `(call_id, given_by, kind)`: giving it again replaces that person's row. Index: `(week_of, kind)`.
+
 ## Table: call_tags
 
 Tags from the set list in `review/tags.yaml` on each call: exactly one type, and any work,
@@ -346,6 +365,8 @@ and its heartbeat in `workers`, not `runs`.
 | debrief | TEXT | the optional debrief note | same |
 | next_time | TEXT | the optional What to do differently next time, which the next alignment check reads | same |
 | submission_id | TEXT | the folder name the proposal was filed under, `YYYY-MM-DD_portal_short-title` with the day it went in: the Register row's `submission_id` and, after the next Register sync, `proposals.submission_id` | the worker, filing it after Mark submitted (phase 6b) |
+| review_stage | TEXT | NULL until set, then one of the seven gates of Shaun's color team white paper, in order: `blue`, `black_hat`, `pink`, `red`, `green`, `gold`, `white_glove` (spec RS1, migration 023, PRO-891). Submitted is the pursuit's `state`, not a stage | set by hand on a working pursuit (`set_review_stage`); the color team agents later |
+| blocker | TEXT | the next blocker in a few words, at most 300 characters, or NULL (RS1) | set by hand on a working pursuit (`set_blocker`) |
 | created_at | TEXT timestamp, not null | when the draft was started | Start the draft |
 | updated_at | TEXT timestamp, not null | touched by every write | every writer |
 
@@ -465,7 +486,7 @@ added. Added by `008_pursuits.sql`.
 | step_id | INTEGER | the `pursuit_steps.id` the line is about, when there is one | same |
 | at | TEXT timestamp, not null | | same |
 | who | TEXT, not null | a person's name, `worker`, or `worker (key gates only)` | same |
-| kind | TEXT, not null | one of `EVENT_KINDS` in `ledger/queries.py`: `started`, `step_saved`, `approved`, `auto_approved`, `go`, `go_with_conditions`, `changes_asked`, `retried`, `failed`, `blocked`, `stopped`, `no_go`, `closed`, `material`, `collaborators`, `builds_on`, `direction`, `checklist`, `budget`, `submitted`, `result`, `result_date`, `check_again` (Check again, PW22), `no_news` (No news yet, P4), `slack_ready` and `slack_behind` (a step's notice posted to Slack, PW18; who is `slack`), `drive` (the worker made the pursuit's Drive folder), `folder_moved` (a no-go pursuit's folder moved to `02 Submissions/_no-go/`), `filed` (a submitted proposal filed in the Proposal Library) and `outcome_filed` (its result filed with it) | same |
+| kind | TEXT, not null | one of `EVENT_KINDS` in `ledger/queries.py`: `started`, `step_saved`, `approved`, `auto_approved`, `go`, `go_with_conditions`, `changes_asked`, `retried`, `failed`, `blocked`, `stopped`, `no_go`, `closed`, `material`, `collaborators`, `builds_on`, `direction`, `checklist`, `budget`, `submitted`, `result`, `result_date`, `check_again` (Check again, PW22), `no_news` (No news yet, P4), `slack_ready` and `slack_behind` (a step's notice posted to Slack, PW18; who is `slack`), `drive` (the worker made the pursuit's Drive folder), `folder_moved` (a no-go pursuit's folder moved to `02 Submissions/_no-go/`), `filed` (a submitted proposal filed in the Proposal Library), `outcome_filed` (its result filed with it), `stage` (the review stage set or cleared, RS1) and `blocker` (the next blocker set or cleared) | same |
 | text | TEXT, not null | the line in words, for example `Discovery approved`, or the link someone added | same |
 
 Index: `(pursuit_id, id)`. Add material (PW4: a link or a note) writes a `material` row; the

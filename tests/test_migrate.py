@@ -23,9 +23,9 @@ def test_migrate_creates_tables_and_is_idempotent(tmp_path: Path) -> None:
                      "015_listing.sql", "016_chat.sql",
                      "017_draft_suggestions.sql", "018_profile_pictures.sql",
                      "019_bar_theme.sql", "020_unsure.sql",
-                     "021_team_tags.sql", "022_top10_ratings.sql"]
+                     "021_team_tags.sql", "022_top10_ratings.sql", "023_review_stage_and_feedback.sql"]
     assert migrate.apply(url) == []
-    assert migrate.list_tables(url) == ["briefs", "call_tags", "calls", "change_requests", "chat_messages", "checklist_items", "decisions", "draft_suggestions",
+    assert migrate.list_tables(url) == ["briefs", "call_feedback", "call_tags", "calls", "change_requests", "chat_messages", "checklist_items", "decisions", "draft_suggestions",
                                          "drive_items", "fit_ratings", "judgments", "linear_issues", "people", "profile_pictures", "profiles", "proposals", "pursuit_events", "pursuit_steps",
                                          "pursuits", "runs", "schema_migrations", "slop_scans", "step_changes", "tag_list", "top10_ratings",
                                          "worker_jobs", "workers"]
@@ -206,5 +206,40 @@ def test_022_keeps_one_top_10_rating_per_week_pick_and_person(tmp_path: Path) ->
             conn.execute(rate, ("2026-11-23", "David Wood", "pursue", None))   # a rating, not a decision
         assert conn.execute("SELECT COUNT(*) FROM top10_ratings").fetchone() == (3,)
         assert conn.execute("SELECT COUNT(*) FROM decisions").fetchone() == (0,)
+    finally:
+        conn.close()
+
+
+def test_023_keeps_a_review_stage_and_blocker_and_one_feedback_row_per_call_person_and_kind(tmp_path: Path) -> None:
+    """Shaun's round (PRO-891): a pursuit's review stage is one of the seven color team gates, its blocker is free text,
+    and call_feedback holds rank notes and Fit review ratings, one row per call, person and kind."""
+    url = f"sqlite:///{(tmp_path / 'm.db').as_posix()}"
+    migrate.apply(url)
+    conn = sqlite3.connect(tmp_path / "m.db")
+    try:
+        conn.execute("INSERT INTO calls (id, portal, first_seen_at, last_seen_at, updated_at) VALUES ('c1', 'SAM.gov', 'now', 'now', 'now')")
+        conn.execute("INSERT INTO pursuits (call_id, owner, current_step, created_at, updated_at) "
+                     "VALUES ('c1', 'David Wood', 'discovery', 'now', 'now')")
+        assert conn.execute("SELECT review_stage, blocker FROM pursuits").fetchone() == (None, None)   # no stage until set
+        for stage in ("blue", "black_hat", "pink", "red", "green", "gold", "white_glove"):
+            conn.execute("UPDATE pursuits SET review_stage = ?, blocker = 'Pricing input'", (stage,))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE pursuits SET review_stage = 'submitted'")   # Submitted is the pursuit's state, not a stage
+        give = ("INSERT INTO call_feedback (call_id, given_by, kind, rating, note, week_of, given_at) "
+                "VALUES ('c1', ?, ?, ?, ?, '2026-11-30', 'now')")
+        conn.execute(give, ("David Wood", "rank", None, "Ranks above a better fit"))
+        conn.execute(give, ("David Wood", "fit", "good_fit", None))           # the same person rates the call's fit too
+        conn.execute(give, ("Shaun Jones", "fit", "not_a_fit", "Hardware"))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(give, ("David Wood", "rank", None, "again"))          # one row per call, person and kind
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(give, ("Lisa Bongiovanni", "rank", None, None))       # a rank note needs its text
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(give, ("Lisa Bongiovanni", "rank", "unsure", "why"))  # a rank note carries no rating
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(give, ("Lisa Bongiovanni", "fit", None, "why"))       # a fit rating needs its rating
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(give, ("Lisa Bongiovanni", "fit", "good_pick", None)) # a fit word, not a Top 10 pick word
+        assert conn.execute("SELECT COUNT(*) FROM call_feedback").fetchone() == (3,)
     finally:
         conn.close()

@@ -737,8 +737,16 @@ EVENT_KINDS = (
     "started", "step_saved", "approved", "auto_approved", "go", "go_with_conditions", "changes_asked", "retried",
     "failed", "blocked", "stopped", "no_go", "closed", "material", "collaborators", "builds_on", "direction",
     "checklist", "budget", "submitted", "result", "result_date", "check_again", "no_news", "slack_ready", "slack_behind",
-    "drive", "folder_moved", "filed", "outcome_filed",
+    "drive", "folder_moved", "filed", "outcome_filed", "stage", "blocker",
 )
+# Shaun's round (PRO-891): a draft's review stage follows the seven gates of Shaun's color team white paper, in order.
+REVIEW_STAGES = ("blue", "black_hat", "pink", "red", "green", "gold", "white_glove")
+REVIEW_STAGE_LABELS = {"blue": "Blue team", "black_hat": "Black hat", "pink": "Pink team", "red": "Red team",
+                       "green": "Green team", "gold": "Gold team", "white_glove": "White glove"}
+BLOCKER_MAX = 300
+FEEDBACK_KINDS = ("rank", "fit")
+FIT_FEEDBACK = ("good_fit", "not_a_fit", "unsure")
+FEEDBACK_NOTE_MAX = 2000
 _LIVE = "pursuit_id IN (SELECT id FROM pursuits WHERE state = 'working')"
 
 
@@ -1060,6 +1068,67 @@ def close_pursuit(pursuit_id: int, by: str, note: str | None = None) -> bool:
                 "WHERE pursuit_id = ? AND state IN ('queued', 'ready', 'blocked')", (now, pursuit_id))
         _event(conn, pursuit_id, by, "closed", _with_note("Closed", note), None, now)
         return True
+
+
+def set_review_stage(pursuit_id: int, stage: str | None, by: str) -> bool:
+    """Set a working pursuit's review stage by hand (RS1, PRO-891), or clear it with None. False when the pursuit is no
+    longer working. Each change adds a line to its history."""
+    if stage is not None and stage not in REVIEW_STAGES:
+        raise ValueError(f"unknown review stage: {stage}")
+    now = now_iso()
+    with tx() as conn:
+        cur = q(conn, "UPDATE pursuits SET review_stage = ?, updated_at = ? WHERE id = ? AND state = 'working'",
+                (stage, now, pursuit_id))
+        if cur.rowcount != 1:
+            return False
+        text = f"Review stage: {REVIEW_STAGE_LABELS[stage]}" if stage else "Review stage cleared"
+        _event(conn, pursuit_id, by, "stage", text, None, now)
+        return True
+
+
+def set_blocker(pursuit_id: int, text: str | None, by: str) -> bool:
+    """Set a working pursuit's next blocker (RS1, PRO-891); blank clears it. False when the pursuit is no longer
+    working. Each change adds a line to its history."""
+    blocker = (text or "").strip() or None
+    if blocker is not None and len(blocker) > BLOCKER_MAX:
+        raise ValueError(f"a blocker is at most {BLOCKER_MAX} characters")
+    now = now_iso()
+    with tx() as conn:
+        cur = q(conn, "UPDATE pursuits SET blocker = ?, updated_at = ? WHERE id = ? AND state = 'working'",
+                (blocker, now, pursuit_id))
+        if cur.rowcount != 1:
+            return False
+        _event(conn, pursuit_id, by, "blocker", f"Next blocker: {blocker}" if blocker else "Next blocker cleared", None, now)
+        return True
+
+
+def save_call_feedback(call_id: str, by: str, kind: str, *, rating: str | None = None, note: str | None = None,
+                       week_of: str) -> None:
+    """Keep what one person says about a call (RK5, FR1, PRO-891): a note on its rank (kind rank), or a fit rating
+    with an optional reason (kind fit), in the week starting on the Monday `week_of`. One row per call, person and
+    kind; giving it again replaces the row."""
+    text = (note or "").strip() or None
+    if kind not in FEEDBACK_KINDS:
+        raise ValueError(f"unknown feedback kind: {kind}")
+    if kind == "rank" and (rating is not None or text is None):
+        raise ValueError("a note on a call's rank needs its text and carries no rating")
+    if kind == "fit" and rating not in FIT_FEEDBACK:
+        raise ValueError(f"a fit rating is one of {', '.join(FIT_FEEDBACK)}")
+    if text is not None and len(text) > FEEDBACK_NOTE_MAX:
+        raise ValueError(f"feedback is at most {FEEDBACK_NOTE_MAX} characters")
+    if date.fromisoformat(week_of).weekday() != 0:
+        raise ValueError(f"week_of is the Monday a week starts on, not {week_of}")
+    with tx() as conn:
+        q(conn, "INSERT INTO call_feedback (call_id, given_by, kind, rating, note, week_of, given_at) VALUES (?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (call_id, given_by, kind) DO UPDATE SET rating = excluded.rating, note = excluded.note, "
+                "week_of = excluded.week_of, given_at = excluded.given_at",
+          (call_id, by, kind, rating, text, week_of, now_iso()))
+
+
+def call_feedback_for_week(week_of: str) -> list[dict[str, Any]]:
+    """Every piece of feedback given in the week starting on the Monday `week_of`, by kind, person and call."""
+    with tx() as conn:
+        return rows(q(conn, "SELECT * FROM call_feedback WHERE week_of = ? ORDER BY kind, given_by, call_id", (week_of,)))
 
 
 def add_event(pursuit_id: int, who: str, kind: str, text: str, step_id: int | None = None) -> None:
