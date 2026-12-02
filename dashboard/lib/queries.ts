@@ -8,6 +8,7 @@ import type { FitColumns } from "./fit";
 import type { CallTag, EvidenceCall, JudgeRow, RatingRow, TagRow as FitTagRow } from "./fitratings";
 import type { JudgeFilter, Judgment } from "./judges";
 import type { RankingRow } from "./ranking";
+import { BLOCKER_MAX, isStage, nextStage, stageLabel } from "./stages";
 import type { TagOption, TagRow } from "./tags";
 import { isoNow } from "./format";
 import type { RequestChoice } from "./requests";
@@ -1265,11 +1266,12 @@ export async function proposalCalls(f: BarFilters): Promise<ProposalCall[]> {
              NULL::int AS pursuit_id, NULL AS owner, NULL AS pursuit_state, NULL AS current_step, NULL AS step_state,
              NULL AS drive_folder_id, NULL AS submitted_at, NULL AS submitted_by, NULL AS confirmation_number,
              NULL AS result_expected_by, NULL AS result_expected_source, NULL AS result, NULL AS result_at,
-             NULL AS debrief, NULL AS next_time
+             NULL AS debrief, NULL AS next_time, NULL AS review_stage, NULL AS blocker
       FROM calls
       WHERE human_status IN ('pursue', 'submitted') ${panelWhere(db, barOnly(f))}`;
     return [...rows];
   }
+  const staged = await hasColumn(db, "pursuits", "review_stage");   // migration 023 (RS1)
   const rows = await db<ProposalCall[]>`
     SELECT calls.id, calls.portal, calls.title, calls.url, calls.type, calls.department, calls.naics_code, calls.set_aside,
            calls.due_date, (${dueDate(db)} - CURRENT_DATE)::int AS days_left,
@@ -1277,7 +1279,8 @@ export async function proposalCalls(f: BarFilters): Promise<ProposalCall[]> {
            calls.extra, calls.ai_verdict, calls.ai_reasoning, calls.human_status, calls.human_by, calls.human_at,
            p.id AS pursuit_id, p.owner, p.state AS pursuit_state, p.current_step, s.state AS step_state, p.drive_folder_id,
            p.submitted_at, p.submitted_by, p.confirmation_number, p.result_expected_by, p.result_expected_source,
-           p.result, p.result_at, p.debrief, p.next_time
+           p.result, p.result_at, p.debrief, p.next_time,
+           ${staged ? db`p.review_stage, p.blocker` : db`NULL AS review_stage, NULL AS blocker`}
     FROM calls
     LEFT JOIN pursuits AS p ON p.call_id = calls.id
     LEFT JOIN pursuit_steps AS s
@@ -1562,6 +1565,8 @@ export type PursuitRow = {
   id: number;
   call_id: string;
   owner: string;
+  review_stage?: string | null;   // migration 023 (RS1)
+  blocker?: string | null;
   collaborators: string | null;
   format: string | null;
   approval_mode: string;
@@ -1918,6 +1923,52 @@ export async function setDirection(input: { pursuitId: number; by: string; direc
     await addEvent(tx, pursuit.id, input.by, "direction", `Direction: ${direction}`, null, now);
     return { ok: true, notice: "Direction saved. It carries forward to the Outline and the draft." };
   }, true);
+}
+
+/**
+ * Move a draft's review stage one gate on (RS1, RS2, PRO-895), from the stage the page showed (`expected`, null before
+ * the first gate). A page that is out of date moves nothing. Each move adds a history line, as ledger/queries.py's
+ * set_review_stage does.
+ */
+export async function setReviewStage(input: { pursuitId: number; by: string; expected: string | null; stage: string }): Promise<WorkspaceResult> {
+  if (!isStage(input.stage)) return { ok: false, reason: "Choose a stage first." };
+  if (nextStage(input.expected) !== input.stage) return { ok: false, reason: "A draft moves one stage at a time." };
+  return editPursuit(input.pursuitId, async (tx, pursuit, now) => {
+    const current = pursuit.review_stage ?? null;
+    if (current !== input.expected) {
+      return { ok: false, reason: `The stage changed meanwhile: it is now ${stageLabel(current)}. Nothing was saved.` };
+    }
+    await tx`UPDATE pursuits SET review_stage = ${input.stage}, updated_at = ${now} WHERE id = ${pursuit.id}`;
+    await addEvent(tx, pursuit.id, input.by, "stage", `Review stage: ${stageLabel(input.stage)}`, null, now);
+    return { ok: true, notice: `${stageLabel(input.stage)}: the draft moved on.` };
+  });
+}
+
+/** Set or clear a draft's next blocker (RS1): free text up to BLOCKER_MAX characters, blank clears it. */
+export async function setBlocker(input: { pursuitId: number; by: string; text: string }): Promise<WorkspaceResult> {
+  const blocker = input.text.trim() || null;
+  if (blocker && blocker.length > BLOCKER_MAX) return { ok: false, reason: `A blocker is at most ${BLOCKER_MAX} characters.` };
+  return editPursuit(input.pursuitId, async (tx, pursuit, now) => {
+    if ((pursuit.blocker ?? null) === blocker) return { ok: true, notice: "The blocker is unchanged." };
+    await tx`UPDATE pursuits SET blocker = ${blocker}, updated_at = ${now} WHERE id = ${pursuit.id}`;
+    await addEvent(tx, pursuit.id, input.by, "blocker", blocker ? `Next blocker: ${blocker}` : "Next blocker cleared", null, now);
+    return { ok: true, notice: blocker ? `Next blocker saved: ${blocker}` : "Next blocker cleared." };
+  });
+}
+
+/**
+ * Stop a draft (RS2): the pursuit closes and counts as started, not finished. Steps waiting for the worker or the owner
+ * stop at once; a working step is left to the worker, which stops at its next phase boundary, as ledger/queries.py's
+ * close_pursuit does.
+ */
+export async function closePursuit(input: { pursuitId: number; by: string }): Promise<WorkspaceResult> {
+  return editPursuit(input.pursuitId, async (tx, pursuit, now) => {
+    await tx`UPDATE pursuits SET state = 'closed', updated_at = ${now} WHERE id = ${pursuit.id} AND state = 'working'`;
+    await tx`UPDATE pursuit_steps SET state = 'stopped', updated_at = ${now}
+             WHERE pursuit_id = ${pursuit.id} AND state IN ('queued', 'ready', 'blocked')`;
+    await addEvent(tx, pursuit.id, input.by, "closed", "Closed", null, now);
+    return { ok: true, notice: "Stopped. It counts as started, not finished." };
+  });
 }
 
 /** Past work to build on (PW11, PW24): added by name or link, or removed, until the Outline is approved. */

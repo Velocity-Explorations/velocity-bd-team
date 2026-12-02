@@ -64,10 +64,14 @@ import {
   hasSuggestions,
   ratePick,
   saveRankFeedback,
+  setReviewStage,
+  setBlocker,
+  closePursuit,
 } from "@/lib/queries";
 import { isRequestChoice } from "@/lib/requests";
 import { decidedNotice, fromQueue, fromRanking, isNoteStamp, safeReturnTo } from "@/lib/text";
 import { RANK_FEEDBACK_MAX, weekStart } from "@/lib/ranking";
+import { BLOCKER_MAX, stageLabel } from "@/lib/stages";
 import { displayTimeZone } from "@/lib/settings";
 import { isDecision, isVote, STATUS_LABELS } from "@/lib/values";
 import { allowlist, currentViewer, team, VIEWER_COOKIE } from "@/lib/viewer";
@@ -529,6 +533,59 @@ async function workspaceActor(formData: FormData, need: "decide" | "contribute")
     backTo(back, "error", `Only ${pursuit.owner} and the people working with them can add to this draft.`);
   }
   return { viewer, back, found, pursuit };
+}
+
+/**
+ * A Drafting row's draft and who acts on it (RS2, PRO-895): only the owner moves its stage, edits its blocker or stops it,
+ * as with the workspace's other decisions (PW17). Comes back to the row on Proposals, Drafting.
+ */
+async function draftingActor(formData: FormData) {
+  const callId = String(formData.get("call_id") ?? "");
+  const back = safeReturnTo(formData.get("return_to"), "/proposals?view=drafting");
+  const viewer = await currentViewer();
+  if (!viewer) backToRow(back, "error", "Log in (top right) first.", callId);
+  const found = callId ? await workspace(callId) : null;
+  const pursuit = found?.pursuit;
+  if (!found || !pursuit) backTo(back, "error", "That draft is no longer in the ledger.");
+  if (!permissions(viewer, pursuit.owner, parseJson<string[]>(pursuit.collaborators, [])).decide) {
+    backToRow(back, "error", `Only the owner, ${pursuit.owner}, changes this draft.`, callId);
+  }
+  return { viewer, back, callId, pursuit, title: found.call.title || callId };
+}
+
+/** Run a Drafting write and come back to its row with what happened. */
+async function draftingWrite(back: string, callId: string, write: () => Promise<WorkspaceResult>, said: (notice: string) => string): Promise<never> {
+  let result: WorkspaceResult;
+  try {
+    result = await write();
+  } catch (err) {
+    const detail = err instanceof Error ? err.message.slice(0, 160) : "database error";
+    backToRow(back, "error", `Could not save: ${detail}`, callId);
+  }
+  revalidatePath("/", "layout");
+  if (result.ok) backToRow(back, "notice", said(result.notice), callId);
+  backToRow(back, "error", result.reason, callId);
+}
+
+/** Move to the next review stage (RS1, RS2): one gate at a time, from the stage the page showed. */
+export async function moveStageAction(formData: FormData): Promise<void> {
+  const { viewer, back, callId, pursuit, title } = await draftingActor(formData);
+  const expected = String(formData.get("expected") ?? "") || null;
+  const stage = String(formData.get("stage") ?? "");
+  await draftingWrite(back, callId, () => setReviewStage({ pursuitId: pursuit.id, by: viewer, expected, stage }), () => `${stageLabel(stage)}: ${title}.`);
+}
+
+/** Set or clear the draft's next blocker (RS1). */
+export async function setBlockerAction(formData: FormData): Promise<void> {
+  const { viewer, back, callId, pursuit, title } = await draftingActor(formData);
+  const text = String(formData.get("blocker") ?? "").slice(0, BLOCKER_MAX * 2);
+  await draftingWrite(back, callId, () => setBlocker({ pursuitId: pursuit.id, by: viewer, text }), (notice) => `${notice} (${title})`);
+}
+
+/** Stop the draft (RS2): it closes and counts as started, not finished (OC1). */
+export async function stopDraftAction(formData: FormData): Promise<void> {
+  const { viewer, back, callId, pursuit, title } = await draftingActor(formData);
+  await draftingWrite(back, callId, () => closePursuit({ pursuitId: pursuit.id, by: viewer }), () => `Stopped: ${title}. It counts as started, not finished.`);
 }
 
 /** Run a workspace write and return to the step with what happened; on success, to the anchor when one is given. */

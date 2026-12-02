@@ -38,6 +38,8 @@ export type ProposalCall = {
   result_at: string | null;
   debrief: string | null;
   next_time: string | null;
+  review_stage: string | null;   // the draft's review stage (RS1, migration 023), or null
+  blocker: string | null;
 };
 
 /** Days ahead that make a pursued or drafting call Closing in 14 days. */

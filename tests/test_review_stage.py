@@ -93,3 +93,16 @@ def test_feedback_is_checked_before_it_is_saved(ledger_db: str) -> None:
     with pytest.raises(ValueError):
         lq.save_call_feedback("sam-1", "David Wood", "rank", note="x", week_of="2026-12-01")   # a Tuesday, not a week's start
     assert lq.call_feedback_for_week("2026-11-30") == []
+
+
+def test_the_dashboard_lists_the_same_stages_and_limit() -> None:
+    """dashboard/lib/stages.ts mirrors REVIEW_STAGES and BLOCKER_MAX, so the page and the ledger never disagree (PRO-895)."""
+    import re
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parent.parent / "dashboard" / "lib" / "stages.ts").read_text(encoding="utf-8")
+    listed = re.search(r"export const REVIEW_STAGES = \[([^\]]*)\]", text)
+    assert listed, "REVIEW_STAGES not found in stages.ts"
+    assert tuple(re.findall(r'"([a-z_]+)"', listed.group(1))) == lq.REVIEW_STAGES
+    limit = re.search(r"export const BLOCKER_MAX = (\d+);", text)
+    assert limit and int(limit.group(1)) == lq.BLOCKER_MAX
