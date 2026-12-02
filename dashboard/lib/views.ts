@@ -4,7 +4,7 @@
 
 export type CallView = "needs-review" | "unsure" | "top10" | "due-soon" | "judges-agree" | "judges-disagree" | "new";
 export type CallCard = CallView | "all";
-export type AutomationPage = "requests" | "decided" | "runs" | "problems" | "judges" | "fit" | "reviews";
+export type AutomationPage = "fit-review" | "requests" | "decided" | "runs" | "problems" | "judges" | "fit" | "reviews";
 
 /** One card: its band, number and line, where it goes, and whether it is the open view. */
 export type ViewCard = {
@@ -116,8 +116,6 @@ export function callViewCards(input: {
   }));
 }
 
-/** Automation's cards (PRO-573): Fit ratings first, where the section opens (David, 9 Nov 2026), then Agent update
- *  requests (the count that needs the viewer), Decided requests, Scans, Scan problems, Judges agree. */
 /**
  * The Scans card's line (Task 3, 18 Nov 2026): the last scan's time on a line of its own, so a narrow card wraps between
  * the words and never inside the date, which it broke at a hyphen at 1024px.
@@ -126,6 +124,9 @@ export function lastRunLine(finished: string): string {
   return finished ? `last completed\n${finished}` : "none completed yet";
 }
 
+/** Automation's cards (PRO-573): Fit review first (FR3, 2 Dec 2026), then Fit ratings, where the section opens (David,
+ *  9 Nov 2026), Top 10 reviews, Agent update requests (the count that needs the viewer), Decided requests, Scans, Scan
+ *  problems and Judges agree. */
 export function automationCards(input: {
   current: AutomationPage;
   waiting: number;
@@ -137,12 +138,17 @@ export function automationCards(input: {
   agree: { both: number; agree: number } | null;
   ratings: number | null;
   reviews?: { ratings: number; people: number } | null;
+  review?: { rated: number; total: number; viewer: boolean } | null;   // Fit review: the viewer's ratings of this week's new calls
 }): ViewCard[] {
   const reviews = input.reviews;
+  const review = input.review ?? { rated: 0, total: 0, viewer: false };
   const { agree } = input;
   const card = (key: AutomationPage, label: string, href: string, count: number | string, description: string, needsYou = false): ViewCard =>
     ({ key, label, href, count, description, current: input.current === key, needsYou });
   return [
+    // FR3 (2 Dec 2026): Fit review comes first; the section still opens on Fit ratings (N1).
+    card("fit-review", "Fit review", "/fit-review", review.viewer || !review.total ? review.rated : review.total,
+      !review.total ? "no new call this week" : review.viewer ? `rated of ${review.total} new this week` : "new this week, to rate"),
     card("fit", "Fit ratings", "/fit", input.ratings ?? "none", input.ratings ? "what every call's fit score is built from" : "nothing rated yet"),
     card("reviews", "Top 10 reviews", "/top10-reviews", reviews?.ratings || "none",   // Task 5, 18 Nov 2026
       reviews?.ratings ? `this week's picks rated, by ${reviews.people} ${reviews.people === 1 ? "person" : "people"}` : "no pick rated yet"),

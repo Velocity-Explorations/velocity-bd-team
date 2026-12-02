@@ -87,15 +87,16 @@ test("a column filter that matches no view leaves no card pressed (VC4)", () => 
   assert.equal(pressedCard("judges-disagree", { ...none, tier: "tight" }), null);
 });
 
-test("Automation has seven cards, Fit ratings first and Top 10 reviews second (Task 5, 18 Nov 2026), each linking its view and marking the open one", () => {
+test("Automation has eight cards, Fit review first (FR3, 2 Dec 2026), then Fit ratings and Top 10 reviews, each linking its view and marking the open one", () => {
   const row = automationCards({
     current: "problems", waiting: 2, kinds: "a keyword change, a scan", decided: 3, runs: 26,
     lastRun: "last completed 2026-10-24 08:07 MDT", problems: 4, agree: { both: 62, agree: 48 }, ratings: 116,
-    reviews: { ratings: 5, people: 2 },
+    reviews: { ratings: 5, people: 2 }, review: { rated: 4, total: 11, viewer: true },
   });
   assert.deepEqual(
     row.map((c) => [c.label, c.href, c.count, c.description, c.current, c.needsYou]),
     [
+      ["Fit review", "/fit-review", 4, "rated of 11 new this week", false, false],
       ["Fit ratings", "/fit", 116, "what every call's fit score is built from", false, false],
       ["Top 10 reviews", "/top10-reviews", 5, "this week's picks rated, by 2 people", false, false],
       ["Agent update requests", "/requests", 2, "a keyword change, a scan", false, true],
@@ -108,9 +109,19 @@ test("Automation has seven cards, Fit ratings first and Top 10 reviews second (T
   const none = automationCards({ current: "judges", waiting: 0, kinds: "", decided: 0, runs: 0, lastRun: "", problems: 0, agree: null, ratings: null });
   assert.deepEqual(
     none.map((c) => [c.count, c.description]),
-    [["none", "nothing rated yet"], ["none", "no pick rated yet"], [0, "nothing waiting"], [0, "none decided yet"], [0, "no scans yet"],
-      [0, "no timeouts or errors"], ["none", "no call judged by both yet"]],
+    [[0, "no new call this week"], ["none", "nothing rated yet"], ["none", "no pick rated yet"], [0, "nothing waiting"], [0, "none decided yet"],
+      [0, "no scans yet"], [0, "no timeouts or errors"], ["none", "no call judged by both yet"]],
   );
+});
+
+test("Fit review's card counts the viewer's ratings of this week's new calls, or the new calls when nobody is chosen", () => {
+  const base = { current: "fit-review" as const, waiting: 0, kinds: "", decided: 0, runs: 0, lastRun: "", problems: 0, agree: null, ratings: null };
+  const mine = automationCards({ ...base, review: { rated: 0, total: 9, viewer: true } })[0];
+  assert.deepEqual([mine.count, mine.description, mine.current], [0, "rated of 9 new this week", true]);
+  const nobody = automationCards({ ...base, review: { rated: 0, total: 9, viewer: false } })[0];
+  assert.deepEqual([nobody.count, nobody.description], [9, "new this week, to rate"]);
+  const empty = automationCards({ ...base, review: { rated: 0, total: 0, viewer: true } })[0];
+  assert.deepEqual([empty.count, empty.description], [0, "no new call this week"]);
 });
 
 test("Unsure is the second card: the calls someone held for the team, which nobody has decided (David, 16 Nov 2026)", () => {
@@ -131,5 +142,5 @@ test("the Scans card puts the last scan's time on a line of its own, so its date
 test("one person's ratings this week say so in the singular", () => {
   const row = automationCards({ current: "reviews", waiting: 0, kinds: "", decided: 0, runs: 0, lastRun: "", problems: 0, agree: null,
     ratings: null, reviews: { ratings: 1, people: 1 } });
-  assert.deepEqual([row[1].count, row[1].description, row[1].current], [1, "this week's picks rated, by 1 person", true]);
+  assert.deepEqual([row[2].count, row[2].description, row[2].current], [1, "this week's picks rated, by 1 person", true]);
 });

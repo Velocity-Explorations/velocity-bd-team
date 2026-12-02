@@ -1,13 +1,19 @@
 import { ViewCards } from "@/components/ViewCards";
 import { formatTime } from "@/lib/format";
 import { kindsLine } from "@/lib/home";
-import { countDecidedRequests, countProblemRuns, countRuns, fitRatingCount, judgeAgreement, lastCompletedRun, topRatingsSummary, waitingRequests } from "@/lib/queries";
+import {
+  countDecidedRequests, countProblemRuns, countRuns, fitRatingCount, fitReviewCounts, judgeAgreement, lastCompletedRun, topRatingsSummary,
+  waitingRequests,
+} from "@/lib/queries";
 import { timeZone } from "@/lib/me";
 import { automationCards, lastRunLine, type AutomationPage } from "@/lib/views";
+import { currentViewer } from "@/lib/viewer";
 
-/** Automation's row of view cards (PRO-570, PRO-573): Agent update requests, Decided requests, Scans, Scan problems, Judges agree, Fit ratings. */
+/** Automation's row of view cards (PRO-570, PRO-573): Fit review (FR3, PRO-898), Fit ratings, Top 10 reviews, Agent update
+ *  requests, Decided requests, Scans, Scan problems and Judges agree. */
 export async function AutomationCards({ current }: { current: AutomationPage }) {
-  const [requests, decided, runs, problems, latest, agreement, ratings, reviews] = await Promise.all([
+  const viewer = await currentViewer();
+  const [requests, decided, runs, problems, latest, agreement, ratings, reviews, review] = await Promise.all([
     waitingRequests(),
     countDecidedRequests(),
     countRuns(),
@@ -16,6 +22,7 @@ export async function AutomationCards({ current }: { current: AutomationPage }) 
     judgeAgreement(),
     fitRatingCount(),
     topRatingsSummary(),
+    fitReviewCounts(viewer),
   ]);
   const finished = latest ? formatTime(latest.finished_at ?? latest.started_at, await timeZone()) : "";
   return (
@@ -32,6 +39,7 @@ export async function AutomationCards({ current }: { current: AutomationPage }) 
         agree: agreement,
         ratings,
         reviews,
+        review: { ...review, viewer: Boolean(viewer) },
       })}
     />
   );

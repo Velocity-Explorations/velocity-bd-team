@@ -602,6 +602,92 @@ export async function saveRankFeedback(input: { callId: string; by: string; note
   return { ok: true, title: call.title || input.callId };
 }
 
+// ------------------------------------------------------------- Fit review (Shaun's round, FR1 to FR3, PRO-898)
+
+export type FitReviewCall = {
+  id: string;
+  portal: string;
+  title: string | null;
+  url: string | null;
+  type: string | null;
+  department: string | null;
+  due_date: string | null;
+  ai_summary: string | null;
+  description: string | null;
+  extra: string | null;
+  fit_score: number | null;
+  fit_band: string | null;
+  fit_why: string | null;
+  matched_keywords: string | null;
+  listing: string | null;
+  first_seen_at: string;
+};
+
+/** The week's new calls for Fit review: first seen in the last 7 days, as New this week counts them (David, 2 Dec 2026),
+ *  kept by the filter, with a fit score; first seen first. */
+function fitReviewWhere(db: Db, now: Date) {
+  return db`first_seen_at >= ${newSince(now)} AND filter_result = 'kept' AND fit_score IS NOT NULL`;
+}
+
+/** FR1: the week's queue, one call at a time on Fit review. */
+export async function fitReviewQueue(now: Date = new Date()): Promise<FitReviewCall[]> {
+  const db = sql();
+  if (!(await hasFitScore())) return [];
+  const [summary, kinds] = await Promise.all([hasColumn(db, "calls", "ai_summary"), hasListing()]);
+  const rows = await db<FitReviewCall[]>`
+    SELECT id, portal, title, url, type, department, due_date, ${summaryColumn(db, summary)}, description, extra,
+           ${fitColumns(db, true, kinds)}, first_seen_at
+    FROM calls WHERE ${fitReviewWhere(db, now)}
+    ORDER BY first_seen_at, id`;
+  return [...rows];
+}
+
+/** FR3: how many of the week's new calls there are, and how many this person has rated, for Automation's first card. */
+export async function fitReviewCounts(by: string | null, now: Date = new Date()): Promise<{ rated: number; total: number }> {
+  const db = sql();
+  if (!(await hasFitScore())) return { rated: 0, total: 0 };
+  const feedback = Boolean(by) && (await hasTable(db, "call_feedback"));
+  const [row] = await db<{ total: number; rated: number }[]>`
+    SELECT COUNT(*)::int AS total,
+           ${feedback
+             ? db`COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM call_feedback AS f
+                    WHERE f.call_id = calls.id AND f.kind = 'fit' AND f.given_by = ${by ?? ""}))::int`
+             : db`0`} AS rated
+    FROM calls WHERE ${fitReviewWhere(db, now)}`;
+  return { rated: row?.rated ?? 0, total: row?.total ?? 0 };
+}
+
+export type FitReviewRating = { call_id: string; given_by: string; rating: string; note: string | null; given_at: string };
+
+/** FR2: everyone's fit ratings on these calls (call_feedback, kind fit; migration 023), newest first. */
+export async function fitReviewRatingsOn(ids: string[]): Promise<FitReviewRating[]> {
+  const db = sql();
+  if (!ids.length || !(await hasTable(db, "call_feedback"))) return [];
+  const rows = await db<FitReviewRating[]>`
+    SELECT call_id, given_by, rating, note, given_at FROM call_feedback
+    WHERE kind = 'fit' AND call_id IN ${db(ids)}
+    ORDER BY given_at DESC, id DESC`;
+  return [...rows];
+}
+
+/**
+ * Keep one person's fit rating on a call (FR1, migration 023): one per call and person, so rating again replaces it, dated
+ * to the week it was given (week_of, a Monday). The weekly review of the fit ratings reads them; no score changes.
+ */
+export async function saveFitReview(input: { callId: string; by: string; rating: string; note: string; weekOf: string }):
+    Promise<{ ok: true; title: string } | { ok: false; reason: string }> {
+  const db = sql();
+  if (!(await hasTable(db, "call_feedback"))) return { ok: false, reason: "Fit review is not set up yet (migration 023)." };
+  const [call] = await db<{ title: string | null }[]>`SELECT title FROM calls WHERE id = ${input.callId}`;
+  if (!call) return { ok: false, reason: "That call is not in the ledger." };
+  await db`
+    INSERT INTO call_feedback (call_id, given_by, kind, rating, note, week_of, given_at)
+    VALUES (${input.callId}, ${input.by}, 'fit', ${input.rating}, ${input.note}, ${input.weekOf}, ${isoNow()})
+    ON CONFLICT (call_id, given_by, kind) DO UPDATE
+      SET rating = excluded.rating, note = excluded.note, week_of = excluded.week_of, given_at = excluded.given_at`;
+  return { ok: true, title: call.title || input.callId };
+}
+
 /** Which of these calls are open (openWhere): in the ledger, not flagged closed, and not past their deadline. */
 async function openAmong(ids: string[]): Promise<Set<string>> {
   if (!ids.length) return new Set();
