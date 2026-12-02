@@ -182,3 +182,16 @@ def test_shauns_round_is_marked_built_with_the_answers_given_during_it() -> None
         assert point in answers, point
     fr1 = re.search(r"^\| FR1 \|(.*)$", SPEC.read_text(encoding="utf-8"), flags=re.M)
     assert fr1 and "Anyone signed in may rate" in fr1.group(1) and "Anyone in `DASHBOARD_USERS` may rate" not in fr1.group(1)
+
+
+def test_the_color_team_plan_follows_the_white_papers_gates_as_rs1_does() -> None:
+    """PRO-890: docs/plans/color-team.md gives each of the seven gates its own section, in the white paper's order, which is
+    RS1's, and says where each sits in the proposal workspace."""
+    plan = (REPO / "docs" / "plans" / "color-team.md").read_text(encoding="utf-8")
+    gates = ["Blue team", "Black hat", "Pink team", "Red team", "Green team", "Gold team", "White glove"]
+    heads = re.findall(r"^### \d\. (.+)$", plan, flags=re.M)
+    assert [h.split(":")[0].strip() for h in heads] == gates, heads
+    sections = re.split(r"^### \d\. ", plan, flags=re.M)[1:]
+    for gate, section in zip(gates, sections):
+        assert "**In the workspace:**" in section, gate
+        assert "**It checks:**" in section, gate

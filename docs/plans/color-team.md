@@ -1,9 +1,21 @@
-# Color team: splitting the Writer into role agents
+# Color team: seven gates and the role agents behind them
 
-Proposal, 18 Nov 2026. **Nothing here is built.** The 9 Nov review agreed to aim for a color team of about twelve role
-agents, with people doing only the final quality review and the vendor-facing work. It also agreed to pause new
-drafting work until Shaun's color team write-ups arrive and David gives the go-ahead. Until then, the single Writer
-stays as it is.
+Proposal, 18 Nov 2026; rewritten on 2 Dec 2026 to follow Shaun's color team white paper (PRO-890). **No agent here is
+built.** What is built is the review stage on each draft (spec RS1, Proposals, Drafting): its owner sets it by hand, and
+it follows these seven gates in this order.
+
+On 2 Dec 2026 David chose Shaun's white paper on Shipley-style color reviews as the guide for the color team review
+process and for each color team agent. The paper stays outside this public repo; this plan restates its gates in our
+own words. Building the agents waits on David's go-ahead. Until then the single Writer stays as it is.
+
+## The rule every gate follows
+
+A review earns its time only when it reads the proposal the way the buyer will, under the buyer's own rules, and ends in
+findings the writers can act on before the deadline. So each gate first learns which rules govern this buyer. For DoD
+and many civilian agencies that is FAR Part 15 as the Revolutionary FAR Overhaul renumbered it (evaluation at 15.202,
+evaluation factors at 15.104, instructions and evaluation factors in the solicitation at 15.109-4), adopted through each
+agency's own class deviation on its own date. State, local and commercial buyers have their own rules, and a gate reads
+them fresh each time.
 
 ## Where the Writer is today
 
@@ -26,61 +38,153 @@ capture strategist, a capture manager, a proposal writer, the evaluators, a comp
 words, but one Writer plays them all in turn. No role keeps its own checklist, its own standards, or what it learned on
 the last pursuit.
 
-## The proposal
+## The seven gates
 
-### 1. A role is a file
+Each gate below says what it checks, what it hands on, where it sits among the workspace steps, and what stays with a
+person. The facts rule applies to every gate: Velocity's facts come only from 01 Company Reference, and anything it
+lacks is written `NEEDS FACT`. When a gate's agent is built, finishing its review moves the draft's review stage to that
+gate (`pursuits.review_stage`, with a line in `pursuit_events`), as the owner does by hand today.
 
-Each role gets a file, `drafting/roles/<role>.md`, holding:
-- who it is and what it owns;
-- what it reads;
-- the one document it produces;
-- its checklist;
-- when it must stop and hand to a person.
+### 1. Blue team: strategy and win themes
 
-A step names the role that runs it, and the prompt text moves out of `prompts.py` into the role files. The facts rule
-(01 Company Reference only, `NEEDS FACT` for anything it lacks), the AI slop check, the page budget and the cost cap
-apply to every role, as they do to every step now.
+**It checks:** that each discriminator is something this customer values and a competitor cannot also claim, and that
+every win theme starts from the customer's stated priorities. A theme stays only if an evaluator could record it as a
+strength against a stated evaluation factor; anything else is cut, since what an evaluator cannot record they cannot
+score.
 
-Shaun's write-ups set the real list. Here is a starting map from today's steps:
+**It hands on:** the win themes and discriminators, each tied to the factor it scores under and to the Velocity evidence
+behind it.
 
-| Role | Owns | Today |
-|---|---|---|
-| Capture manager | the opportunity summary, the go or no-go brief, win themes | Discovery, Opportunity summary, Go or no-go |
-| Capture strategist (blue team) | alignment, gaps and how to answer them | Alignment |
-| Compliance manager | the requirements matrix, the checklist, both compliance passes | Requirements and checklist, Compliance check, part of Final checks |
-| Proposal manager | the outline, the page budget per volume, the schedule and hand-offs | Outline |
-| Technical volume writer | the technical approach | First draft |
-| Management volume writer | management, staffing, schedule | First draft |
-| Past performance writer | relevant contracts, from the Proposal Register and the library | First draft |
-| Pricing volume analyst | the cost or price volume and its basis of estimate | none yet |
-| Pink team | a storyboard review of the outline before writing starts | none yet |
-| Red team | scoring the full draft as the evaluators will | Reviews: external and second evaluator |
-| Production | formatting, page fit, the submission package | part of Final checks |
-| Gold team | the leadership read before submission | Reviews: Velocity leadership |
+**In the workspace:** Alignment (step 3), where the capture strategist works today, before the Go or no-go gate, whose
+brief carries the themes.
 
-### 2. Drafts pass through the pursuit, not from agent to agent
+**Stays with a person:** the Go or no-go decision.
 
-Every role reads the pursuit's files and saves its document in the pursuit's folder, as steps do now. When a role
-finishes, the worker queues the next one, and `pursuit_events` keeps who did what and when.
+### 2. Black hat: competitor assessment
 
-A role never rewrites another role's document. It suggests changes, as Reviews does today (`step_changes`), and the
-role that owns the document accepts or rejects them. A draft would move like this:
+**It checks:** the likely field as it really is, not as the writers imagine it: the strengths each rival actually has,
+and the weak spots of ours a rival would press, played against the buyer's own rating method (on DoD work, the DoD
+Source Selection Procedures). It works from public records only: award history, registrations and protest decisions,
+never protected procurement information. Every claim about a rival is cited or marked unverified, and every finding ends
+in a countermove.
 
-1. Outline (proposal manager), then a pink team review.
-2. The volume writers, side by side, one worker job per volume.
-3. The volumes assembled into Draft v1.
-4. A compliance pass, then the red team's suggestions.
-5. The owners' revisions, making Draft v2.
-6. Production.
-7. Gold team.
+**It hands on:** the likely rivals with their sources, and the countermoves the themes and the outline should carry.
 
-### 3. Two points stay with people
+**In the workspace:** new, after Alignment (step 3) and before the Go or no-go gate (step 5), so the decision sees the
+field. Nothing does this today.
 
-The 9 Nov review named two:
+**Stays with a person:** anything off the public record, and any approach to a rival or a teaming partner.
 
-- **Final quality review.** A person reads the assembled final version and decides whether it goes. This is today's
-  Submit gate, with the gold team's read in front of them. The Go or no-go gate also stays human, and a person still
-  writes each opening paragraph (the `PERSON WRITES` rule).
+### 3. Pink team: plan and compliance
+
+**It checks:** the plan before anyone writes, not the prose: that every requirement in the solicitation's instructions
+and evaluation factors has a home in the outline, every section fits its page budget, and every theme sits where it is
+scored. It confirms first which rules govern the solicitation. It is a compliance gate, not an opinion poll; drafting to
+find the story only surfaces the gaps at the Red team, when they cost a rewrite.
+
+**It hands on:** a pass, or the gaps against the requirements matrix, each with the section that should answer it.
+
+**In the workspace:** after the Outline (step 6) and before the First draft (step 7). Requirements and checklist (step 4)
+builds the matrix it checks against; the review itself is new.
+
+**Stays with a person:** approving the outline, as today.
+
+### 4. Red team: the full draft, scored
+
+**It checks:** the full draft as a stranger with the scoresheet reads it: scored only on the solicitation's own factors
+and subfactors, in the buyer's own rating scale, recording strengths, weaknesses, significant weaknesses, deficiencies
+and risks. Every finding cites the page and the criterion, and a deficiency stays disqualifying until it is fixed. It
+scores as the evaluator, never as the author.
+
+**It hands on:** the scored findings, as suggested changes the owners accept or reject (`step_changes`, as Reviews works
+today).
+
+**In the workspace:** Reviews (step 9), where the external and second evaluators read today, after the Compliance check
+(step 8).
+
+**Stays with a person:** accepting or rejecting the changes, as the step's owner does now.
+
+### 5. Green team: price and cost realism
+
+**It checks:** that the price buys the technical approach. Every rate and hour traces to the technical volume and its
+support, and every assumption can be verified. On cost-reimbursement work evaluators build a probable cost and judge
+best value on it, so an unsupported rate can erase a technical lead; fixed-price offers are not adjusted for realism;
+some state buyers score price by formula. Gaps are flagged, never filled.
+
+**It hands on:** the trace from each rate and hour to the technical volume, and the gaps.
+
+**In the workspace:** new, after the Red team's changes and before the Gold team. Nothing prices a bid today, and the
+workspace has no cost volume step.
+
+**Stays with a person:** labor rates, past prices and contract values, which are sensitive (see the open questions).
+
+### 6. Gold team: the submit decision
+
+**It checks:** whether to submit, fix first, or stop, and nothing else: it runs no new review and gives no new score. It
+weighs whether the offer is ready, compliant and worth the risk that remains, and the hard blockers, such as a late
+proposal not being considered.
+
+**It hands on:** a recommendation, submit, fix first or no-bid, with its reasons cited, for the person who decides. The
+remaining risk stays with that person.
+
+**In the workspace:** the end of Reviews (step 9), where Velocity leadership reads today, before Final checks (step 10).
+
+**Stays with a person:** the decision itself.
+
+### 7. White glove: final production and delivery
+
+**It checks:** what the evaluator will actually receive, not what we meant to send: the files, fonts, page counts,
+required forms and markings, and the path to the government's receipt through the portal, including every step the
+portal needs to finish, done early enough to fix what it finds.
+
+**It hands on:** the final findings, the portal's steps and the time left before closing.
+
+**In the workspace:** Final checks (step 10) and the Submit gate (step 11), where Mark submitted records the confirmation.
+
+**Stays with a person:** the submission itself, which speaks for Velocity to the government.
+
+## The roles that write, and the gates that review them
+
+Writers produce a document; a gate reviews it and suggests changes. Here is a starting map from today's steps:
+
+| Role | Owns | Today | Reviewed at |
+|---|---|---|---|
+| Capture manager | the opportunity summary and the go or no-go brief | Discovery, Opportunity summary, Go or no-go | Blue team |
+| Capture strategist | alignment, the win themes and discriminators | Alignment | Blue team |
+| Competitive analyst | the likely field and the countermoves | none yet | Black hat |
+| Compliance manager | the requirements matrix, the checklist, both compliance passes | Requirements and checklist, Compliance check, part of Final checks | Pink team, White glove |
+| Proposal manager | the outline, the page budget per volume, the schedule and hand-offs | Outline | Pink team |
+| Technical volume writer | the technical approach | First draft | Red team |
+| Management volume writer | management, staffing, schedule | First draft | Red team |
+| Past performance writer | relevant contracts, from the Proposal Register and the library | First draft | Red team |
+| Pricing volume analyst | the cost or price volume and its basis of estimate | none yet | Green team |
+| Production | formatting, page fit, the submission package | part of Final checks | White glove |
+
+Each role, and each gate's reviewer, gets a file, `drafting/roles/<role>.md`, holding who it is and what it owns, what it
+reads, the one document it produces, its checklist, and when it must stop and hand to a person. A step names the role
+that runs it, and the prompt text moves out of `prompts.py` into the role files. The AI slop check, the page budget and
+the cost cap apply to every role, as they do to every step now.
+
+## How a draft moves through the gates
+
+Every role reads the pursuit's files and saves its document in the pursuit's folder, as steps do now. A role never
+rewrites another role's document; it suggests changes, and the owner accepts or rejects them. When a role or gate
+finishes, the worker queues the next, and `pursuit_events` keeps who did what and when.
+
+1. Alignment, reviewed by the Blue team; then the Black hat. A person decides Go or no-go.
+2. The Outline, then the Pink team.
+3. The volume writers, side by side, one worker job per volume, assembled into Draft v1.
+4. The Compliance check, then the Red team's scored suggestions; the owners' revisions make Draft v2.
+5. The Green team on the price.
+6. The Gold team's recommendation; a person decides.
+7. The White glove at Final checks and the Submit gate; a person submits.
+
+## Two points stay with people
+
+The 9 Nov review named two, and the gates keep them:
+
+- **The decisions.** Go or no-go after the Black hat, and the submit decision after the Gold team's recommendation. A
+  person also writes each opening paragraph (the `PERSON WRITES` rule).
 - **Vendor-facing work.** Anything that speaks for Velocity outside the company: teaming partners, subcontractor quotes,
   questions to the contracting officer, registrations, and the submission itself. Agents draft these as checklist items
   (the email, the question list, the partner ask), and a person sends them.
@@ -88,18 +192,23 @@ The 9 Nov review named two:
 ## Open questions for Shaun and David
 
 - The role list, and what each role signs off before the next starts.
-- Whether the pricing analyst may see labor rates and past prices. Contract values are marked sensitive, so this may
-  stay with a person.
-- One model for every role, or a different one for some, such as the red team.
-- Cost. Today a pursuit makes about one call per step. Volume writers and extra reviews multiply that, so the per-pursuit
-  cap needs a new figure.
-- How to judge it. Rerun the 4 Nov trial on a past winning topic with role agents and compare scores on the same eleven
+- The Black hat's sources: which public records the agent may read (award history, registrations, protest decisions),
+  and whether any of them needs a login.
+- Whether the pricing analyst and the Green team may see labor rates and past prices. Contract values are marked
+  sensitive, so this may stay with a person.
+- Whether a gate's agent moves the review stage itself or proposes it for the draft's owner to confirm. RS1 leaves room
+  for automated updates.
+- One model for every role, or a different one for some, such as the Red team.
+- Cost. Today a pursuit makes about one call per step. Seven gates and the volume writers multiply that, so the
+  per-pursuit cap needs a new figure.
+- How to judge it. Rerun the 4 Nov trial on a past winning topic with the gates and compare scores on the same eleven
   criteria.
 
-## A first step, once approved
+## First steps, once approved
 
 1. Move today's prompts into role files with no change in behavior, so the tests stay as they are.
-2. Add the pink team review after the Outline.
+2. Add the Pink team review after the Outline.
 3. Split the first draft into volume writers.
+4. Let each gate, once built, move the draft's review stage.
 
 Each is one pull request.
