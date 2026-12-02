@@ -210,7 +210,9 @@ The 9 Nov review named two, and the gates keep them:
 1. Move today's prompts into role files with no change in behavior, so the tests stay as they are. **Built** on 2 Dec
    2026 (PRO-903): the twelve role texts in `drafting/prompts.py` and `drafting/write.py` are in `drafting/roles/`, read
    by `prompts.role()`, word for word as before. The steps that build their text in `drafting/steps.py` move later.
-2. Add the Pink team review after the Outline.
+2. Add the Pink team review after the Outline. **Built** on 2 Dec 2026 (PRO-904) as a pass at the end of the Outline
+   step, as David chose: the review is saved beside the outline and its pass or gaps show on the Outline card; the
+   owner still approves the outline, and the review stage stays theirs to move.
 3. Split the first draft into volume writers.
 4. Let each gate, once built, move the draft's review stage.
 

@@ -4,9 +4,10 @@ One file per role: the system text a model is given when it plays that role (col
 docs/plans/color-team.md). `drafting/prompts.py` reads each file with `role("<name>")`. A file holds the text exactly,
 ending in one newline that the reader drops; `{company_name}` and the other braces are filled in when a prompt is built.
 
-The wording came over unchanged from the reference pipeline's prompts, apart from the dashes. Do not edit it here:
-propose prompt changes in docs/WRITER_FINDINGS.md (W4). `tests/test_drafting_prompts.py` compares every text with the
-reference, and `tests/test_drafting_roles.py` checks that each file is here and read.
+Eleven texts came over unchanged from the reference pipeline's prompts, apart from the dashes: every file below except
+`editor.md` and `pink-team.md`, which are Velocity's own. Do not edit the reference wording here: propose prompt changes
+in docs/WRITER_FINDINGS.md (W4). `tests/test_drafting_prompts.py` compares those eleven with the reference, and
+`tests/test_drafting_roles.py` checks that each file is here and read.
 
 | File | Role | Where it runs | Color team gate it will serve |
 |---|---|---|---|
@@ -22,6 +23,7 @@ reference, and `tests/test_drafting_roles.py` checks that each file is here and 
 | `compliance-reviewer.md` | the submission-readiness checklist | the command-line pipeline | White glove |
 | `formatter.md` | the markdown formatter | the command-line pipeline | White glove |
 | `editor.md` | cutting a draft to its page budget | the page budget pass (`drafting/write.py`) | White glove |
+| `pink-team.md` | the Pink team's review of the plan: every requirement has a home, every section fits its pages, every theme sits where it is scored | the end of Outline (`drafting/write.py` pink_team; PRO-904) | Pink team |
 
 The workspace's other steps (Discovery, Opportunity summary, Alignment, Go or no-go, Reviews and the Submit gate) build
 their system text in `drafting/steps.py` system_prompt from the proposal skills in `drafting/skills/`; they move to role

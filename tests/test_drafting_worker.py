@@ -24,6 +24,7 @@ REPLIES = {
                                         "format": {"font": "Arial", "size": 11}}),
     "go or no-go brief": f'# Go or no-go brief\nGo.\n{FENCE}json\n{{"key_points": ["Go"], "fit": "Strong fit", "recommendation": "go"}}\n{FENCE}',
     "building outline": f'# Outline\n## 1. Technical Approach\n{FENCE}json\n{{"key_points": ["One section"], "sections": []}}\n{FENCE}',
+    "pink team review": f'# Pink team review\nPass.\n{FENCE}json\n{{"verdict": "pass", "gaps": []}}\n{FENCE}',
     "drafting response": "# White paper\n\nEcho C2 runs offline " + chr(0x2014) + " on laptops. [NEEDS INPUT: rates]",
     "compliance check": "## 1. Keywords\n- ok\n---CORRECTED DRAFT---\n# White paper v2",
     "building checklist": "# Checklist\n- [ ] rates",
