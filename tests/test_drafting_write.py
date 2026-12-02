@@ -202,6 +202,29 @@ def test_a_pink_team_reply_without_a_verdict_says_to_read_the_review(ledger_db: 
     assert "- Pink team: read its review; it gave no verdict the dashboard could read" in result.summary
 
 
+def test_the_pink_team_moves_the_review_stage_to_pink_team(ledger_db: str, tmp_path: Path) -> None:
+    """Color team plan, step 4 (PRO-907): a built gate's finished review moves the draft's review stage to its gate,
+    as the owner would by hand, with a line in the history and one on the card."""
+    ctx = _context(tmp_path, Model(), "outline", EARLIER)
+    result = write.outline(ctx)
+    assert lq.get_pursuit(ctx.pursuit["id"])["review_stage"] == "pink"
+    last = lq.pursuit_events(ctx.pursuit["id"])[-1]
+    assert (last["who"], last["kind"], last["text"]) == (lq.WORKER, "stage", "Review stage: Pink team")
+    assert "- Review stage moved to Pink team" in result.summary.splitlines()
+
+
+@pytest.mark.parametrize("before, after", [("blue", "pink"), ("pink", "pink"), ("red", "red"), ("white_glove", "white_glove")])
+def test_a_gate_only_moves_the_review_stage_forward(ledger_db: str, tmp_path: Path, before: str, after: str) -> None:
+    """A stage at the gate or later stays where the owner put it, with no second line in the history."""
+    ctx = _context(tmp_path, Model(), "outline", EARLIER)
+    lq.set_review_stage(ctx.pursuit["id"], before, "David Wood")
+    result = write.outline(ctx)
+    assert lq.get_pursuit(ctx.pursuit["id"])["review_stage"] == after
+    movers = [e["who"] for e in lq.pursuit_events(ctx.pursuit["id"]) if e["kind"] == "stage"]
+    assert movers == (["David Wood", lq.WORKER] if after != before else ["David Wood"])
+    assert ("- Review stage moved to Pink team" in result.summary.splitlines()) == (after != before)
+
+
 def test_the_first_draft_follows_the_outline_and_counts_its_placeholders(ledger_db: str, tmp_path: Path) -> None:
     model = Model()
     ctx = _context(tmp_path, model, "draft", {**EARLIER, "outline.md": "# Proposal outline\n## 1. Technical Approach"})

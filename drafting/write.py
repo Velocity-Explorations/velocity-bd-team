@@ -204,7 +204,8 @@ def pink_team(ctx: StepContext, outline: str) -> tuple[dict[str, str], dict[str,
     """Color team plan, step 2 (PRO-904): the Pink team reads the plan, not prose, before anyone writes: every
     requirement has a home, every section fits its share of the page limit, every theme sits where it is scored. Its
     review is saved beside the outline, with its verdict, its gaps and the card's summary lines. The owner still
-    approves the outline, and the draft's review stage stays theirs to move (David, 2 Dec 2026)."""
+    approves the outline (David, 2 Dec 2026); since step 4 the review also moves the draft's review stage forward to
+    Pink team (gate_reached)."""
     system = PINK_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
     requirements = ctx.earlier("requirements.md", 25_000).strip() or "(no requirements analysis was saved)"
     user = f"THE OUTLINE\n{outline.strip()}\n\nTHE REQUIREMENTS ANALYSIS\n{requirements}"
@@ -226,6 +227,17 @@ def pink_team(ctx: StepContext, outline: str) -> tuple[dict[str, str], dict[str,
     else:
         lines = ["- Pink team: read its review; it gave no verdict the dashboard could read"]
     return saved, {"verdict": verdict, "gaps": gaps}, "\n".join(lines)
+
+
+def gate_reached(pursuit_id: int, stage: str) -> str:
+    """Color team plan, step 4 (PRO-907): a built gate that finishes its review moves the draft's review stage to its
+    gate, as the owner would by hand, with the worker's line in the history. Only forward: a stage already at this
+    gate or later stays where the owner put it. Returns the card's line when the stage moved."""
+    now = (lq.get_pursuit(pursuit_id) or {}).get("review_stage")
+    if now in lq.REVIEW_STAGES and lq.REVIEW_STAGES.index(now) >= lq.REVIEW_STAGES.index(stage):
+        return ""
+    return (f"- Review stage moved to {lq.REVIEW_STAGE_LABELS[stage]}"
+            if lq.set_review_stage(pursuit_id, stage, lq.WORKER) else "")
 
 
 def _headings(text: str) -> int:
@@ -489,7 +501,8 @@ def outline(ctx: StepContext) -> StepResult:
     document, data = split_reply(reply)
     saved = ctx.save("outline.md", document or reply, "Outline")
     pink_saved, pink, pink_lines = pink_team(ctx, document or reply)
-    summary = "\n".join(part for part in (points(data, document), f"- {bids.line}", pink_lines) if part)
+    stage_line = gate_reached(ctx.pursuit["id"], "pink")
+    summary = "\n".join(part for part in (points(data, document), f"- {bids.line}", pink_lines, stage_line) if part)
     sections = [{**s, "writer": writer_of(s)} for s in _sections(data.get("sections"))]   # as the card shows them (PRO-906)
     return StepResult(summary=summary, files=[saved, pink_saved, *bid_files],
                       content={"document": document, "sections": sections,
