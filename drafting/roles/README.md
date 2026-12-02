@@ -5,7 +5,7 @@ docs/plans/color-team.md). `drafting/prompts.py` reads each file with `role("<na
 ending in one newline that the reader drops; `{company_name}` and the other braces are filled in when a prompt is built.
 
 Eleven texts came over unchanged from the reference pipeline's prompts, apart from the dashes: every file below except
-`editor.md`, `pink-team.md`, `blue-team.md` and the three volume writers, which are Velocity's own. Do not edit the reference wording
+`editor.md`, `pink-team.md`, `blue-team.md`, `white-glove.md` and the three volume writers, which are Velocity's own. Do not edit the reference wording
 here: propose prompt changes in docs/WRITER_FINDINGS.md (W4). A volume writer's file is added after the reference
 proposal writer's text, so each writer keeps the reference's drafting rules and adds its own part. `tests/test_drafting_prompts.py` compares those eleven with the reference, and
 `tests/test_drafting_roles.py` checks that each file is here and read.
@@ -26,6 +26,7 @@ proposal writer's text, so each writer keeps the reference's drafting rules and 
 | `editor.md` | cutting a draft to its page budget | the page budget pass (`drafting/write.py`) | White glove |
 | `blue-team.md` | the Blue team's review of the strategy: each win theme kept only when an evaluator could record it as a strength against a stated factor, with its evidence | the end of Alignment (`drafting/qualify.py` blue_team; PRO-908) | Blue team |
 | `pink-team.md` | the Pink team's review of the plan: every requirement has a home, every section fits its pages, every theme sits where it is scored | the end of Outline (`drafting/write.py` pink_team; PRO-904) | Pink team |
+| `white-glove.md` | the White glove's review of delivery: the volumes, forms, markings, format and portal steps the evaluator will receive, with the days left | the end of Final checks (`drafting/write.py` white_glove; PRO-909) | White glove |
 | `technical-writer.md` | the technical volume writer: the approach, and any section no other writer owns | First draft, when the outline gives sections to more than one writer (`drafting/write.py` volume writers; PRO-905) | Red team |
 | `management-writer.md` | the management volume writer: management, staffing, schedule, facilities | First draft, as above | Red team |
 | `past-performance-writer.md` | the past performance writer: relevant past work, from the facts and the past bids | First draft, as above | Red team |

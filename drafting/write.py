@@ -30,7 +30,8 @@ from typing import Any
 
 from drafting import llm, past_bids, pipeline, prompts, scan, slop_gate
 from drafting.company import profile
-from drafting.inputs import builds_on_text, draft_inputs, hoverslam_bid
+from drafting.dates import deadline_day
+from drafting.inputs import builds_on_text, call_facts, draft_inputs, hoverslam_bid
 from drafting.phases import Phase
 from drafting.prompts import Prompt
 from drafting.steps import (FACT_POINTER, OTHER_NOTE, PLACEHOLDER, StepContext, StepResult, bullets, count_dashes, fix_dashes,
@@ -806,6 +807,61 @@ def _recheck(ctx: StepContext, path: Path, budget: Budget | None) -> tuple[dict[
     return _check(name, True, "every check from step 7 passes on the final version", "passed"), saved
 
 
+WHITE_GLOVE_SYSTEM = prompts.role("white-glove")   # the White glove's pass at the end of Final checks (drafting/roles/)
+WHITE_GLOVE_TOKENS = 6000
+
+
+def _time_left(ctx: StepContext) -> tuple[int | None, str]:
+    """Days from today to the deadline, and the line the White glove reads, with the internal submit-by date."""
+    deadline = deadline_day(ctx.record.call.get("due_date"))
+    days = (deadline - ctx.today).days if deadline else None
+    try:
+        submit_by = json.loads(ctx.pursuit.get("target_dates") or "{}").get("submit_by")
+    except ValueError:
+        submit_by = None
+    head = ("the deadline is not a date" if deadline is None or days is None
+            else f"the deadline, {deadline.isoformat()}, has passed" if days < 0
+            else f"{days} {'day' if days == 1 else 'days'} to the deadline, {deadline.isoformat()}")
+    return days, f"TIME LEFT: {head}" + (f"; the internal submit-by date is {submit_by}" if submit_by else "") + "."
+
+
+def white_glove(ctx: StepContext, final_text: str) -> tuple[dict[str, Any], dict[str, str] | None, dict[str, Any] | None]:
+    """Color team gate 7 (PRO-909): the White glove reads the final version the way the government will receive it,
+    against the call's rules for volumes, forms, markings, format and delivery, with the days left, and says what to
+    fix before submitting and the portal's steps. Returns its check for Final checks, its file, and what it found;
+    a pass that fails reports that it did not run, and Final checks stands. The submission stays with a person."""
+    name = "White glove review"
+    days, time_left = _time_left(ctx)
+    checklist = "\n".join(f"- [{'x' if i['done'] else ' '}] {i['text']}" + (f", {i['owner']}" if i["owner"] else "")
+                          + (f", due {i['due_date']}" if i["due_date"] else "") for i in lq.checklist(ctx.pursuit["id"]))
+    system = WHITE_GLOVE_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
+    user = "\n\n".join([time_left, f"THE FINAL VERSION\n{final_text.strip()}",
+                        f"THE REQUIREMENTS ANALYSIS\n{ctx.earlier('requirements.md', 25_000).strip() or '(none saved)'}",
+                        f"THE SUBMISSION CHECKLIST\n{checklist or '(no checklist yet)'}", call_facts(ctx.record, ctx.today)])
+    try:
+        reply = ctx.ask(Prompt(system, user), "white glove review", WHITE_GLOVE_TOKENS)
+    except llm.PhaseError as exc:
+        return _check(name, None, f"did not run: {str(exc)[:200]}", "not run"), None, None
+    document, data = split_reply(reply)
+    saved = ctx.save("white_glove_review.md", document or reply, name)
+    findings = [{"item": str(f.get("item") or "").strip(), "fix": str(f.get("fix") or "").strip()}
+                for f in data.get("findings") or [] if isinstance(f, dict) and str(f.get("item") or "").strip()]
+    said = str(data.get("verdict") or "").strip().lower()
+    verdict = "fixes" if findings else "ready" if said == "ready" else "unread"
+    when = ("" if days is None else "; the deadline has passed" if days < 0
+            else f"; {days} {'day' if days == 1 else 'days'} to the deadline")
+    if verdict == "ready":
+        check = _check(name, True, f"nothing to fix before submitting{when}; the review is white_glove_review.md", "ready")
+    elif verdict == "fixes":
+        named = "; ".join(f["item"] for f in findings[:3]) + ("; and more" if len(findings) > 3 else "")
+        check = _check(name, False, f"{len(findings)} to fix before submitting: {named}{when}; the review is "
+                       "white_glove_review.md", f"{len(findings)} to fix")
+    else:
+        check = _check(name, None, f"read its review; it gave no verdict the dashboard could read{when}", "read it")
+    return check, saved, {"verdict": verdict, "findings": findings, "portal_steps": strings(data.get("portal_steps")),
+                          "days_left": days}
+
+
 def _final_checklist(ctx: StepContext, counts: dict[str, int]) -> None:
     """What is left to fill joins the checklist for the owner, due by the internal submit-by date (PW13)."""
     try:
@@ -820,7 +876,9 @@ def _final_checklist(ctx: StepContext, counts: dict[str, int]) -> None:
 def final(ctx: StepContext) -> StepResult:
     """Step 9 (PW13): Draft v3 with the decided changes, the readiness checklist, the formatting pass, the opening held
     for a person to write, the dashes replaced, the compliance check once more, and the AI slop check's verdict on
-    the final version; then the eight checks in words, the open placeholders, and the checklist updated."""
+    the final version; then the White glove's review of what the evaluator will receive, which moves the review stage
+    forward to White glove (PRO-909); then the nine checks in words, the open placeholders, and the checklist
+    updated."""
     current, applied, missed = _apply_changes(ctx)
     budget = page_budget(ctx)
     current, tightened = _tighten(ctx, budget, current)
@@ -848,10 +906,13 @@ def final(ctx: StepContext) -> StepResult:
         files.append(ctx.entry("slop_report.md", "AI slop check report"))
     if report:
         files.append(report)
-    notes, facts_line = _facts_used(ctx, document, "final", "final version")
-    files += [notes] if notes else []
     counts = placeholder_counts(document)
     _final_checklist(ctx, counts)
+    glove_check, glove_file, glove = white_glove(ctx, document)   # color team gate 7 (PRO-909)
+    files += [glove_file] if glove_file else []
+    notes, facts_line = _facts_used(ctx, document, "final", "final version")
+    files += [notes] if notes else []
+    stage_line = gate_reached(ctx.pursuit["id"], "white_glove") if glove else ""
     left = sum(counts.values())
     dashes_left = count_dashes(document)
     found = [f"{n} {kind if kind != 'other' else 'other bracketed notes'}" for kind, n in counts.items() if n]
@@ -866,6 +927,7 @@ def final(ctx: StepContext) -> StepResult:
                ("ready" if slop["ready"] else "not ready") if slop["scan_id"] else "not run"),
         _check("Submission package check", None, "Runs once Drive is set up: file format, names, size limits, markings, PDF "
                "fonts and page count", "not run"),
+        glove_check,
         checklist_check(lq.checklist(ctx.pursuit["id"])),
         _check("Final version saved", True, "draft_final.md and its Word file; the numbered drafts are kept", "saved"),
     ]
@@ -877,13 +939,15 @@ def final(ctx: StepContext) -> StepResult:
         lines.append(f"{dashes} {'dash' if dashes == 1 else 'dashes'} replaced")
     if tightened:
         lines.append(tightened)
+    if stage_line:
+        lines.append(stage_line.removeprefix("- "))
     lines.append(facts_line)
     passed = sum(1 for c in checks if c["ok"])
     lines.insert(0, f"{passed} of {len(checks)} final checks passed")
     return StepResult(summary=bullets(lines, limit=8), files=files,
                       content={"document": document, "verdict": verdict, "ready": bool(slop["ready"]), "band": slop["band"],
                                "open_placeholders": slop["placeholders"], "person_writes": person_writes, "dashes_fixed": dashes,
-                               "changes_applied": applied, "changes_missed": missed, "checks": checks,
+                               "changes_applied": applied, "changes_missed": missed, "checks": checks, "white_glove": glove,
                                "placeholders": placeholder_list(document), "question": QUESTIONS["final"]})
 
 

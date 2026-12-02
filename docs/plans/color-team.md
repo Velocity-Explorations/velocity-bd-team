@@ -3,9 +3,9 @@
 Proposal, 18 Nov 2026; rewritten on 2 Dec 2026 to follow Shaun's color team white paper (PRO-890). What is built: the
 review stage on each draft (spec RS1, Proposals, Drafting), which its owner sets by hand and which follows these seven
 gates in this order, and the four steps below: each role's text in its own file, the Pink team's review of the outline,
-the volume writers of the First draft, and a built gate moving the review stage; and the Blue team's review at the end
-of Alignment (gate 1, PRO-908). The other gates' agents are not built
-yet.
+the volume writers of the First draft, and a built gate moving the review stage; the Blue team's review at the end of
+Alignment (gate 1, PRO-908); and the White glove's review at the end of Final checks (gate 7, PRO-909). The Black hat,
+Red team, Green team and Gold team agents are not built yet.
 
 On 2 Dec 2026 David chose Shaun's white paper on Shipley-style color reviews as the guide for the color team review
 process and for each color team agent. The paper stays outside this public repo; this plan restates its gates in our
@@ -40,9 +40,9 @@ Most steps are one model call whose system prompt already names a role: a senior
 capture manager, a proposal writer, the evaluators, a compliance reviewer. Since 2 Dec 2026 the twelve role texts the
 code held live in `drafting/roles/`, one file each (PRO-903); Alignment ends with the Blue team's review (PRO-908);
 the Outline ends with the Pink team's review (PRO-904); and the First draft is written by three volume writers when
-the outline gives them sections (PRO-905). So the roles exist in words, and one Writer still plays them all in turn.
-Only the Blue team, the Pink team and the volume writers have a checklist
-of their own, and no role keeps what it learned on the last pursuit.
+the outline gives them sections (PRO-905); and Final checks ends with the White glove's review (PRO-909). So the roles
+exist in words, and one Writer still plays them all in turn. Only the Blue team, the Pink team, the White glove and the
+volume writers have a checklist of their own, and no role keeps what it learned on the last pursuit.
 
 ## The seven gates
 
@@ -149,6 +149,11 @@ portal needs to finish, done early enough to fix what it finds.
 **It hands on:** the final findings, the portal's steps and the time left before closing.
 
 **In the workspace:** Final checks (step 10) and the Submit gate (step 11), where Mark submitted records the confirmation.
+**Built** on 2 Dec 2026 (PRO-909) as a pass at the end of Final checks (`drafting/roles/white-glove.md`, `drafting/write.py`
+white_glove). It reads the final version, the requirements analysis, the live checklist, the call and the days left,
+and its review sits beside the final version. Its result is Final checks' ninth check, what to fix before submitting
+with the days left, and it moves the review stage forward to White glove. A pass that fails reports that it did not run,
+and Final checks stands.
 
 **Stays with a person:** the submission itself, which speaks for Velocity to the government.
 
