@@ -32,6 +32,7 @@ ROLE_TEXTS = {
     "management-writer": lambda: write.WRITER_ROLES["management"],
     "past-performance-writer": lambda: write.WRITER_ROLES["past performance"],
     "blue-team": lambda: qualify.BLUE_SYSTEM,   # the Blue team's pass at the end of Alignment (PRO-908)
+    "white-glove": lambda: write.WHITE_GLOVE_SYSTEM,   # the White glove's pass at the end of Final checks (PRO-909)
 }
 
 

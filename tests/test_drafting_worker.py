@@ -31,6 +31,7 @@ REPLIES = {
     "building checklist": "# Checklist\n- [ ] rates",
     "formatting document": "# White paper, final\n\nBody.",
     "final compliance re-check": "## 1. Keywords\n- ok",
+    "white glove review": f'# White glove review\nReady.\n{FENCE}json\n{{"verdict": "ready", "findings": [], "portal_steps": []}}\n{FENCE}',
     "submission packet": f'# Submission packet\nEmail it.\n{FENCE}json\n{{"key_points": ["Email"], "files": [{{"file": "PDF", "slot": "email"}}]}}\n{FENCE}',
 }
 

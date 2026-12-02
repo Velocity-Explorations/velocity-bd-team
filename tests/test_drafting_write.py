@@ -51,7 +51,18 @@ Two gaps.
                              {{"requirement": "Data rights", "section": "1. Technical Approach", "why": "Not placed where it is scored"}},
                              {{"requirement": "", "section": "x", "why": "dropped: no requirement"}}]}}
 {FENCE}"""
-REPLIES = {"building outline": OUTLINE, "pink team review": PINK, "drafting response": DRAFT, "compliance check": COMPLIANCE,
+WHITE_GLOVE = f"""# White glove review
+
+Two to fix.
+
+{FENCE}json
+{{"verdict": "fixes", "findings": [{{"item": "No distribution statement on the cover", "fix": "Add the statement the call names"}},
+                                  {{"item": "The file name does not follow the portal's rule", "fix": "Rename it to the topic number"}},
+                                  {{"item": "", "fix": "dropped: no item"}}],
+  "portal_steps": ["Sign in to the portal", "Upload the PDF", ""]}}
+{FENCE}"""
+REPLIES = {"building outline": OUTLINE, "pink team review": PINK, "white glove review": WHITE_GLOVE,
+           "drafting response": DRAFT, "compliance check": COMPLIANCE,
            "building checklist": "# Checklist\n- [ ] rates", "formatting document": FINAL,
            "framing the opening": "PLACE 1:\n- the customer's problem\n- our discriminator", "submission packet": PACKET,
            "final compliance re-check": "## 1. Keyword Verification\n- ❌ edge AI paraphrased\n- ⚠️ check CDIF"}
@@ -494,8 +505,59 @@ def test_final_checks_polish_hold_the_opening_fix_dashes_and_scan(ledger_db: str
     assert result.content["verdict"] == "Not ready: 1 PERSON WRITES; band clean (provisional)"
     assert (result.content["ready"], result.content["dashes_fixed"], result.content["person_writes"]) == (False, 1, 1)
     assert [f["name"] for f in result.files] == ["Final version", "Submission readiness checklist", "AI slop check report",
-                                                 "Final compliance re-check", "Facts used, final version"]
+                                                 "Final compliance re-check", "White glove review", "Facts used, final version"]
     assert "written by AI" not in json.dumps(result.content)
+
+
+def test_final_checks_end_with_a_white_glove_review_of_what_the_evaluator_will_receive(ledger_db: str, tmp_path: Path) -> None:
+    """Color team gate 7 (PRO-909): the White glove reads the final version against the call's delivery rules, with the
+    days left, and says what to fix before submitting; its check sits beside the Drive one, and the review stage moves
+    forward to White glove."""
+    model = Model()
+    ctx = _context(tmp_path, model, "final", {**EARLIER, "outline.md": "# Outline", "draft_v3.md": "# Edge AI white paper v3"},
+                   target_dates={"submit_by": "2026-11-30"})
+    lq.save_checklist(ctx.pursuit["id"], [{"part": "documents", "text": "White paper PDF", "done": True}], "requirements")
+    result = write.final(ctx)
+    check = next(c for c in result.content["checks"] if c["check"] == "White glove review")
+    assert (check["ok"], check["result"]) == (False, "2 to fix")
+    assert check["detail"] == ("2 to fix before submitting: No distribution statement on the cover; The file name does not "
+                               "follow the portal's rule; 3 days to the deadline; the review is white_glove_review.md")
+    assert result.content["white_glove"] == {
+        "verdict": "fixes", "days_left": 3, "portal_steps": ["Sign in to the portal", "Upload the PDF"],
+        "findings": [{"item": "No distribution statement on the cover", "fix": "Add the statement the call names"},
+                     {"item": "The file name does not follow the portal's rule", "fix": "Rename it to the topic number"}]}
+    assert (ctx.work_dir / "white_glove_review.md").read_text(encoding="utf-8").startswith("# White glove review")
+    system, user = model.prompt("white glove review")
+    assert "White glove" in system and "{company_name}" not in system
+    assert "TIME LEFT: 3 days to the deadline, 2026-12-01; the internal submit-by date is 2026-11-30." in user
+    for expected in ("[PERSON WRITES:", "KEYWORDS: edge AI", "- [x] White paper PDF", "Edge AI for C2"):
+        assert expected in user, expected
+    assert steps.count_dashes(system + user) == 0
+    assert lq.get_pursuit(ctx.pursuit["id"])["review_stage"] == "white_glove"
+    assert "- Review stage moved to White glove" in result.summary.splitlines()
+
+
+def test_a_ready_package_passes_the_white_glove(ledger_db: str, tmp_path: Path) -> None:
+    ready = f'# White glove review\n\nReady.\n\n{FENCE}json\n{{"verdict": "ready", "findings": [], "portal_steps": []}}\n{FENCE}'
+
+    class Ready(Model):
+        def __call__(self, prompt: Prompt, label: str, max_tokens: int) -> str:
+            return ready if label == "white glove review" else super().__call__(prompt, label, max_tokens)
+
+    ctx = _context(tmp_path, Ready(), "final", {**EARLIER, "outline.md": "# Outline", "draft_v3.md": "# Edge AI white paper v3"})
+    check = next(c for c in write.final(ctx).content["checks"] if c["check"] == "White glove review")
+    assert (check["ok"], check["result"]) == (True, "ready")
+    assert check["detail"] == "nothing to fix before submitting; 3 days to the deadline; the review is white_glove_review.md"
+
+
+def test_a_white_glove_that_fails_leaves_final_checks_standing(ledger_db: str, tmp_path: Path) -> None:
+    ctx = _context(tmp_path, Model(fail={"white glove review"}), "final",
+                   {**EARLIER, "outline.md": "# Outline", "draft_v3.md": "# Edge AI white paper v3"})
+    result = write.final(ctx)
+    check = next(c for c in result.content["checks"] if c["check"] == "White glove review")
+    assert (check["ok"], check["result"]) == (None, "not run") and check["detail"].startswith("did not run:")
+    assert result.content["white_glove"] is None and (ctx.work_dir / "draft_final.md").exists()
+    assert lq.get_pursuit(ctx.pursuit["id"])["review_stage"] is None   # no review, no move
 
 
 def test_final_checks_apply_the_owners_decided_changes_first(ledger_db: str, tmp_path: Path) -> None:
@@ -606,7 +668,7 @@ def test_a_company_fact_the_files_lack_is_a_counted_placeholder() -> None:
     assert [(p["kind"], p["line"]) for p in write.placeholder_list(text)] == [("NEEDS FACT", 1), ("NEEDS INPUT", 1), ("other", 2)]
 
 
-def test_final_checks_report_eight_checks_in_words(ledger_db: str, tmp_path: Path) -> None:
+def test_final_checks_report_nine_checks_in_words(ledger_db: str, tmp_path: Path) -> None:
     model = Model()
     ctx = _context(tmp_path, model, "final", {**EARLIER, "outline.md": "# Outline", "draft_v3.md": "# Edge AI white paper v3"},
                    target_dates={"submit_by": "2026-11-30"})
@@ -621,6 +683,7 @@ def test_final_checks_report_eight_checks_in_words(ledger_db: str, tmp_path: Pat
         ("Placeholder sweep", "1 left", False),
         ("AI slop check, final pass", "not ready", False),
         ("Submission package check", "not run", None),
+        ("White glove review", "2 to fix", False),   # color team gate 7 (PRO-909)
         ("Checklist updated", "updated", True),
         ("Final version saved", "saved", True),
     ]
@@ -656,7 +719,7 @@ def test_a_failed_compliance_re_check_says_so_and_the_other_checks_stand(ledger_
     recheck = next(c for c in result.content["checks"] if c["check"] == "Final compliance re-check")
     assert (recheck["result"], recheck["ok"]) == ("not run", None)
     assert recheck["detail"] == "did not run: final compliance re-check: the model refused this request"
-    assert len(result.content["checks"]) == 8
+    assert len(result.content["checks"]) == 9   # with the White glove review (PRO-909)
 
 
 BODY = "# Edge AI white paper v3\n\nThe opening.\n\n## 1. Approach\n\n" + "\n\n".join(["The approach is sound. " * 10] * 20)
