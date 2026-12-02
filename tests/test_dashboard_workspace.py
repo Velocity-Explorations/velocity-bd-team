@@ -28,7 +28,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("WORKSPACE_TESTS"),
 
 REPO = Path(__file__).resolve().parent.parent
 DASHBOARD = REPO / "dashboard"
-DB_PORT, WEB_PORT = 54329, 8002
+DB_PORT, WEB_PORT = 55329, 8002
 WEB = f"http://localhost:{WEB_PORT}"
 DB_URL = f"postgresql://postgres@127.0.0.1:{DB_PORT}/postgres"
 PEOPLE = "David Wood,Shaun Jones,Lisa Hall"
