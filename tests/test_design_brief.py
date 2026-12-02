@@ -130,3 +130,39 @@ def test_the_redesign_rows_are_in_the_spec() -> None:
     wanted |= {f"H{n}" for n in range(1, 6)} | {f"Q{n}" for n in range(13, 18)} | {f"P{n}" for n in range(1, 9)} | {"U7"}
     assert sorted(wanted - ids) == []
     assert not {"H6", "H7"} & ids, "H6 and H7 were folded into H4 and H5"
+
+
+SHAUN = DESIGN / "shaun-round"
+BOARDS = ("Main", "Overview", "Pipeline", "InProgress", "Outcomes", "Review")
+
+
+def test_shauns_round_package_has_its_parts() -> None:
+    """Shaun's round (2 Dec 2026): the handoff, its sample data warning, the assumptions and David's answers, the data
+    map, the spec updates, the build plan, the six boards with their runtime, and the screenshots."""
+    for part in ("README.md", "SAMPLE_DATA.md", "ASSUMPTIONS.md", "ANSWERS.md", "docs/data-map.md", "docs/spec-updates.md",
+                 "docs/build-plan.md", "design/bd-team.css", "design/support.js", *(f"design/{b}.dc.html" for b in BOARDS)):
+        assert (SHAUN / part).exists(), part
+    assert list((SHAUN / "screenshots").glob("*.png"))
+
+
+def test_shauns_round_rows_are_in_the_spec() -> None:
+    """Shaun's round adds the ranking (RK), the review stage (RS), the outcome measures (OC) and Fit review (FR);
+    Home keeps H1 to H5, rewritten in place."""
+    ids = set(SPEC_ID.findall(SPEC.read_text(encoding="utf-8")))
+    wanted = {f"RK{n}" for n in range(1, 7)} | {"RS1", "RS2", "OC1", "OC2", "FR1", "FR2", "FR3"}
+    assert sorted(wanted - ids) == []
+
+
+def test_review_stages_follow_the_color_team_white_paper() -> None:
+    """RS1 names the seven color team gates in the white paper's order (David, 2 Dec 2026)."""
+    row = re.search(r"^\| RS1 \|(.*)$", SPEC.read_text(encoding="utf-8"), flags=re.M)
+    assert row, "RS1 is missing"
+    gates = ["Blue team", "Black hat", "Pink team", "Red team", "Green team", "Gold team", "White glove"]
+    places = [row.group(1).find(gate) for gate in gates]
+    assert -1 not in places, dict(zip(gates, places))
+    assert places == sorted(places)
+
+
+def test_the_design_runtime_has_no_en_or_em_dash() -> None:
+    """support.js is the boards' runtime; its comments follow the writing rule like the rest of the package."""
+    assert not DASHES.search((SHAUN / "design" / "support.js").read_text(encoding="utf-8"))

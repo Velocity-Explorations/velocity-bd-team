@@ -1,0 +1,35 @@
+# Answers to the blocking assumptions
+
+David, 2 Dec 2026. Each answer replaces the "Until confirmed" column of [ASSUMPTIONS.md](ASSUMPTIONS.md) for its
+IDs, and the spec ([dashboard-design-spec.md](../dashboard-design-spec.md)) is rewritten to match. The Default
+assumptions are built as written and named in the pull request that relies on them.
+
+| ID | Answer |
+| --- | --- |
+| A2 | Option A: three content cards. |
+| A3 | Home records nothing. The Top 10 table, its Decide menus and its Good pick ratings leave Home. |
+| A4 | Top 10 to watch leaves Home; /brief keeps it. |
+| A8 | Calls, Top 10 becomes the live ranking. The Monday brief, its Slack post and /brief keep the brief's frozen list. |
+| A10 | One mapping table, David's interim grouping, which Shaun refines. Proposals: Solicitation, SBIR Phase I, SBIR Direct to Phase II, STTR Phase I, STTR Direct to Phase II, SBIR/STTR solicitation, OTA Prototype, FAR Acquisition, Challenge, and RFP, CSO, BAA, OTA. RFIs: RFI, Sources sought, Market Research. Events: Industry day, Webinar, Conference, Event. No group, ranked under All only: Presolicitation, Special notice, SBIR cycle, STTR cycle. |
+| A15, A28 | One new table holds both the rank feedback and the Fit review ratings: one row per call, person and kind. |
+| A18 | The stages follow Shaun's color team white paper, which David chose as the guide for the color team review process and its agents, in its order: Blue team, Black hat, Pink team, Red team, Green team, Gold team, White glove. Submitted is the pursuit's state, recorded by Mark submitted at the Submit gate, not a stage. |
+| A22 | No dollar figure anywhere until a value source exists. |
+| A23 | No answer is a submission past its result expected by date with no result, or a Register row with no outcome 90 days after it went in. One "won", with no split into contract to come and contracted. |
+| A24 | Win rate stays won over won plus lost; no answer does not count as lost. |
+| A25 | Started, not finished counts only drafts closed with Stop; a no-go does not count. |
+| Not listed | Automation's Top 10 reviews page stays, for past weeks' pick ratings. New ratings happen in Fit review. |
+
+Process: each pull request gets its own Linear ticket once the BD Automation project's Slack link is off. Ledger
+changes go through the Coordinator: whoever builds this round writes the Coordinator issue and the migration pull
+request, and David approves before the live ledger changes.
+
+## Where the code differs from this package
+
+- A20 and the data map: closing a pursuit exists only in `ledger/queries.py` (`close_pursuit`). The dashboard has no
+  Stop or close action yet, so the Drafting pull request adds one that mirrors it. No schema change.
+- SAMPLE_DATA.md, rule 3: the dashboard's tests do not use SQLite. Its unit tests run on pure functions
+  (`node --test`), and its browser tests start a throwaway Postgres in Docker. The Python ledger tests use SQLite.
+- A3 and A15 refer to A18 where they mean A28.
+- A10's list misses most of the types the portals write; the answer above covers the types open on 2 Dec.
+- The spec's N1 said Automation opens on Agent update requests; the app opens on Fit ratings (David, 9 Nov), as A6
+  says.
