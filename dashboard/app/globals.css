@@ -3331,6 +3331,148 @@ a.content-card__label:hover {
   margin-top: 6px;
 }
 
+/* ------------------------------------------------------------------ Automation, Fit review
+   Shaun's round (FR1 to FR3, PRO-898): one call at a time beside the week's counts and the disagreements, in the
+   with-side layout Results uses. */
+.fit-review .main-col > .content-card {
+  margin-bottom: 0;
+}
+
+.fit-call .call-with-logo {
+  margin-bottom: 12px;
+}
+
+.fit-call .call-title {
+  font: var(--type-dialog);
+}
+
+.fit-call-summary {
+  margin: 0 0 14px;
+  max-width: 60rem;
+  font: var(--type-body);
+  color: var(--ink-2);
+}
+
+.fit-facts {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  margin: 0 -14px 14px;
+  border-top: 1px solid var(--card-band-line);
+  border-bottom: 1px solid var(--card-band-line);
+}
+
+.fit-facts > div {
+  padding: 10px 14px;
+}
+
+.fit-facts > div + div {
+  border-left: 1px solid var(--card-band-line);
+}
+
+.fit-facts .why-parts {
+  margin: 0;
+  padding-left: 18px;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
+.fit-form {
+  display: grid;
+  gap: 14px;
+  max-width: 44rem;
+}
+
+.fit-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fit-choices legend {
+  width: 100%;
+}
+
+.fit-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-height);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--field);
+  color: var(--ink-2);
+  font: var(--type-small);
+  cursor: pointer;
+}
+
+.fit-choice:hover {
+  border-color: var(--line-hover);
+  color: var(--ink);
+}
+
+.fit-choice:has(input:checked) {
+  border-color: var(--tone-line);
+  background: var(--tone-wash);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.fit-choice:has(input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.fit-form textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.fit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fit-week .stat-cells {
+  margin-bottom: -14px;
+  border-bottom: 0;
+}
+
+.content-card__body ul.fit-against {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fit-against li {
+  padding-top: 10px;
+  border-top: 1px solid var(--card-band-line);
+}
+
+.fit-against .meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.fit-against p {
+  margin: 4px 0 0;
+  font: var(--type-small);
+}
+
+.fit-disagreements .content-card__body > p.muted:first-child {
+  font: var(--type-small);
+}
+
 td.draft-cell {
   min-width: 11rem;
 }

@@ -266,7 +266,7 @@ of the fit ratings reads it; nothing changes a score by it. Added by `023_review
 | given_by | TEXT, not null | the person signed in, as in `decisions.decided_by` | same |
 | kind | TEXT, not null | `rank` (a note on the call's rank) or `fit` (a rating of its fit) | same |
 | rating | TEXT | on `fit` rows, `good_fit`, `not_a_fit` or `unsure`; NULL on `rank` rows | same |
-| note | TEXT | the note on a `rank` row (required) or the reason on a `fit` row (optional); at most 2,000 characters | same |
+| note | TEXT | the note on a `rank` row (required) or the reason on a `fit` row (Fit review asks for one; the ledger allows none); at most 2,000 characters | same |
 | week_of | TEXT date, not null | `YYYY-MM-DD`, the Monday of the week it was given | same |
 | given_at | TEXT timestamp, not null | when the person last gave it | same |
 

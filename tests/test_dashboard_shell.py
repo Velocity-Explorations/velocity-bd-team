@@ -38,6 +38,7 @@ SECTION_OF = {
     "/runs?view=problems": "Automation",
     "/judges": "Automation",
     "/fit": "Automation",
+    "/fit-review": "Automation",
 }
 CARD_PAGES = {
     "/review": "Needs review",
@@ -54,6 +55,7 @@ CARD_PAGES = {
     "/runs?view=problems": "Scan problems",
     "/judges": "Judges agree",
     "/fit": "Fit ratings",
+    "/fit-review": "Fit review",
 }
 COUNT_LABEL = re.compile(r"^\d+ (waiting for you|to draft, ready for you or overdue|requests? waiting)$")
 

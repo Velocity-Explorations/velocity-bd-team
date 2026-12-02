@@ -1,4 +1,4 @@
-"""Automation's six views and the past weekly briefs (PRO-573): six cards in order, Scans' sortable
+"""Automation's views and the past weekly briefs (PRO-573): eight cards in order, Fit review first since 2 Dec (FR3), Scans' sortable
 Started column and Portals filter, and the briefs page's way back to Home and its boards' links.
 
 These only read, never write to the ledger. Name a serving dashboard in DASHBOARD_TEST_URL; without it
@@ -32,11 +32,11 @@ def open_page(page: Any, path: str) -> None:
     page.wait_for_timeout(300)
 
 
-def test_automation_has_seven_cards_in_order(page: Any) -> None:
+def test_automation_has_eight_cards_in_order(page: Any) -> None:
     open_page(page, "/requests")
     labels = [t.strip().lower() for t in page.locator(".view-cards .vt-card__label").all_inner_texts()]
-    assert labels == ["fit ratings", "top 10 reviews", "agent update requests", "decided requests", "scans", "scan problems",
-                      "judges agree"]   # Top 10 reviews since 18 Nov 2026 (Task 5)
+    assert labels == ["fit review", "fit ratings", "top 10 reviews", "agent update requests", "decided requests", "scans",
+                      "scan problems", "judges agree"]   # Top 10 reviews since 18 Nov 2026 (Task 5); Fit review first since 2 Dec (FR3)
 
 
 def test_the_automation_section_opens_on_fit_ratings(page: Any) -> None:
