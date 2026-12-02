@@ -146,9 +146,9 @@ Shaun's round (spec RK1 to RK6, PRO-893) ranks calls live by fit score; the Mond
 frozen Top 10. `lib/ranking.ts` holds the rule and `lib/queries.ts` rankingCandidates reads its calls: every open
 call with a fit score, with its days left and whether it has a pursuit.
 
-- The pool (RK1): open (not flagged closed, deadline not passed), a fit score, no team decision, no pursuit, a call
-  rather than an umbrella or announcement, and more than 7 days from its deadline. A call with no deadline stays in.
-  `poolExclusion` names the reason a call is out.
+- The pool (RK1): open (not flagged closed, deadline not passed), a fit score that does not rule the call out
+  (David, 2 Dec 2026), no team decision, no pursuit, a call rather than an umbrella or announcement, and more than 7
+  days from its deadline. A call with no deadline stays in. `poolExclusion` names the reason a call is out.
 - The groups (RK2): `TYPE_GROUPS` maps the portal's type to Proposals, RFIs or Events (David's interim mapping of
   2 Dec 2026, which Shaun refines; edit that table). Presolicitations, special notices, the SBIR and STTR cycles and
   any type not listed rank under All only.

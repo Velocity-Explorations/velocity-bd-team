@@ -6,7 +6,7 @@ import {
 
 function row(id: string, fields: Partial<RankingRow> = {}): RankingRow {
   return {
-    id, type: "Solicitation", fit_score: 60, human_status: null, human_at: null, has_pursuit: false, listing: "Call",
+    id, type: "Solicitation", fit_score: 60, fit_band: "possible", human_status: null, human_at: null, has_pursuit: false, listing: "Call",
     days_left: 30, flagged_closed: false, first_seen_at: "2026-11-20T12:00:00Z", ...fields,
   };
 }
@@ -22,7 +22,9 @@ test("an open, scored, undecided call more than 7 days from its deadline is in t
 test("each pool condition alone keeps a call out, and says which", () => {
   assert.equal(poolExclusion(row("a", { flagged_closed: true })), "closed");
   assert.equal(poolExclusion(row("a", { days_left: -1 })), "closed");
-  assert.equal(poolExclusion(row("a", { fit_score: null })), "no fit score");
+  assert.equal(poolExclusion(row("a", { fit_score: null, fit_band: null })), "no fit score");
+  assert.equal(poolExclusion(row("a", { fit_score: 0, fit_band: "ruled out" })), "ruled out");   // David, 2 Dec 2026
+  assert.equal(poolExclusion(row("a", { fit_score: 12, fit_band: "weak" })), null);              // weak stays in
   for (const status of ["pursue", "not_relevant", "submitted", "dismissed"]) {
     assert.equal(poolExclusion(row("a", { human_status: status })), "decided", status);
   }

@@ -7,6 +7,7 @@ export type RankingRow = {
   id: string;
   type: string | null;
   fit_score: number | null;
+  fit_band: string | null;       // strong, possible, weak or ruled out
   human_status: string | null;   // the team's decision: pursue, not_relevant, submitted or dismissed
   human_at: string | null;
   has_pursuit: boolean;
@@ -63,7 +64,7 @@ export function typeGroup(type: string | null | undefined): TypeGroup | null {
 /** RK1: a call leaves the pool 7 days before its deadline. */
 export const DROP_DAYS = 7;
 
-export type PoolExclusion = "closed" | "no fit score" | "decided" | "has a draft" | "not a call" | "within 7 days";
+export type PoolExclusion = "closed" | "no fit score" | "ruled out" | "decided" | "has a draft" | "not a call" | "within 7 days";
 
 function notACall(row: Pick<RankingRow, "listing">): boolean {
   return row.listing === "Umbrella" || row.listing === "Announcement";
@@ -71,12 +72,14 @@ function notACall(row: Pick<RankingRow, "listing">): boolean {
 
 /**
  * RK1: why a call is out of the pool, or null when it is in. The pool is every call that is open (its portal has not
- * flagged it closed and its deadline has not passed), has a fit score, has no team decision and no pursuit, is a call
- * rather than an umbrella or announcement, and is more than 7 days from its deadline. A call with no deadline stays in.
+ * flagged it closed and its deadline has not passed), has a fit score that does not rule it out (David, 2 Dec 2026),
+ * has no team decision and no pursuit, is a call rather than an umbrella or announcement, and is more than 7 days from
+ * its deadline. A call with no deadline stays in.
  */
 export function poolExclusion(row: RankingRow): PoolExclusion | null {
   if (row.flagged_closed || (row.days_left !== null && row.days_left < 0)) return "closed";
   if (row.fit_score === null) return "no fit score";
+  if (row.fit_band === "ruled out") return "ruled out";
   if (row.human_status) return "decided";
   if (row.has_pursuit) return "has a draft";
   if (notACall(row)) return "not a call";

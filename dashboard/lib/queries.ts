@@ -559,7 +559,6 @@ export type RankingCall = RankingRow & {
   url: string | null;
   department: string | null;
   due_date: string | null;
-  fit_band: string | null;
   fit_why: string | null;
 };
 
