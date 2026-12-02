@@ -518,7 +518,7 @@ drive_link to the folder) and never changes a row people have filled in. A draft
 it in 02 Submissions at Start the draft, named with the day the draft started, and it has no Register row until the
 worker files the proposal on submission, renames the folder to the day it went in and adds the row itself
 (`drafting/drive.py`). A draft's folder belongs to a pursuit still on Proposals, Drafting and has nothing in its
-`01_submitted/`; the sync lists it among the folders with no row, which is expected. Then it reads the sheet and the folder names in 02 Submissions through the Google connectors,
+`01_submitted/`; the sync names it as a draft's folder, apart from the folders that lack a row (PRO-902). Then it reads the sheet and the folder names in 02 Submissions through the Google connectors,
 writes them to
 `data/library/register_rows.json` and `data/library/folders.json`, and runs
 

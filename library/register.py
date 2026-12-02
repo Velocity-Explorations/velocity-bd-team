@@ -22,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from ledger.queries import upsert_proposal
+from ledger.queries import pursuit_folder_names, upsert_proposal
 
 COLUMNS = ("submission_id", "title", "portal", "agency", "solicitation_id", "type", "role", "partners",
            "submitted_date", "due_date", "requested_value", "outcome", "outcome_date", "award_value",
@@ -58,11 +58,13 @@ class Report:
     problems: list[Problem] = field(default_factory=list)
     folders_without_rows: list[str] = field(default_factory=list)
     rows_without_folders: list[str] = field(default_factory=list)
+    draft_folders: list[str] = field(default_factory=list)   # a pursuit's folder: the worker adds its row on submission
 
     def lines(self) -> list[str]:
         out = [f"{self.synced} row{'' if self.synced == 1 else 's'} synced ({self.new} new), "
                f"{len(self.problems)} problem{'' if len(self.problems) == 1 else 's'}"]
         out += [f"  row {p.row} ({p.submission_id or 'no id'}): {p.reason}" for p in self.problems]
+        out += [f"Draft's folder in 02 Submissions, its row added when it is submitted: {name}" for name in self.draft_folders]
         out += [f"Folder in 02 Submissions with no Register row: {name}" for name in self.folders_without_rows]
         out += [f"Register row with no folder in 02 Submissions: {sid}" for sid in self.rows_without_folders]
         return out
@@ -142,7 +144,9 @@ def sync(header: Sequence[str], rows: Sequence[Sequence[str]], folders: Sequence
         report.synced += 1
         report.new += upsert_proposal(rec)
     ids = {rec["submission_id"] for rec in valid} | {p.submission_id for p in problems if p.submission_id}
-    report.folders_without_rows = sorted(set(folders) - ids)
+    drafts = pursuit_folder_names()   # a draft's folder has no row until the worker files the submission (PRO-902)
+    report.draft_folders = sorted((set(folders) - ids) & drafts)
+    report.folders_without_rows = sorted(set(folders) - ids - drafts)
     report.rows_without_folders = sorted(ids - set(folders))
     return report
 

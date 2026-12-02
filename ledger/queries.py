@@ -1572,6 +1572,14 @@ def drive_folder_ids() -> set[str]:
         return {r["drive_folder_id"] for r in rows(q(conn, "SELECT drive_folder_id FROM pursuits WHERE drive_folder_id IS NOT NULL"))}
 
 
+def pursuit_folder_names() -> set[str]:
+    """The names of the folders pursuits own in 02 Submissions (drive_folder_name is "02 Submissions/<name>"), so the
+    Register sync can tell a draft's folder, which has no row until the worker files it (PRO-902)."""
+    with tx() as conn:
+        found = rows(q(conn, "SELECT drive_folder_name FROM pursuits WHERE drive_folder_name IS NOT NULL"))
+    return {r["drive_folder_name"].rsplit("/", 1)[-1] for r in found if r["drive_folder_name"]}
+
+
 def save_drive_items(items: Sequence[Mapping[str, Any]]) -> int:
     """The index of the Proposal Library for Builds on, replaced whole so it mirrors the library."""
     with tx() as conn:
