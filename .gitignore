@@ -21,3 +21,8 @@ node_modules/
 
 # Claude Design's export of the company design system (9 Nov 2026). The repo is public; it stays on this PC.
 docs/design/topbar-animation/_ds/
+# The top bar concepts board runs on that export, so it stays on this PC too, with its runtime, thumbnail and logo copies.
+docs/design/topbar-animation/Top Bar Animation Concepts.dc.html
+docs/design/topbar-animation/support.js
+docs/design/topbar-animation/.thumbnail
+docs/design/topbar-animation/assets/

@@ -1,0 +1,77 @@
+/* Top bar concept 1a: Sweep
+   One soft band of ink crosses the whole bar, then rests off screen.
+   Loop 22 s. Transform only, no JS.
+   Add after the .topbar rules in dashboard/app/globals.css. */
+
+.topbar {
+  /* Map to dashboard/app/theme.css. Change the inner names if they differ. */
+  --fx-ink: var(--ink, #F5F5F5);
+  --sweep-w: 240px;
+  position: relative;
+  isolation: isolate; /* the layer paints above the ground, below the content */
+}
+
+.topbar-fx {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden; /* clip here, never on .topbar, so menus are not cut off */
+  pointer-events: none;
+  contain: strict;
+}
+
+.topbar-sweep {
+  position: absolute;
+  inset: 0;
+  animation: topbar-sweep 22s linear infinite;
+  will-change: transform;
+}
+
+.topbar-sweep::before,
+.topbar-sweep::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+/* the soft band */
+.topbar-sweep::before {
+  left: calc(-1 * var(--sweep-w));
+  width: var(--sweep-w);
+  background: linear-gradient(90deg,
+    transparent,
+    color-mix(in srgb, var(--fx-ink) 5%, transparent) 50%,
+    transparent);
+}
+
+/* the 1px scan line at its centre */
+.topbar-sweep::after {
+  left: calc(-0.5 * var(--sweep-w));
+  width: 1px;
+  background: linear-gradient(180deg,
+    transparent,
+    color-mix(in srgb, var(--fx-ink) 12%, transparent) 50%,
+    transparent);
+}
+
+/* 0% to 55%: the pass (about 12 s). 55% to 100%: rest off screen.
+   Both ends are outside the bar, so the jump back is never seen. */
+@keyframes topbar-sweep {
+  0%   { transform: translateX(0); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  55%  { transform: translateX(calc(100% + var(--sweep-w))); }
+  100% { transform: translateX(calc(100% + var(--sweep-w))); }
+}
+
+/* Pause while the tab is hidden (see topbar-visibility.ts) */
+:root[data-tab-hidden] .topbar-sweep {
+  animation-play-state: paused;
+}
+
+/* Reduced motion: the band rests in the empty stretch before Ask Grok */
+@media (prefers-reduced-motion: reduce) {
+  .topbar-sweep {
+    animation: none;
+    transform: translateX(calc(68% + var(--sweep-w) / 2));
+  }
+}

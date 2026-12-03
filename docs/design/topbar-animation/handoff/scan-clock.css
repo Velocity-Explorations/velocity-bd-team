@@ -1,0 +1,74 @@
+/* Top bar concept 1h: Scan clock
+   The foot rule fills as the next scheduled scan approaches.
+   When the Calls count rises, its badge rings once.
+   Add after the .topbar rules in dashboard/app/globals.css. */
+
+.topbar {
+  /* Map to dashboard/app/theme.css. Change the inner names if they differ. */
+  --fx-ink: var(--ink, #F5F5F5);
+  --fx-accent: var(--accent, #FFCB03);
+  --fx-rule: 2px;
+  position: relative;
+  isolation: isolate; /* effects paint above the ground, below the content */
+}
+
+/* Sits exactly on the 2px foot rule.
+   If the rule is border-bottom on .topbar, keep the negative offset.
+   If the rule is an inset shadow or a child element, use bottom: 0. */
+.topbar-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(-1 * var(--fx-rule));
+  height: var(--fx-rule);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1; /* behind all bar content, including the open section's underline */
+}
+
+.topbar-scan-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: color-mix(in srgb, var(--fx-ink) 28%, transparent);
+  animation-name: topbar-scan-fill;
+  animation-timing-function: linear;
+  animation-iteration-count: 1;
+  animation-fill-mode: both; /* holds full if a scan runs late */
+  /* duration and a negative delay are set inline by <ScanClock>,
+     so the browser runs it on the compositor with no per-frame JS */
+}
+
+@keyframes topbar-scan-fill {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+
+/* One ring on a count badge when its number goes up */
+.topbar-badge {
+  position: relative;
+}
+
+.topbar-badge[data-new]::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1px solid var(--fx-accent);
+  pointer-events: none;
+  z-index: -1; /* the ring grows out from behind the badge */
+  opacity: 0;
+  animation: topbar-badge-ring 1200ms cubic-bezier(0.2, 0.7, 0.2, 1) 1;
+}
+
+@keyframes topbar-badge-ring {
+  0%   { opacity: 0.7; transform: scale(1); }
+  100% { opacity: 0;   transform: scale(1.9); }
+}
+
+/* Reduced motion: the fill moves in 12 steps (every 5 minutes on an
+   hourly schedule) and the ring is dropped. The count still updates. */
+@media (prefers-reduced-motion: reduce) {
+  .topbar-scan-fill { animation-timing-function: steps(12, end); }
+  .topbar-badge[data-new]::after { animation: none; }
+}
