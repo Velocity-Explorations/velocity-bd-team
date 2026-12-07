@@ -18,6 +18,7 @@ export type ProposalCall = {
   days_left: number | null;
   default_result_by: string | null;
   extra: string | null;
+  listing: string | null;   // Call, Umbrella or Announcement (migration 015); null counts as a call
   ai_verdict: string | null;
   ai_reasoning: string | null;
   human_status: string | null;
@@ -57,8 +58,14 @@ function extraFlags(extra: string | null): Record<string, unknown> {
   }
 }
 
-/** Why a pursued call cannot be drafted, or null when it can (P2). */
-export function draftBlock(row: Pick<ProposalCall, "extra">): "closed" | "needs the solicitation first" | null {
+/**
+ * Why a pursued call cannot be drafted, or null when it can (P2). An umbrella's calls are drafted one by one, and an
+ * announcement has nothing to submit yet (PRO-922); a call with no kind yet counts as a call.
+ */
+export function draftBlock(row: Pick<ProposalCall, "extra"> & { listing?: string | null }):
+  "an umbrella" | "an announcement" | "closed" | "needs the solicitation first" | null {
+  if (row.listing === "Umbrella") return "an umbrella";
+  if (row.listing === "Announcement") return "an announcement";
   const flags = extraFlags(row.extra);
   if (Object.entries(flags).some(([key, value]) => key.endsWith("_closed") && value === true)) return "closed";
   if (flags.nstxl_members_only === true) return "needs the solicitation first";
@@ -251,17 +258,21 @@ export function workerReadiness(worker: { seen_at: string; state: string } | nul
  * refuse: Discovery waits in the queue until it is back.
  */
 export function startRefusal(
-  call: { human_status: string | null; extra: string | null },
+  call: { human_status: string | null; extra: string | null; listing?: string | null },
   held: { owner: string; created_at: string } | null,
   readiness: "ready" | "offline" | "not set up",
 ): string | null {
   if (readiness === "not set up") return "Drafting is not set up yet.";
   if (held) return `This call already has a draft, started by ${held.owner} on ${held.created_at.slice(0, 10)}.`;
+  const block = draftBlock(call);
+  if (block === "an umbrella") return "This is an umbrella: start the draft on one of its calls.";
+  if (block === "an announcement") return "This is an announcement: there is nothing to submit yet.";
   if (call.human_status === "not_relevant") return "This call is marked Not relevant.";
   if (call.human_status !== "pursue") return "Choose Pursue for this call first.";
-  const block = draftBlock(call);
   if (block === "closed") return "This call is closed.";
-  if (block) return "This call needs its solicitation first: its page is members only, so the worker cannot read it.";
+  if (block === "needs the solicitation first") {
+    return "This call needs its solicitation first: its page is members only, so the worker cannot read it.";
+  }
   return null;
 }
 

@@ -131,10 +131,32 @@ def test_the_decide_menu_lists_the_four_decisions_and_the_draft_waits_for_the_wo
     items = [t.strip() for t in menu.locator(".menu-body > button, .menu-body > details > summary").all_inner_texts()]
     assert items == ["Pursue", "Not relevant", "Unsure", "Submitted", "Dismiss", "Pursue and start the draft",
                      "Umbrella announcement only"]   # a listing tag, not a decision (David, 16 Nov 2026)
-    waiting = "Drafting is not set up yet" in menu.locator(":scope > .menu-body > .hint").inner_text()
-    assert menu.locator(":scope > .menu-body > button", has_text="Pursue and start the draft").is_disabled() == waiting
+    hint = menu.locator(":scope > .menu-body > .hint").inner_text()
+    # Held back until the worker has run, and on a call that cannot be drafted (members only, closed, an umbrella).
+    held = "Drafting is not set up yet" in hint or "Cannot draft:" in hint
+    assert menu.locator(":scope > .menu-body > button", has_text="Pursue and start the draft").is_disabled() == held
     page.keyboard.press("Escape")   # closes the menu without deciding
     assert not menu.evaluate("m => m.open")
+
+
+def test_an_umbrella_cannot_be_drafted_and_its_decide_menu_says_why(page: Any) -> None:
+    """PRO-922 (David, 7 Dec 2026): an umbrella's calls are drafted one by one, so its Decide menu holds Start back."""
+    open_page(page, "/calls?tag=Umbrella&state=open")
+    rows = page.locator("table.calls-table tbody tr[data-call-id]").filter(
+        has=page.locator(".badge.tone-info", has_text=re.compile(r"^umbrella$")))
+    if rows.count() == 0:
+        pytest.skip("no open umbrella on the first page")
+    menu = rows.first.locator("details.decide-menu")
+    start = menu.locator(":scope > .menu-body > button", has_text="Pursue and start the draft")
+    if start.count() == 0:
+        pytest.skip("that umbrella already has a draft")
+    menu.locator(":scope > summary").click()
+    hint = menu.locator(":scope > .menu-body > .hint").inner_text()
+    if "Drafting is not set up yet" in hint:
+        pytest.skip("the worker has not run against this ledger")
+    assert start.is_disabled()
+    assert hint.strip().endswith("Cannot draft: an umbrella.")
+    page.keyboard.press("Escape")   # closes the menu without deciding
 
 
 def test_not_relevant_on_a_call_claude_liked_asks_why(page: Any) -> None:
