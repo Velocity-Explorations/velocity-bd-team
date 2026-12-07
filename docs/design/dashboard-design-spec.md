@@ -192,7 +192,7 @@ One page per pursued call, where Claude does each step's work and the owner appr
 | ID | Requirement |
 | --- | --- |
 | PW1 | The workspace is a page at /proposals/{call id}: a header (logo, title, portal, format, deadline, owner, approval mode, Drive folder link, then Checklist from step 4 and Show history at the far right), and a stage strip: Qualify, Plan, Draft, Review, Finalize, Submit. |
-| PW2 | A step list on the left with each step's state in words: waiting, working, ready, done, failed. Any done step opens read only. |
+| PW2 | A step list on the left with each step's state in words: waiting, working, ready, done, failed. Any done step opens read only. The row of a step waiting on its owner carries the card's decisions (PRO-925). |
 | PW3 | The steps, in order: 1 Discovery, 2 Opportunity summary, 3 Alignment, 4 Requirements and checklist, the Go or no-go gate, 5 Outline, 6 First draft, 7 Compliance check, 8 Reviews, 9 Final checks, then the Submit gate. |
 | PW4 | The open step shows what it is for, what Claude prepared (its file in Drive and the key points), the question for the person, and its actions: Approve and continue, Ask for changes (with a note; Claude redoes the step), Add material, and on steps 1 to 4 Stop here, no-go. Button colours follow their function on hover: green to approve, blue to change or add, red to stop. |
 | PW5 | With key gates only, steps other than Go or no-go, Outline and Submit are approved automatically when Claude finishes them, and the history says so. |

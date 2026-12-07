@@ -167,6 +167,20 @@ export function actionsFor(r: StepRow | undefined, opts: { pursuitState: string;
   return none;
 }
 
+/** A ready step's decisions, in the order its panel and its row in the step list show them (PRO-925). */
+export type DecisionChoice = "submit" | "approve" | "go" | "go_with_conditions" | "no_go" | "ask_changes" | "stop_no_go";
+
+/** The decisions actionsFor allows, in their order; Retry and Raise the cap are not decisions and stay on the card. */
+export function decisionChoices(acts: ReturnType<typeof actionsFor>): DecisionChoice[] {
+  const out: DecisionChoice[] = [];
+  if (acts.submit) out.push("submit");
+  if (acts.approve) out.push("approve");
+  if (acts.gate) out.push("go", "go_with_conditions", "no_go");
+  if (acts.askChanges) out.push("ask_changes");
+  if (acts.noGo) out.push("stop_no_go");
+  return out;
+}
+
 export function checklistProgress(items: { done: number | boolean }[]): { done: number; total: number } {
   return { done: items.filter((i) => Boolean(i.done)).length, total: items.length };
 }

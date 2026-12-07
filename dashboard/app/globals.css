@@ -4284,6 +4284,41 @@ dialog.start-draft {
   font-weight: 600;
 }
 
+/* The waiting step's decisions in its row (PRO-925): the panel's forms, smaller, under the step's name. A choice that
+   needs words opens its fields under the row, full width. */
+.ws-step-decide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 8px 8px calc(1.5rem + 14px);
+}
+
+.ws-step-decide form {
+  margin: 0;
+}
+
+.ws-step-decide .btn,
+.ws-step-decide .btn-primary,
+.ws-step-decide .btn-destructive {
+  padding: 3px 8px;
+  font: var(--type-small);
+}
+
+.ws-step-decide .ws-more[open] {
+  flex-basis: 100%;
+}
+
+.ws-step-decide .ws-more-form {
+  max-width: none;
+}
+
+.ws-step-decide .ws-submit-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
 .ws-step-unreached {
   color: var(--ink-3);
 }

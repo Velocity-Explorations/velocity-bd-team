@@ -139,6 +139,11 @@ def seed() -> dict[str, int]:
         {"part": "registrations", "text": "SAM.gov registration active", "source": "per notice", "owner": "David Wood", "done": True},
         {"part": "inputs", "text": "Key personnel bios", "owner": "Shaun Jones", "due_date": "2027-01-05", "done": False},
     ], "requirements")
+    found["row"] = _pursuit("ws-row", "Workspace row")   # PRO-925: decided from its row in the step list
+    _saved(found["row"], "discovery")
+    found["row-gate"] = _pursuit("ws-row-gate", "Workspace row gate")
+    _through(found["row-gate"], "go_no_go")
+    _saved(found["row-gate"], "go_no_go")
     _call("ws-undrafted", "Workspace with no draft")
     for key in ("rev-view", "rev-decide", "rev-stale", "rev-check"):   # before seed_screens, which leaves a step queued
         found[key] = _reviews(key)
@@ -484,6 +489,49 @@ def test_the_owner_approves_and_the_next_step_waits_for_the_worker(page: Any, si
     assert "Approved. Opportunity summary is queued for the worker." in notice(page)
     assert steps_of(site["approve"]) == [("discovery", 1, "approved"), ("summary", 1, "queued")]
     assert "done" in page.locator(".ws-steps li").first.inner_text()
+
+
+def step_list_row(page: Any, label: str) -> Any:
+    return page.locator(".ws-steps li").filter(has=page.locator(".ws-step-name", has_text=re.compile(rf"^{re.escape(label)}$")))
+
+
+def test_the_owner_decides_a_waiting_step_from_its_row_in_the_step_list(page: Any, site: dict[str, int]) -> None:
+    """PRO-925 (David, 7 Dec 2026): every choice of the panel, in the waiting step's row, for the owner only."""
+    open_workspace(page, "ws-row")
+    assert page.locator(".ws-steps .ws-step-decide").count() == 0   # nobody logged in: no decisions in the list
+    log_in(page, "Shaun Jones")
+    open_workspace(page, "ws-row")
+    assert page.locator(".ws-steps .ws-step-decide").count() == 0   # working with the owner, not deciding
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-row")
+    row = step_list_row(page, "Discovery").locator(".ws-step-decide")
+    assert row.get_by_role("button", name="Approve and continue").count() == 1
+    asks = row.locator("details.ws-more", has=page.locator("summary", has_text="Ask for changes"))
+    asks.locator("summary").click()
+    assert asks.locator("textarea[name=note]").get_attribute("required") is not None   # an empty note is refused
+    assert row.locator("summary", has_text="Stop here, no-go").count() == 1
+    assert page.locator(".ws-steps .ws-step-decide").count() == 1   # only the waiting step's row
+    act(page, row.get_by_role("button", name="Approve and continue"))
+    assert "Approved. Opportunity summary is queued for the worker." in notice(page)
+    assert steps_of(site["row"]) == [("discovery", 1, "approved"), ("summary", 1, "queued")]
+
+
+def test_the_gate_is_decided_from_its_row_with_go(page: Any, site: dict[str, int]) -> None:
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-row-gate")
+    row = step_list_row(page, "Go or no-go").locator(".ws-step-decide")
+    assert [t.strip() for t in row.locator(":scope > form > button, :scope > details > summary").all_inner_texts()] == [
+        "Go", "Go with conditions", "No-go", "Ask for changes"]
+    act(page, row.get_by_role("button", name="Go", exact=True))
+    assert "Go recorded. Outline is queued for the worker." in notice(page)
+
+
+def test_reviews_row_waits_until_every_change_is_decided(page: Any, site: dict[str, int]) -> None:
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-rev-view", "reviews")
+    approve = step_list_row(page, "Reviews").locator(".ws-step-decide button.btn-primary")
+    assert approve.is_disabled()
+    assert (approve.get_attribute("title") or "").startswith("Decide every change first:")
 
 
 def test_a_page_left_open_while_the_step_changed_saves_nothing(page: Any, site: dict[str, int]) -> None:

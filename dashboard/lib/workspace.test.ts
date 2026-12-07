@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   actionsFor,
+  decisionChoices,
   approveLabel,
   changeCounts,
   changeTone,
@@ -105,6 +106,19 @@ test("a step's actions follow its state, the step and the owner (PW4, PW10, PW15
   assert.equal(actionsFor(row("draft", { state: "failed", decision: "retried" }), owner).retry, false);
   assert.equal(actionsFor(row("summary"), { pursuitState: "working", decide: false }).approve, false);
   assert.equal(actionsFor(row("summary"), { pursuitState: "closed", decide: true }).approve, false);
+});
+
+test("a ready step offers the same choices in its panel and its row in the step list, in one order (PRO-925)", () => {
+  const owner = { pursuitState: "working", decide: true };
+  const choices = (step: string, over = {}, opts = owner) => decisionChoices(actionsFor(row(step, over), opts));
+  assert.deepEqual(choices("discovery"), ["approve", "ask_changes", "stop_no_go"]);
+  assert.deepEqual(choices("outline"), ["approve", "ask_changes"]);
+  assert.deepEqual(choices("go_no_go"), ["go", "go_with_conditions", "no_go", "ask_changes"]);
+  assert.deepEqual(choices("submit"), ["submit"]);
+  assert.deepEqual(choices("draft", { state: "working" }), []);
+  assert.deepEqual(choices("draft", { state: "failed" }), []);   // Retry is not a decision: it stays on the card
+  assert.deepEqual(choices("summary", {}, { pursuitState: "working", decide: false }), []);
+  assert.deepEqual(choices("summary", {}, { pursuitState: "closed", decide: true }), []);
 });
 
 test("the checklist counts what is done, the JSON columns parse, and money reads in dollars", () => {
