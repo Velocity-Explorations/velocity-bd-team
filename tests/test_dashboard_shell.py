@@ -106,9 +106,10 @@ def test_each_section_opens_on_view_cards_with_its_view_pressed(page: Any, path:
 
 
 def test_switching_cards_keeps_the_bar_filters_and_drops_the_sort(page: Any) -> None:
-    open_page(page, "/review?state=open&sort=due&verdict=yes")
+    # Open is the page's default and stays out of links (PRO-923), so Closed shows the bar filter carried over.
+    open_page(page, "/review?state=closed&sort=due&verdict=yes")
     href = page.locator(".view-cards .vt-card", has=page.locator(".vt-card__label", has_text="All calls")).get_attribute("href")
-    assert href == "/calls?state=open"
+    assert href == "/calls?state=closed"
 
 
 def test_home_shows_three_cards_and_records_nothing(page: Any) -> None:

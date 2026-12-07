@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  choiceLinks, CLOSED_PATTERN, filterHref, nextSort, PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, portalOptions,
+  choiceLinks, CLOSED_PATTERN, filterHref, nextSort, PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, portalOptions, stateParam,
   showing, sortChoices, sortLink, sortParams,
 } from "./filters.ts";
 import { isClosed } from "./text.ts";
@@ -26,13 +26,24 @@ test("portalOptions lists every scanned portal with its call count, 0 when it st
   assert.deepEqual(portalOptions([], []), []);
 });
 
-test("pickState reads open or closed, and still honours the old open=1 links", () => {
+test("pickState reads open, closed or all, else the page's default, and still honours the old open=1 links (PRO-923)", () => {
   assert.equal(pickState("open"), "open");
   assert.equal(pickState("closed"), "closed");
-  assert.equal(pickState("both"), "");
+  assert.equal(pickState("all"), "all");
+  assert.equal(pickState("both"), "open");
   assert.equal(pickState(undefined, "1"), "open");
   assert.equal(pickState("closed", "1"), "closed");
-  assert.equal(pickState(undefined, undefined), "");
+  assert.equal(pickState(undefined, undefined), "open");   // Calls and Needs review open on Open
+  assert.equal(pickState(undefined, undefined, "all"), "all");   // Proposals holds every call
+  assert.equal(pickState("open", undefined, "all"), "open");
+});
+
+test("a link leaves out the page's default state and names any other (PRO-923)", () => {
+  assert.equal(stateParam("open"), "");
+  assert.equal(stateParam("all"), "all");
+  assert.equal(stateParam("closed"), "closed");
+  assert.equal(stateParam("all", "all"), "");
+  assert.equal(stateParam("open", "all"), "open");
 });
 
 test("pickSort reads a column and a direction, each column starting in its natural direction", () => {

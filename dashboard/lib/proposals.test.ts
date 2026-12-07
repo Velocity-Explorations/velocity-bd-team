@@ -61,6 +61,18 @@ test("a call that cannot be drafted says why (P2)", () => {
   assert.equal(draftBlock(call("c")), null);
 });
 
+test("a call past its deadline reads as closed, and To draft and Closing hold no closed call (PRO-923)", () => {
+  assert.equal(draftBlock(call("past", { days_left: -1 })), "closed");
+  assert.equal(draftBlock(call("today", { days_left: 0 })), null);
+  assert.equal(draftBlock(call("no-deadline", { days_left: null })), null);
+  const views = sortIntoViews([
+    call("open-soon", { days_left: 5 }),
+    call("flagged-soon", { days_left: 5, extra: JSON.stringify({ sam_closed: true }) }),
+  ]);
+  assert.deepEqual(views["to-draft"].map((r) => r.id), ["open-soon"]);
+  assert.deepEqual(views.closing.map((r) => r.id), ["open-soon"]);
+});
+
 test("an umbrella or an announcement cannot be drafted, and a call with no kind yet can (PRO-922)", () => {
   assert.equal(draftBlock(call("umbrella", { listing: "Umbrella" })), "an umbrella");
   assert.equal(draftBlock(call("announcement", { listing: "Announcement" })), "an announcement");
@@ -152,6 +164,8 @@ test("Start the draft is refused with the reason (P2, P6, P8)", () => {
   assert.equal(startRefusal(call({ listing: "Umbrella" }), null, "ready"), "This is an umbrella: start the draft on one of its calls.");
   assert.equal(startRefusal(call({ listing: "Announcement" }), null, "ready"), "This is an announcement: there is nothing to submit yet.");
   assert.equal(startRefusal(call({ listing: "Call" }), null, "ready"), null);
+  assert.equal(startRefusal(call({ days_left: -1 }), null, "ready"), "This call is closed.");   // PRO-923
+  assert.equal(startRefusal(call({ days_left: 0 }), null, "ready"), null);
 });
 
 test("drafting is set up once the worker has been seen, and it is offline after ten minutes without a beat", () => {

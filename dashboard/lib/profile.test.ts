@@ -23,6 +23,12 @@ test("Calls opens with the default filters, and plain when there are none (U4)",
   assert.equal(callsHref(null), "/review");
 });
 
+test("a profile may keep every call, and no choice follows the page's default of Open (PRO-923)", () => {
+  assert.deepEqual(parseDefaultFilters(JSON.stringify({ state: "all" })), { portals: [], tag: "", state: "all" });
+  assert.equal(callsHref({ portals: [], tag: "", state: "all" }), "/review?state=all");
+  assert.equal(callsHref({ portals: [], tag: "", state: "closed" }), "/review?state=closed");
+});
+
 test("the form is read and checked: names trimmed, initials letters only, filters among the known ones", () => {
   const form = new Map<string, string[]>([
     ["display_name", ["  Dave W  "]],

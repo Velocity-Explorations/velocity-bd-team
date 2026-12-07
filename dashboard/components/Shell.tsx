@@ -28,8 +28,8 @@ async function sectionCounts(viewer: string | null): Promise<Record<Exclude<Sect
   const users = allowlist();
   const names = viewer ? aliasesFor(viewer, users) : [];
   const [queue, toDraft, ready, requests] = await Promise.all([
-    queueCounts({ portals: [], state: "", tag: "" }, queueMode() === "each" && viewer ? names : null),
-    proposalCalls({ portals: [], state: "", tag: "" }).then((rows) => {
+    queueCounts({ portals: [], state: "all", tag: "" }, queueMode() === "each" && viewer ? names : null),
+    proposalCalls({ portals: [], state: "all", tag: "" }).then((rows) => {
       const views = sortIntoViews(rows);   // overdue results count too (P4)
       return views["to-draft"].length + overdueCount(views.submitted, new Date().toISOString().slice(0, 10));
     }),

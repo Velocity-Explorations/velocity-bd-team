@@ -16,7 +16,7 @@ import { asksReason, rowAnchor, yourVote } from "@/lib/decide";
 import { callDetails, deadlineNote } from "@/lib/details";
 import { detailSources } from "@/lib/description";
 import {
-  choiceLinks, filterHref, JUDGE_CHOICES, PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, sortChoices, sortLink, sortParams,
+  choiceLinks, filterHref, JUDGE_CHOICES, PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, sortChoices, sortLink, sortParams, stateParam,
   type Params, type Sort,
 } from "@/lib/filters";
 import { formatDue, formatTime } from "@/lib/format";
@@ -128,7 +128,8 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
     why: filters.why,
     ...sortParams(filters.sort, viewSort),
   };
-  const barParams: Params = { portal: filters.portals, state: filters.state, tag: filters.tag };
+  // Open is the page's default (PRO-923), so it stays out of the links and does not count as a filter.
+  const barParams: Params = { portal: filters.portals, state: stateParam(filters.state), tag: filters.tag };
   const params: Params = { view: view === "needs-review" ? "" : view, ...barParams, ...columnParams };
 
   // While everyone decides every call, the queue is the viewer's own: the calls they have not decided.
@@ -208,7 +209,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
           selected={filters.portals}
           tags={tagChoices}
           tag={filters.tag}
-          state=""
+          state="open"
           states={false}
           filtered={filtered}
           clearHref={filterHref("/review", { view: "top10", group: rankParams.group, top: rankParams.top })}

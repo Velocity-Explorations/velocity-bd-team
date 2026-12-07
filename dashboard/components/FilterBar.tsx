@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { ChevronDown, Settings2 } from "lucide-react";
 import { Kept, MenuLinks, type MenuGroup } from "@/components/HeaderCell";
-import { choiceLinks, filterHref, type CallState, type Params, type PortalOption } from "@/lib/filters";
+import { choiceLinks, filterHref, stateParam, type CallState, type Params, type PortalOption } from "@/lib/filters";
 import { optionGroups, type TagOption } from "@/lib/tags";
 
 const STATES: { value: CallState; label: string }[] = [
-  { value: "", label: "All" },
+  { value: "all", label: "All" },
   { value: "open", label: "Open" },
   { value: "closed", label: "Closed" },
 ];
@@ -24,6 +24,7 @@ export function FilterBar(props: {
   tags: TagOption[];
   tag: string;
   state: CallState;
+  defaultState?: CallState;   // the page's state with none in the address: Open, or All on Proposals (PRO-923)
   search?: string;
   filtered: boolean;
   clearHref?: string;
@@ -84,7 +85,8 @@ export function FilterBar(props: {
       {props.states === false ? null : (
         <nav className="segmented" aria-label="Open or closed">
           {STATES.map((s) => (
-            <a key={s.label} href={filterHref(props.action, { ...props.params, state: s.value })} className={props.state === s.value ? "active" : undefined}>
+            <a key={s.label} href={filterHref(props.action, { ...props.params, state: stateParam(s.value, props.defaultState) })}
+              className={props.state === s.value ? "active" : undefined}>
               {s.label}
             </a>
           ))}

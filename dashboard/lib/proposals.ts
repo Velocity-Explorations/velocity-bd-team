@@ -58,17 +58,22 @@ function extraFlags(extra: string | null): Record<string, unknown> {
   }
 }
 
+/** Whether a portal flagged the call closed: a key ending in "_closed" set to true in calls.extra (CLOSED_PATTERN). */
+function flaggedClosed(extra: string | null): boolean {
+  return Object.entries(extraFlags(extra)).some(([key, value]) => key.endsWith("_closed") && value === true);
+}
+
 /**
  * Why a pursued call cannot be drafted, or null when it can (P2). An umbrella's calls are drafted one by one, and an
- * announcement has nothing to submit yet (PRO-922); a call with no kind yet counts as a call.
+ * announcement has nothing to submit yet (PRO-922); a call with no kind yet counts as a call. A call is closed when its
+ * portal flagged it or its deadline has passed, as the lists count it (PRO-923).
  */
-export function draftBlock(row: Pick<ProposalCall, "extra"> & { listing?: string | null }):
+export function draftBlock(row: Pick<ProposalCall, "extra"> & { listing?: string | null; days_left?: number | null }):
   "an umbrella" | "an announcement" | "closed" | "needs the solicitation first" | null {
   if (row.listing === "Umbrella") return "an umbrella";
   if (row.listing === "Announcement") return "an announcement";
-  const flags = extraFlags(row.extra);
-  if (Object.entries(flags).some(([key, value]) => key.endsWith("_closed") && value === true)) return "closed";
-  if (flags.nstxl_members_only === true) return "needs the solicitation first";
+  if ((row.days_left != null && row.days_left < 0) || flaggedClosed(row.extra)) return "closed";
+  if (extraFlags(row.extra).nstxl_members_only === true) return "needs the solicitation first";
   return null;
 }
 
@@ -84,10 +89,12 @@ function submittedAt(row: ProposalCall): string {
  * waiting (submitted, no result yet) and Results (a result recorded here). Each in its view's order.
  */
 export function sortIntoViews(rows: ProposalCall[]): Record<ProposalView, ProposalCall[]> {
-  const toDraft = rows.filter((r) => r.human_status === "pursue" && r.pursuit_id === null && (r.days_left === null || r.days_left >= 0)).sort(byDue);
+  // To draft and Closing hold open calls only: not past the deadline and not flagged closed by the portal (PRO-923).
+  const toDraft = rows.filter((r) => r.human_status === "pursue" && r.pursuit_id === null && (r.days_left === null || r.days_left >= 0)
+    && !flaggedClosed(r.extra)).sort(byDue);
   const drafting = rows.filter((r) => r.pursuit_state === "working").sort(byDue);
   const closing = [...toDraft, ...drafting]
-    .filter((r) => r.days_left !== null && r.days_left >= 0 && r.days_left <= CLOSING_DAYS)
+    .filter((r) => r.days_left !== null && r.days_left >= 0 && r.days_left <= CLOSING_DAYS && !flaggedClosed(r.extra))
     .sort(byDue);
   const submitted = rows
     .filter((r) => (r.human_status === "submitted" || r.pursuit_state === "submitted") && !r.result)
@@ -258,7 +265,7 @@ export function workerReadiness(worker: { seen_at: string; state: string } | nul
  * refuse: Discovery waits in the queue until it is back.
  */
 export function startRefusal(
-  call: { human_status: string | null; extra: string | null; listing?: string | null },
+  call: { human_status: string | null; extra: string | null; listing?: string | null; days_left?: number | null },
   held: { owner: string; created_at: string } | null,
   readiness: "ready" | "offline" | "not set up",
 ): string | null {

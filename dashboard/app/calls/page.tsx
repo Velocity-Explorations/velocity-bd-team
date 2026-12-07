@@ -14,7 +14,7 @@ import { asksReason, rowAnchor, yourVote } from "@/lib/decide";
 import { callDetails, deadlineNote } from "@/lib/details";
 import { detailSources } from "@/lib/description";
 import {
-  choiceLinks, JUDGE_CHOICES, PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, showing, sortChoices, sortLink, sortParams,
+  choiceLinks, JUDGE_CHOICES, PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, showing, sortChoices, sortLink, sortParams, stateParam,
   type Params,
 } from "@/lib/filters";
 import { formatDue, formatTime } from "@/lib/format";
@@ -89,7 +89,8 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
   const users = allowlist();
   const waitingFor = queueMode() === "each" && viewer ? aliasesFor(viewer, users) : null;
   // The view as link params: every bar control, header and decision keeps the rest of it.
-  const barParams: Params = { portal: filters.portals, state: filters.state, tag: filters.tag };
+  // Open is the page's default (PRO-923), so it stays out of the links and does not count as a filter.
+  const barParams: Params = { portal: filters.portals, state: stateParam(filters.state), tag: filters.tag };
   const params: Params = {
     q: filters.q ?? "",
     desc: filters.desc ?? "",

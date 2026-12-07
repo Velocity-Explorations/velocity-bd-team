@@ -20,9 +20,10 @@ export const metadata: Metadata = { title: "Profile settings" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+// No choice follows the page's default, Open (PRO-923); a profile saved with Open before then still reads as Open.
 const STATES = [
-  { value: "", label: "All" },
-  { value: "open", label: "Open" },
+  { value: "all", label: "All" },
+  { value: "", label: "Open" },
   { value: "closed", label: "Closed" },
 ];
 
@@ -148,7 +149,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Sear
                   <div className="segmented segmented-radio">
                     {STATES.map((s) => (
                       <label key={s.label}>
-                        <input type="radio" name="state" value={s.value} defaultChecked={filters.state === s.value} />
+                        <input type="radio" name="state" value={s.value}
+                          defaultChecked={filters.state === s.value || (s.value === "" && filters.state === "open")} />
                         {s.label}
                       </label>
                     ))}
