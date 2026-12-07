@@ -210,6 +210,12 @@ Start the draft buttons switch on; until then they say "Drafting is not set up y
 the worker as offline once its heartbeat is more than 10 minutes old (the PC is off or asleep, or the
 worker stopped), and queued steps wait for it.
 
+**Drafts whose call has closed.** While idle, the worker closes a draft whose call has closed, as Stop does
+(PRO-924, David, 7 Dec 2026): the day after the call's deadline day in Denver, as the dashboard shows it, or once
+the portal marks the call closed. Its waiting steps stop, its history says why ("Closed: the call closed on 1 Dec
+2026"), and Results counts it as started, not finished. A draft at the Submit gate stays, since it may have gone in
+on the deadline day without being marked; the call's decision and the Drive folder are left as they are.
+
 **What it spends.** Each step's cost is added to the step and its pursuit. Every pursuit has a $200 cap:
 a step that would start past it waits as "budget reached", and a step whose spending crosses it stops
 there and waits the same way. The prices are in `drafting/costs.py`; update them when Anthropic's or xAI's change.

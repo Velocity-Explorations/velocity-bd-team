@@ -1607,6 +1607,14 @@ def drive_items() -> list[dict[str, Any]]:
         return rows(q(conn, "SELECT * FROM drive_items ORDER BY path, id"))
 
 
+def working_drafts_with_deadlines() -> list[dict[str, Any]]:
+    """Every pursuit being worked, with its call's deadline and the portal's flags, for the worker's check on calls that
+    have closed (PRO-924)."""
+    with tx() as conn:
+        return rows(q(conn, "SELECT p.id, p.current_step, p.call_id, c.due_date, c.extra FROM pursuits p "
+                            "JOIN calls c ON c.id = p.call_id WHERE p.state = 'working' ORDER BY p.id"))
+
+
 def pursuits_to_tidy() -> list[dict[str, Any]]:
     """Pursuits stopped with a no-go whose Drive folder has not moved to 02 Submissions/_no-go/ yet."""
     with tx() as conn:

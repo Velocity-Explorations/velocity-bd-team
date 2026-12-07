@@ -42,7 +42,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from drafting import costs, inputs, llm, qualify, scan, slop_gate, word, write
+from drafting import costs, dates, inputs, llm, qualify, scan, slop_gate, word, write
 from drafting import drive as gdrive
 from drafting.pipeline import PHASE_TIMEOUT_S
 from drafting.prompts import Prompt
@@ -312,12 +312,44 @@ def _file_results(found: gdrive.Drive, sheets: gdrive.Sheets) -> int:
     return filed
 
 
-def housekeeping(now: float | None = None) -> dict[str, Any]:
-    """While idle: the library's index every 15 minutes, each no-go pursuit's folder moved to 02 Submissions/_no-go/, and
-    each submitted proposal and recorded result filed in the Proposal Library."""
+def close_drafts_of_closed_calls(today: date | None = None) -> int:
+    """A draft whose call has closed is closed as Stop closes it (PRO-924, David, 7 Dec 2026): the day after the call's
+    deadline day in Denver, as the dashboard shows it, or once its portal marks the call closed. A draft at the Submit
+    gate stays, since it may have gone in on the deadline day without being marked; the call's decision is left alone."""
+    day = today or datetime.now(dates.DASHBOARD_ZONE).date()
+    closed = 0
+    for draft in lq.working_drafts_with_deadlines():
+        if draft["current_step"] == "submit":
+            continue
+        why = _closed_because(draft, day)
+        if why and lq.close_pursuit(int(draft["id"]), lq.WORKER, why):
+            closed += 1
+            log.info("Pursuit %s closed: %s", draft["id"], why)
+    return closed
+
+
+def _closed_because(draft: Mapping[str, Any], today: date) -> str | None:
+    """Why the draft's call counts as closed today, or None while it is open."""
+    try:
+        flags = json.loads(draft.get("extra") or "{}")
+    except ValueError:
+        flags = {}
+    if isinstance(flags, dict) and any(str(key).endswith("_closed") and value is True for key, value in flags.items()):
+        return "the call's portal marked it closed"
+    deadline = dates.deadline_day(draft.get("due_date"))
+    if deadline is not None and deadline < today:
+        return f"the call closed on {deadline.day} {deadline:%b %Y}"
+    return None
+
+
+def housekeeping(now: float | None = None, today: date | None = None) -> dict[str, Any]:
+    """While idle: drafts whose call has closed closed (PRO-924), the library's index every 15 minutes, each no-go
+    pursuit's folder moved to 02 Submissions/_no-go/, and each submitted proposal and recorded result filed in the
+    Proposal Library. Closing needs no Drive, so it runs first."""
+    closed = close_drafts_of_closed_calls(today)
     found = _drive()
     if found is None:
-        return {"refreshed": False, "moved": 0, "filed": 0, "results": 0}
+        return {"refreshed": False, "moved": 0, "filed": 0, "results": 0, "closed": closed}
     now = time.monotonic() if now is None else now
     refreshed = False
     if not _refreshed_at or now < _refreshed_at[-1] or now - _refreshed_at[-1] >= REFRESH_S:
@@ -345,7 +377,7 @@ def housekeeping(now: float | None = None) -> dict[str, Any]:
     if sheets is not None:
         filed = _file_submissions(found, sheets)
         results = _file_results(found, sheets)
-    return {"refreshed": refreshed, "moved": moved, "filed": filed, "results": results}
+    return {"refreshed": refreshed, "moved": moved, "filed": filed, "results": results, "closed": closed}
 
 
 # ------------------------------------------------------------------------------ steps and jobs
