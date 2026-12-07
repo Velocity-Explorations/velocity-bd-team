@@ -128,13 +128,18 @@ class Meter:
     """What a step has spent, against what its pursuit may still spend. Crossing the cap stops every call
     after the one that crossed it."""
 
-    def __init__(self, spent: float, budget: float, abort: llm.AbortToken) -> None:
+    def __init__(self, spent: float, budget: float, abort: llm.AbortToken,
+                 on_cost: Callable[[llm.Usage, float], None] | None = None) -> None:
         self.spent, self.budget, self.abort = spent, budget, abort
+        self.on_cost = on_cost   # the step's progress hears each call's cost (PRO-927)
         self.cost = 0.0
         self.over = False
 
     def record(self, usage: llm.Usage) -> None:
-        self.cost += costs.cost_of(usage)
+        cost = costs.cost_of(usage)
+        self.cost += cost
+        if self.on_cost is not None:
+            self.on_cost(usage, cost)
         if self.spent + self.cost >= self.budget:
             self.over = True
             self.abort.set()
@@ -168,6 +173,58 @@ class Watcher(threading.Thread):
     def stop(self) -> None:
         self.done.set()
         self.join(timeout=10)
+
+
+# The model calls each step makes (PRO-927); its phases are these plus reading the record and saving to Drive. A step
+# that makes more grows its count, and the First draft says how many writers it has (StepContext.phases).
+CALLS = {"discovery": 1, "summary": 1, "alignment": 2, "requirements": 2, "go_no_go": 1, "outline": 2, "draft": 2,
+         "compliance": 2, "reviews": 4, "final": 7, "submit": 1}
+READING, SAVING = "Reading the record", "Saving to Drive"
+
+
+class Progress:
+    """Where a running step has got to (PRO-927, David, 7 Dec 2026): reading the record, each model call by its label,
+    then saving to Drive, with what the step has spent and each finished call's time and cost. The workspace shows it
+    and learns its estimates from it. Progress is only shown, so a ledger hiccup is logged and the step goes on."""
+
+    def __init__(self, step_id: int, step: str, watcher: Watcher | None, doing: str) -> None:
+        self.step_id, self.watcher, self.doing = step_id, watcher, doing
+        self.calls = CALLS.get(step, 1)
+        self.index = 0
+        self.phase = ""
+        self.saving = False
+        self.spent = 0.0
+        self.finished: list[dict[str, Any]] = []
+
+    def _count(self) -> int:
+        return self.index if self.saving else max(self.calls + 2, self.index + 1)
+
+    def _write(self) -> None:
+        try:
+            lq.step_phase(self.step_id, self.phase, self.index, self._count())
+        except Exception as exc:   # noqa: BLE001 (progress is a view; the step goes on)
+            log.warning("Could not record step %s's phase: %s", self.step_id, type(exc).__name__)
+        if self.watcher is not None:
+            self.watcher.doing = f"{self.doing}: {self.phase}"
+
+    def begin(self, phase: str, saving: bool = False) -> None:
+        self.index += 1
+        self.phase, self.saving = phase, saving
+        self._write()
+
+    def expect(self, calls: int) -> None:
+        """A runner that learns how many calls it will make says so (the First draft, once it knows its writers)."""
+        self.calls = max(1, calls)
+        if self.index:
+            self._write()
+
+    def spend(self, usage: llm.Usage, cost: float) -> None:
+        self.spent += cost
+        self.finished.append({"label": usage.phase_label, "seconds": round(usage.seconds, 1), "cost": round(cost, 4)})
+        try:
+            lq.step_spent(self.step_id, self.spent, self.finished)
+        except Exception as exc:   # noqa: BLE001
+            log.warning("Could not record step %s's spend: %s", self.step_id, type(exc).__name__)
 
 
 def _previous(step: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -394,25 +451,29 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
         log.info("Step %s waits: pursuit %s reached its cap", step["id"], pursuit["id"])
         return
     abort = llm.AbortToken()
-    meter = Meter(float(pursuit["cost_usd"]), float(pursuit["budget_usd"]), abort)
+    progress = Progress(step["id"], step["step"], None, doing)
+    meter = Meter(float(pursuit["cost_usd"]), float(pursuit["budget_usd"]), abort, on_cost=progress.spend)
     first = ""   # Velocity's facts, read for this step: sent first in every call, so the API caches them
 
     def ask(prompt: Prompt, call_label: str, max_tokens: int) -> str:
         if _stopped(pursuit["id"]):
             abort.set()
             raise llm.DraftCancelled(f"{call_label}: the pursuit was closed")
+        progress.begin(call_label)
         return generate(prompt.user, prompt.system, model=model, max_tokens=max_tokens, timeout=PHASE_TIMEOUT_S,
                         phase_label=call_label, abort=abort, on_usage=meter.record, prefix=first)
 
     watcher = Watcher(pursuit["id"], doing, abort)
+    progress.watcher = watcher
     watcher.start()
     try:
+        progress.begin(READING)
         record = inputs.gather(pursuit["id"])
         first = inputs.facts_block(record)
         ctx = StepContext(pursuit=pursuit, step=step, record=record,
                           work_dir=WORK_ROOT / f"pursuit-{pursuit['id']}", ask=ask,
                           progress=lambda states: lq.set_task_states(step["id"], states), previous=_previous(step),
-                          today=today, word_format=_word_format(pursuit["id"]))
+                          today=today, word_format=_word_format(pursuit["id"]), phases=progress.expect)
         result = runner(ctx)
     except llm.DraftCancelled:
         if meter.over:
@@ -432,6 +493,7 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
         return
     finally:
         watcher.stop()
+    progress.begin(SAVING, saving=True)
     files = _to_drive(list(result.files or []), pursuit)
     if not lq.finish_step(step["id"], summary=_undashed(result.summary) or None, files=files or None,
                           content=_undashed(result.content) or None, cost_usd=meter.cost):

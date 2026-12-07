@@ -5,7 +5,7 @@ every component reads and writes these tables through `ledger/queries.py`, and t
 dashboard reads them directly. This document is complete enough to build against on its
 own.
 
-Current migration: `023_review_stage_and_feedback.sql`. The full current schema is in `ledger/schema.sql`.
+Current migration: `024_step_progress.sql`. The full current schema is in `ledger/schema.sql`.
 
 ## Conventions
 
@@ -421,7 +421,13 @@ The steps, in order (PW3): `discovery` (Discovery), `summary` (Opportunity summa
 | queued_at | TEXT timestamp, not null | | whoever queues the attempt |
 | started_at | TEXT timestamp | when the worker claimed it | the worker (`claim_next_step`) |
 | finished_at | TEXT timestamp | when the worker saved, failed, blocked or stopped it | the worker |
-| updated_at | TEXT timestamp, not null | touched by every write except `notified_at`, so a form carrying it goes stale only when the step changed | every writer |
+| updated_at | TEXT timestamp, not null | touched by every write except `notified_at` and the progress columns below, so a form carrying it goes stale only when the step changed | every writer |
+| phase | TEXT | the phase the worker is in while it runs the step (PRO-927, migration 024): `Reading the record`, a model call's label such as `building outline` or `pink team review`, or `Saving to Drive`; it keeps the last phase once the step ends | the worker (`step_phase`) |
+| phase_index | INTEGER | the phase's place among the step's phases, from 1 | same |
+| phase_count | INTEGER | how many phases the step is expected to have: its known model calls plus reading and saving; it grows if a step makes more calls than expected | same |
+| phase_at | TEXT timestamp | when the phase began | same |
+| spent_usd | REAL | what the step has spent so far while it runs; `cost_usd` is still added when it ends | the worker (`step_spent`) |
+| phases | TEXT JSON | each finished model call: `label`, `seconds` and `cost`; the workspace's estimates learn the usual time of a phase from it | same |
 
 Unique: `(pursuit_id, step, attempt)`. Index: `(state, id)`.
 

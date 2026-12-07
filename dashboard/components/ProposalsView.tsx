@@ -32,6 +32,7 @@ import {
   RESULTS,
   sortIntoViews,
   stepLabel,
+  stepLine,
   stepStateWords,
   waitingDays,
 } from "@/lib/proposals";
@@ -438,7 +439,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                           {r.pursuit_id ? (
                             <>
                               {stepLabel(r.current_step)}
-                              <div className="meta">{stepStateWords(r.step_state)}</div>
+                              <div className="meta">{stepLine(r, stepStateWords(r.step_state))}</div>
                             </>
                           ) : (
                             <span className="muted">to draft</span>

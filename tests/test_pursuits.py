@@ -77,6 +77,22 @@ def test_a_call_marked_not_relevant_or_unknown_is_refused(ledger_db: str) -> Non
     assert lq.list_pursuits() == []
 
 
+def test_a_working_steps_phase_and_spend_are_kept_and_a_saved_one_is_left_alone(ledger_db: str) -> None:
+    """PRO-927: the worker records where a running step has got to; once the step is saved, nothing changes it."""
+    _started()
+    step = lq.claim_next_step()
+    assert lq.step_phase(step["id"], "discovery", 2, 3)
+    assert lq.step_spent(step["id"], 0.012, [{"label": "discovery", "seconds": 41.5, "cost": 0.012}])
+    row = lq.get_step(step["id"])
+    assert (row["phase"], row["phase_index"], row["phase_count"]) == ("discovery", 2, 3)
+    assert row["spent_usd"] == pytest.approx(0.012) and row["phase_at"]
+    assert json.loads(row["phases"]) == [{"label": "discovery", "seconds": 41.5, "cost": 0.012}]
+    assert lq.finish_step(step["id"], summary="Done", cost_usd=0.012)
+    assert not lq.step_phase(step["id"], "too late", 3, 3)   # saved: its progress is over
+    assert not lq.step_spent(step["id"], 1.0, [])
+    assert (lq.get_step(step["id"])["phase"], lq.get_step(step["id"])["spent_usd"]) == ("discovery", pytest.approx(0.012))
+
+
 def test_an_umbrella_or_an_announcement_is_refused(ledger_db: str) -> None:
     """PRO-922: an umbrella's calls are drafted one by one, and an announcement has nothing to submit yet."""
     lq.set_listing(_call("afwerx-umbrella"), "Umbrella")

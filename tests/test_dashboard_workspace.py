@@ -154,7 +154,25 @@ def seed() -> dict[str, int]:
     seed_end(found)
     seed_library(found)
     seed_screens(found)
+    found["live-run"] = _pursuit("ws-live-run", "Workspace live run")     # PRO-927: a step the worker is running
+    found["live-run-step"] = _running(found["live-run"], "building outline", 2, 4, 0.21)
+    found["live-wait"] = _pursuit("ws-live-wait", "Workspace live wait")  # its Discovery waits in line
     return found
+
+
+def _running(pursuit_id: int, phase: str, index: int, count: int, spent: float) -> int:
+    """The pursuit's queued step, taken by the worker two minutes ago and at a phase (PRO-927)."""
+    from datetime import datetime, timedelta, timezone
+
+    from ledger.db import q, tx
+
+    started = (datetime.now(timezone.utc) - timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    step = lq.pursuit_steps(pursuit_id)[-1]
+    with tx() as conn:
+        q(conn, "UPDATE pursuit_steps SET state = 'working', started_at = ? WHERE id = ?", (started, step["id"]))
+    assert lq.step_phase(step["id"], phase, index, count)
+    assert lq.step_spent(step["id"], spent, [{"label": "discovery", "seconds": 40.0, "cost": spent}])
+    return step["id"]
 
 
 TASKS = {"call_page": "for_owner", "attachments": "for_owner", "parent_instructions": "done", "key_facts": "done",
@@ -611,6 +629,23 @@ def test_budget_reached_offers_raise_the_cap_and_requeues_the_step(page: Any, si
     with ledger():
         assert lq.get_pursuit(site["blocked"])["budget_usd"] == 300
     assert steps_of(site["blocked"]) == [("discovery", 1, "blocked"), ("discovery", 2, "queued")]
+
+
+def test_a_queued_step_shows_its_place_and_a_running_one_its_phase_live(page: Any, site: dict[str, int]) -> None:
+    """PRO-927 (David, 7 Dec 2026): where the worker is, asked again every 10 seconds, and the result without a reload."""
+    open_workspace(page, "ws-live-wait")
+    line = page.locator(".ws-live .ws-live-line").inner_text()
+    assert re.fullmatch(r"Discovery Queued, \d+(st|nd|rd|th) in line, after the step the worker is on now\. "
+                        r"Likely starts about .+ \(in .+\)\.", line.strip()), line
+    open_workspace(page, "ws-live-run")
+    live = page.locator(".ws-live")
+    text = live.inner_text()
+    assert "Working: building outline, phase 2 of 4." in text and "$0.21 spent so far." in text, text
+    assert 1 <= int(live.locator("[role=progressbar]").get_attribute("aria-valuenow")) <= 95
+    with ledger():
+        assert lq.finish_step(site["live-run-step"], summary="- Found the notice", cost_usd=0.21)
+    live.wait_for(state="detached", timeout=40_000)   # the step was saved: the page reloaded its data on its own
+    assert "ready" in page.locator(".ws-card .ws-band").inner_text()
 
 
 def test_a_working_step_says_so_and_asks_nothing(page: Any, site: dict[str, int]) -> None:

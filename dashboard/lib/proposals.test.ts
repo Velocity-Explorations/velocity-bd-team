@@ -15,6 +15,7 @@ import {
   resultWord,
   sortIntoViews,
   startRefusal,
+  stepLine,
   stepLabel,
   stepStateWords,
   waitingDays,
@@ -80,6 +81,13 @@ test("an umbrella or an announcement cannot be drafted, and a call with no kind 
   assert.equal(draftBlock(call("unsaid", { listing: null })), null);
   // A closed umbrella says what it is: closing does not make it draftable.
   assert.equal(draftBlock(call("closed-umbrella", { listing: "Umbrella", extra: JSON.stringify({ sam_closed: true }) })), "an umbrella");
+});
+
+test("a Drafting row names the running step's phase, its place and its count (PRO-927)", () => {
+  assert.equal(stepLine({ step_state: "working", step_phase: "building outline", step_phase_index: 2, step_phase_count: 4 }, "working"),
+    "working: building outline, 2 of 4");
+  assert.equal(stepLine({ step_state: "working", step_phase: null }, "working"), "working");   // before migration 024
+  assert.equal(stepLine({ step_state: "ready", step_phase: "Saving to Drive", step_phase_index: 3, step_phase_count: 3 }, "ready"), "ready");
 });
 
 test("steps read as the workspace numbers them, and their states in words (P3, PW2, PW3)", () => {

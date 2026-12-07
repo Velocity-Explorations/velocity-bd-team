@@ -210,6 +210,8 @@ Start the draft buttons switch on; until then they say "Drafting is not set up y
 the worker as offline once its heartbeat is more than 10 minutes old (the PC is off or asleep, or the
 worker stopped), and queued steps wait for it.
 
+**Where a step has got to (PRO-927).** While it runs a step the worker records its phase on the step's row (migration 024): `Reading the record`, each model call by its label, then `Saving to Drive`, with its place among the step's phases, what the step has spent so far and each finished call's seconds and cost. The heartbeat names the phase too. The workspace reads these to show the step live; a ledger hiccup while recording is logged, and the step goes on.
+
 **Drafts whose call has closed.** While idle, the worker closes a draft whose call has closed, as Stop does
 (PRO-924, David, 7 Dec 2026): the day after the call's deadline day in Denver, as the dashboard shows it, or once
 the portal marks the call closed. Its waiting steps stop, its history says why ("Closed: the call closed on 1 Dec

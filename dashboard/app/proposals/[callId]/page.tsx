@@ -3,15 +3,16 @@ import { notFound } from "next/navigation";
 import { preloadShell, Shell } from "@/components/Shell";
 import { SlopResult } from "@/components/SlopResult";
 import { StageStrip, StepCard, StepList, WorkspaceHeader, WorkspacePanels } from "@/components/Workspace";
+import { WorkspaceLive } from "@/components/WorkspaceLive";
 import { Flash } from "@/components/bits";
 import { drafting, labeler, timeZone } from "@/lib/me";
 import { pastWorkGroups, pastWorkLabel } from "@/lib/pastwork";
-import { pastWork, workspace } from "@/lib/queries";
+import { liveWorkspace, pastWork, workspace } from "@/lib/queries";
 import { formatTime } from "@/lib/format";
 import { firstParam } from "@/lib/text";
 import { allowlist, currentViewer, team } from "@/lib/viewer";
 import { displayPerson } from "@/lib/people";
-import { latestSteps, openStep, parseJson, permissions } from "@/lib/workspace";
+import { latestSteps, openStep, parseJson, permissions, STEPS } from "@/lib/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,8 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
   const open = openStep(firstParam(sp.step, 40) || undefined, latest, pursuit.current_step);
   const row = latest.get(open);
   const can = permissions(viewer, pursuit.owner, parseJson<string[]>(pursuit.collaborators, []));
+  // A step waiting for the worker or being worked shows live, asked again every 10 seconds (PRO-927).
+  const live = found.steps.some((s) => s.state === "queued" || s.state === "working") ? await liveWorkspace(call.id) : null;
   return (
     <Shell section="proposals">
       <WorkspaceHeader call={call} pursuit={pursuit} checklist={found.checklist} label={name} tz={tz} />
@@ -68,6 +71,9 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
       <WorkspacePanels call={call} pursuit={pursuit} checklist={found.checklist} events={found.events} step={open} can={can}
         people={(await team()).map((person) => ({ name: person.name, label: label(person.name) }))} label={name} tz={tz} />
       <StageStrip current={pursuit.current_step} pursuitState={pursuit.state} reviewStage={pursuit.review_stage ?? null} />
+      {live ? (
+        <WorkspaceLive callId={call.id} initial={live} labels={Object.fromEntries(STEPS.map((s) => [s.name, s.label]))} open={open} tz={tz} />
+      ) : null}
       <div className="ws-body">
         <StepList latest={latest} open={open} call={call} pursuit={pursuit} steps={found.steps} changes={found.changes}
           scan={found.scan} can={can} tz={tz} reviewStage={pursuit.review_stage ?? null} />

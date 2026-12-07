@@ -22,6 +22,7 @@ import type { SuggestionRow } from "./suggest";
 import { WATCH } from "./listing";
 import type { ProfileFields } from "./profile";
 import { pushDate, RESULTS, resultWord, startRefusal, workerReadiness, type ProposalCall } from "./proposals";
+import { typicalTimes, type LiveStep, type QueueItem, type Typical } from "./progress";
 import { DESCRIPTION_READ } from "./description";
 import { STALE_MS } from "./runs";
 import { DUE_SOON_DAYS, NEW_DAYS, type CallView } from "./views";
@@ -1351,6 +1352,7 @@ export async function proposalCalls(f: BarFilters): Promise<ProposalCall[]> {
     return [...rows];
   }
   const staged = await hasColumn(db, "pursuits", "review_stage");   // migration 023 (RS1)
+  const phased = await hasColumn(db, "pursuit_steps", "phase");   // migration 024 (PRO-927)
   const rows = await db<ProposalCall[]>`
     SELECT calls.id, calls.portal, calls.title, calls.url, calls.type, calls.department, calls.naics_code, calls.set_aside,
            calls.due_date, (${dueDate(db)} - CURRENT_DATE)::int AS days_left,
@@ -1360,6 +1362,8 @@ export async function proposalCalls(f: BarFilters): Promise<ProposalCall[]> {
            p.submitted_at, p.submitted_by, p.confirmation_number, p.result_expected_by, p.result_expected_source,
            p.result, p.result_at, p.debrief, p.next_time, p.created_at AS pursuit_created_at, p.submission_id,
            ${staged ? db`p.review_stage, p.blocker` : db`NULL AS review_stage, NULL AS blocker`}
+           , ${phased ? db`s.phase AS step_phase, s.phase_index AS step_phase_index, s.phase_count AS step_phase_count`
+             : db`NULL AS step_phase, NULL AS step_phase_index, NULL AS step_phase_count`}
     FROM calls
     LEFT JOIN pursuits AS p ON p.call_id = calls.id
     LEFT JOIN pursuit_steps AS s
@@ -1381,6 +1385,45 @@ async function readWorkerStatus(): Promise<{ name: string; seen_at: string; stat
   const [row] = await db<{ name: string; seen_at: string; state: string }[]>`
     SELECT name, seen_at, state FROM workers WHERE name = 'worker' ORDER BY seen_at DESC LIMIT 1`;
   return row ?? null;
+}
+
+/** What the workspace's live view reads (PRO-927): the draft's steps with their progress, every step waiting for the
+ *  worker or being worked in any draft being worked, the usual times, and the worker's state, all read fresh. */
+export type LiveWorkspace = {
+  now: string;
+  steps: LiveStep[];
+  queue: QueueItem[];
+  typical: Typical;
+  worker: { readiness: string; seenAt: string | null };
+};
+
+export async function liveWorkspace(callId: string): Promise<LiveWorkspace | null> {
+  const db = sql();
+  if (!(await hasTable(db, "pursuits"))) return null;
+  const [pursuit] = await db<{ id: number }[]>`SELECT id FROM pursuits WHERE call_id = ${callId}`;
+  if (!pursuit) return null;
+  const progress = await hasColumn(db, "pursuit_steps", "phase");   // migration 024
+  const columns = progress
+    ? db`phase, phase_index, phase_count, phase_at, spent_usd`
+    : db`NULL::text AS phase, NULL::int AS phase_index, NULL::int AS phase_count, NULL::text AS phase_at, NULL::real AS spent_usd`;
+  const [steps, queue, finished, worker] = await Promise.all([
+    db<LiveStep[]>`SELECT id, step, state, queued_at, started_at, ${columns} FROM pursuit_steps WHERE pursuit_id = ${pursuit.id} ORDER BY id`,
+    db<QueueItem[]>`
+      SELECT s.id, s.step, s.state, s.started_at FROM pursuit_steps AS s JOIN pursuits AS p ON p.id = s.pursuit_id
+      WHERE s.state IN ('queued', 'working') AND p.state = 'working' ORDER BY s.id`,
+    db<{ step: string; started_at: string; finished_at: string; phases: string | null }[]>`
+      SELECT step, started_at, finished_at, ${progress ? db`phases` : db`NULL::text AS phases`} FROM pursuit_steps
+      WHERE state IN ('ready', 'approved') AND started_at IS NOT NULL AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 300`,
+    readWorkerStatus(),
+  ]);
+  const now = new Date();
+  return {
+    now: now.toISOString(),
+    steps: steps.map((s) => ({ ...s, spent_usd: s.spent_usd === null ? null : Number(s.spent_usd) })),
+    queue: [...queue],
+    typical: typicalTimes([...finished]),
+    worker: { readiness: workerReadiness(worker, now), seenAt: worker?.seen_at ?? null },
+  };
 }
 
 // ------------------------------------------------------------------ Ask Grok (David, 7 Nov 2026)

@@ -23,7 +23,8 @@ def test_migrate_creates_tables_and_is_idempotent(tmp_path: Path) -> None:
                      "015_listing.sql", "016_chat.sql",
                      "017_draft_suggestions.sql", "018_profile_pictures.sql",
                      "019_bar_theme.sql", "020_unsure.sql",
-                     "021_team_tags.sql", "022_top10_ratings.sql", "023_review_stage_and_feedback.sql"]
+                     "021_team_tags.sql", "022_top10_ratings.sql", "023_review_stage_and_feedback.sql",
+                     "024_step_progress.sql"]
     assert migrate.apply(url) == []
     assert migrate.list_tables(url) == ["briefs", "call_feedback", "call_tags", "calls", "change_requests", "chat_messages", "checklist_items", "decisions", "draft_suggestions",
                                          "drive_items", "fit_ratings", "judgments", "linear_issues", "people", "profile_pictures", "profiles", "proposals", "pursuit_events", "pursuit_steps",
@@ -206,6 +207,18 @@ def test_022_keeps_one_top_10_rating_per_week_pick_and_person(tmp_path: Path) ->
             conn.execute(rate, ("2026-11-23", "David Wood", "pursue", None))   # a rating, not a decision
         assert conn.execute("SELECT COUNT(*) FROM top10_ratings").fetchone() == (3,)
         assert conn.execute("SELECT COUNT(*) FROM decisions").fetchone() == (0,)
+    finally:
+        conn.close()
+
+
+def test_024_keeps_a_running_steps_phase_place_spend_and_finished_phases(tmp_path: Path) -> None:
+    """PRO-927: while the worker runs a step, its row says the phase it is in, its place among the step's phases, when the
+    phase began, what the step has spent so far and each finished phase's time and cost; all empty until written."""
+    migrate.apply(f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
+    conn = sqlite3.connect(tmp_path / "m.db")
+    try:
+        columns = {c[1] for c in conn.execute("PRAGMA table_info(pursuit_steps)")}
+        assert {"phase", "phase_index", "phase_count", "phase_at", "spent_usd", "phases"} <= columns
     finally:
         conn.close()
 
