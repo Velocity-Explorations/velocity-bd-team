@@ -4216,6 +4216,7 @@ dialog.start-draft {
 
 .ws-stage {
   display: grid;
+  align-content: start;   /* a stage without gates keeps its state under its name (PRO-926) */
   padding-top: 6px;
   border-top: 3px solid var(--line);
 }
@@ -4235,6 +4236,88 @@ dialog.start-draft {
 .ws-stage-state {
   font: var(--type-detail);
   color: var(--ink-3);
+}
+
+/* The color team gates (PRO-926): each stage's gates as tags under its name, and the same tag on the step that runs one.
+   A dot in the gate's color, its name, and its state in words when passed or next; later has a hollow dot; not built
+   yet is dashed and grey. The colors are the gates' own, set here since the theme's tokens are the handoff's. */
+.ws-gates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.ws-gate {
+  --gate: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font: var(--type-detail);
+  white-space: nowrap;
+}
+
+.ws-gate-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gate);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.ws-gate-state {
+  color: var(--ink-3);
+}
+
+.ws-gate[data-state="passed"] {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.ws-gate[data-state="next"] {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ws-gate[data-state="later"] .ws-gate-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--gate);
+}
+
+.ws-gate[data-state="not built"] {
+  border-style: dashed;
+  color: var(--ink-4);
+}
+
+.ws-gate[data-state="not built"] .ws-gate-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ink-4);
+}
+
+.gate-blue { --gate: #7ECCFF; }
+.gate-black-hat { --gate: #0B0B0B; }
+.gate-pink { --gate: #F49AC2; }
+.gate-red { --gate: #FF7B72; }
+.gate-green { --gate: #80DBA2; }
+.gate-gold { --gate: #FFCB03; }
+.gate-white-glove { --gate: #F5F5F5; }
+
+.ws-step-gates {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ws-step-planned .ws-step-unreached {
+  color: var(--ink-4);
+  font-style: italic;
 }
 
 .ws-body {

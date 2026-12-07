@@ -67,10 +67,10 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
       <Flash notice={firstParam(sp.notice, 300)} error={firstParam(sp.error, 300)} />
       <WorkspacePanels call={call} pursuit={pursuit} checklist={found.checklist} events={found.events} step={open} can={can}
         people={(await team()).map((person) => ({ name: person.name, label: label(person.name) }))} label={name} tz={tz} />
-      <StageStrip current={pursuit.current_step} pursuitState={pursuit.state} />
+      <StageStrip current={pursuit.current_step} pursuitState={pursuit.state} reviewStage={pursuit.review_stage ?? null} />
       <div className="ws-body">
         <StepList latest={latest} open={open} call={call} pursuit={pursuit} steps={found.steps} changes={found.changes}
-          scan={found.scan} can={can} tz={tz} />
+          scan={found.scan} can={can} tz={tz} reviewStage={pursuit.review_stage ?? null} />
         {row && firstParam(sp.view, 10) === "slop" ? (
           <SlopResult call={call} pursuit={pursuit} row={row} scan={found.scan} job={found.job} canCheck={can.contribute}
             hasDraft={found.steps.some((s) => s.step === "draft" && (s.state === "ready" || s.state === "approved"))}

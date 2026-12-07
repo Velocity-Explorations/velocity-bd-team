@@ -50,6 +50,60 @@ export function stageTrack(stage: string | null | undefined): TrackGate[] {
   return REVIEW_STAGES.map((key, i) => ({ key, label: LABELS[key][0], short: LABELS[key][1], done: i <= at, now: i === at }));
 }
 
+/**
+ * Where each gate sits in the workspace (PRO-926, David, 7 Dec 2026): the stage of the bar, the step that runs it and
+ * whether it is built. Black hat and Green team wait on the open questions in docs/plans/color-team.md, so they have no
+ * step yet; Green team shows on Reviews, between the Red team and the Gold team, where it is planned.
+ */
+export const GATE_PLACES: Record<ReviewStage, { stage: string; step: string | null; built: boolean; where: string; before?: string }> = {
+  blue: { stage: "qualify", step: "alignment", built: true, where: "at the end of Alignment" },
+  black_hat: { stage: "qualify", step: null, built: false, where: "after Alignment and before Go or no-go", before: "go_no_go" },
+  pink: { stage: "plan", step: "outline", built: true, where: "at the end of the Outline" },
+  red: { stage: "review", step: "reviews", built: true, where: "in Reviews, as the two evaluators" },
+  green: { stage: "review", step: "reviews", built: false, where: "after the Red team and before the Gold team" },
+  gold: { stage: "review", step: "reviews", built: true, where: "at the end of Reviews" },
+  white_glove: { stage: "finalize", step: "final", built: true, where: "at the end of Final checks" },
+};
+
+export type GateState = "passed" | "next" | "later" | "not built";
+export type GateTag = { key: ReviewStage; label: string; state: GateState; title: string };
+
+const STATE_WORDS: Record<GateState, string> = { passed: "passed", next: "next", later: "later", "not built": "not built yet" };
+
+/** Every gate with its state: passed up to the review stage, next for the first built gate after it, later for the rest;
+ *  Black hat and Green team are not built yet whatever the stage. The title says where the gate runs. */
+export function gateTags(stage: string | null | undefined): GateTag[] {
+  const at = isStage(stage) ? REVIEW_STAGES.indexOf(stage) : -1;
+  let nextFound = false;
+  return REVIEW_STAGES.map((key, i) => {
+    const place = GATE_PLACES[key];
+    let state: GateState;
+    if (!place.built) state = "not built";
+    else if (i <= at) state = "passed";
+    else if (!nextFound) {
+      state = "next";
+      nextFound = true;
+    } else state = "later";
+    const where = place.built ? place.where : `planned ${place.where}`;
+    return { key, label: LABELS[key][0], state, title: `${LABELS[key][0]}: ${STATE_WORDS[state]}, ${where}` };
+  });
+}
+
+/** The state of a gate in words, for screen readers beside its colored dot. */
+export function gateStateWords(state: GateState): string {
+  return STATE_WORDS[state];
+}
+
+/** The gates under one stage of the bar, in order. */
+export function gatesOfStage(tags: GateTag[], stage: string): GateTag[] {
+  return tags.filter((t) => GATE_PLACES[t.key].stage === stage);
+}
+
+/** The gates a step runs, or will run once built, in order; Black hat has no step yet and gets its own row. */
+export function gatesOfStep(tags: GateTag[], step: string): GateTag[] {
+  return tags.filter((t) => GATE_PLACES[t.key].step === step);
+}
+
 /** Home's Drafting card (H2, PRO-899): how many drafts stand at each stage, Not started first, then the gates in order,
  *  leaving out the empty ones. */
 export function stageCounts(stages: (string | null | undefined)[]): { key: string; label: string; count: number }[] {
