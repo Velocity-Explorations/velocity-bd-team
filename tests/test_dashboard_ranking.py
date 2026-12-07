@@ -122,6 +122,9 @@ def seed() -> None:
             _sql("UPDATE calls SET human_status = %s, human_by = 'David Wood', human_at = %s WHERE id = %s",
                  (status, lq.now_iso(), call_id))
     _sql("UPDATE calls SET first_seen_at = '2026-10-01T12:00:00Z' WHERE id = 'rk-a'")
+    lq.save_tag_list([("Software", "work", "building software"), ("Call", "listing", "a call to respond to now"),
+                      ("Umbrella", "listing", "a standing call whose calls come under it"),
+                      ("Announcement", "listing", "nothing to submit yet")])   # the Tag menu's choices (PRO-929)
     _sql("UPDATE calls SET extra = '{\"sam_closed\": true}' WHERE id = 'rk-closed'")
     lq.save_brief("2026-11-16", None, {"top": [{"id": "rk-a", "title": "Call rk-a", "portal": "SAM.gov"}], "watch": [],
                                        "ranked_by": "seeded"}, "tests")
@@ -186,6 +189,21 @@ def open_menu(page: Any, call_id: str) -> Any:
     menu = row(page, call_id).locator("details.row-menu")
     menu.locator("summary").click()
     return menu
+
+
+def listed(page: Any, path: str) -> list[str]:
+    page.goto(f"{WEB}{path}", wait_until="load", timeout=120_000)
+    return [r.get_attribute("data-call-id") for r in page.locator("table.calls-table tbody tr[data-call-id]").all()]
+
+
+def test_the_tag_filter_finds_calls_by_their_listing(page: Any) -> None:
+    """PRO-929 (David, 7 Dec 2026): Call, Umbrella and Announcement under their own heading, matched on the call's kind."""
+    page.goto(f"{WEB}/calls?state=all", wait_until="load", timeout=120_000)
+    group = page.locator(".filter-bar .menu-group", has=page.locator(".menu-title", has_text="Listing"))
+    assert [t.strip() for t in group.locator("a").all_text_contents()] == ["Call", "Umbrella", "Announcement"]   # in the closed menu
+    assert listed(page, "/calls?state=all&tag=Umbrella") == ["rk-umbrella"]
+    calls = listed(page, "/calls?state=all&tag=Call")
+    assert "rk-umbrella" not in calls and "rk-c" in calls   # a call with no kind yet counts as a call
 
 
 def test_top_10_opens_on_proposals_ranked_by_fit(page: Any) -> None:

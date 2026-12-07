@@ -43,16 +43,20 @@ test("without the call's data, Claude's type shows and Grok's other pick is name
   assert.deepEqual(shown.get("c"), [{ text: "OTA", tone: "info", title: "Type, set by Claude. Grok picked Proposal." }]);
 });
 
-test("the Tag filter groups the list by type, work, customer and access", () => {
+test("the Tag filter groups the list by type, work, customer, access and listing (PRO-929)", () => {
   const groups = optionGroups([
     { name: "Members only", tag_group: "access", covers: null },
     { name: "OTA", tag_group: "type", covers: "other transactions" },
     { name: "Software", tag_group: "work", covers: null },
+    { name: "Call", tag_group: "listing", covers: null },
+    { name: "Umbrella", tag_group: "listing", covers: null },
+    { name: "Announcement", tag_group: "listing", covers: null },
   ]);
   assert.deepEqual(groups, [
     { label: "Type", names: ["OTA"] },
     { label: "Capability area", names: ["Software"] },
     { label: "Access", names: ["Members only"] },
+    { label: "Listing", names: ["Call", "Umbrella", "Announcement"] },
   ]);
 });
 
