@@ -371,7 +371,8 @@ and its heartbeat in `workers`, not `runs`.
 | updated_at | TEXT timestamp, not null | touched by every write | every writer |
 
 Unique index: `(call_id)`. Start the draft is refused, with the reason, for a call that has a
-pursuit already or is marked Not relevant. Mark submitted writes `state`, `submitted_at`,
+pursuit already, is an umbrella or an announcement (`calls.listing`, PRO-922), or is marked Not
+relevant. Mark submitted writes `state`, `submitted_at`,
 `submitted_by`, `confirmation_number`, `result_expected_by` and `result_expected_source` in one
 transaction with the Submit gate's step, guarded on the step and on the call's decision the page
 showed (C8). A call marked Submitted outside the workspace gets a pursuit (`state` `submitted`,

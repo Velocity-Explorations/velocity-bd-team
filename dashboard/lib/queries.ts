@@ -1334,11 +1334,13 @@ export async function winRateByPortal(): Promise<WinRate[]> {
  */
 export async function proposalCalls(f: BarFilters): Promise<ProposalCall[]> {
   const db = sql();
+  // The call's kind of listing (migration 015): an umbrella or an announcement cannot be drafted (PRO-922).
+  const listing = (await hasListing()) ? db`calls.listing` : db`NULL::text AS listing`;
   if (!(await hasTable(db, "pursuits"))) {
     const rows = await db<ProposalCall[]>`
       SELECT calls.id, portal, title, url, type, department, naics_code, set_aside, due_date,
              (${dueDate(db)} - CURRENT_DATE)::int AS days_left, to_char(${dueDate(db)} + 90, 'YYYY-MM-DD') AS default_result_by,
-             extra, ai_verdict, ai_reasoning, human_status, human_by, human_at,
+             extra, ${listing}, ai_verdict, ai_reasoning, human_status, human_by, human_at,
              NULL::int AS pursuit_id, NULL AS owner, NULL AS pursuit_state, NULL AS current_step, NULL AS step_state,
              NULL AS drive_folder_id, NULL AS submitted_at, NULL AS submitted_by, NULL AS confirmation_number,
              NULL AS result_expected_by, NULL AS result_expected_source, NULL AS result, NULL AS result_at,
@@ -1353,7 +1355,7 @@ export async function proposalCalls(f: BarFilters): Promise<ProposalCall[]> {
     SELECT calls.id, calls.portal, calls.title, calls.url, calls.type, calls.department, calls.naics_code, calls.set_aside,
            calls.due_date, (${dueDate(db)} - CURRENT_DATE)::int AS days_left,
            to_char(${dueDate(db)} + 90, 'YYYY-MM-DD') AS default_result_by,
-           calls.extra, calls.ai_verdict, calls.ai_reasoning, calls.human_status, calls.human_by, calls.human_at,
+           calls.extra, ${listing}, calls.ai_verdict, calls.ai_reasoning, calls.human_status, calls.human_by, calls.human_at,
            p.id AS pursuit_id, p.owner, p.state AS pursuit_state, p.current_step, s.state AS step_state, p.drive_folder_id,
            p.submitted_at, p.submitted_by, p.confirmation_number, p.result_expected_by, p.result_expected_source,
            p.result, p.result_at, p.debrief, p.next_time, p.created_at AS pursuit_created_at, p.submission_id,
@@ -1513,11 +1515,12 @@ export async function startPursuit(input: {
   const db = sql();
   if (!(await hasTable(db, "pursuits"))) return { ok: false, reason: "Drafting needs ledger migration 008." };
   const readiness = workerReadiness(await workerStatus(), new Date());
+  const kinds = await hasListing();   // migration 015: an umbrella or an announcement is refused (PRO-922)
   const now = isoNow();
   const mode = input.approvalMode === "key_gates" ? "key gates only" : "every step approved";
   return db.begin(async (tx): Promise<StartResult> => {
-    const [call] = await tx<{ human_status: string | null; extra: string | null; title: string | null }[]>`
-      SELECT human_status, extra, title FROM calls WHERE id = ${input.callId} FOR UPDATE`;
+    const [call] = await tx<{ human_status: string | null; extra: string | null; listing: string | null; title: string | null }[]>`
+      SELECT human_status, extra, ${kinds ? tx`listing` : tx`NULL::text AS listing`}, title FROM calls WHERE id = ${input.callId} FOR UPDATE`;
     if (!call) return { ok: false, reason: "That call is no longer in the ledger." };
     const [held] = await tx<{ owner: string; created_at: string }[]>`SELECT owner, created_at FROM pursuits WHERE call_id = ${input.callId}`;
     const refusal = startRefusal(call, held ?? null, readiness);

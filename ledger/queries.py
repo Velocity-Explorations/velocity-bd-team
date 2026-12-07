@@ -802,6 +802,14 @@ def _spend(conn: Any, step_id: int, cost_usd: float, now: str) -> dict[str, Any]
     return step
 
 
+# The listings never drafted (PRO-922), with the refusal: an umbrella's calls are drafted one by one, and an
+# announcement has nothing to submit yet. The dashboard's startRefusal (lib/proposals.ts) says the same.
+NOT_DRAFTED = {
+    "Umbrella": "This is an umbrella: start the draft on one of its calls.",
+    "Announcement": "This is an announcement: there is nothing to submit yet.",
+}
+
+
 def start_pursuit(
     call_id: str,
     owner: str,
@@ -814,15 +822,17 @@ def start_pursuit(
     budget_usd: float = DEFAULT_BUDGET_USD,
 ) -> int:
     """Start the draft (P6): the pursuit, its Discovery step queued for the worker, and the first line of
-    its history. Refused, with the reason, for an unknown call, a call marked Not relevant, or a call
-    that already has a draft. Returns the pursuit's id."""
+    its history. Refused, with the reason, for an unknown call, an umbrella or an announcement (PRO-922),
+    a call marked Not relevant, or a call that already has a draft. Returns the pursuit's id."""
     if approval_mode not in APPROVAL_MODES:
         raise ValueError(f"unknown approval mode: {approval_mode}")
     now = now_iso()
     with tx() as conn:
-        call = one(q(conn, "SELECT human_status FROM calls WHERE id = ?", (call_id,)))
+        call = one(q(conn, "SELECT human_status, listing FROM calls WHERE id = ?", (call_id,)))
         if call is None:
             raise PursuitRefused(f"No call with id {call_id}.")
+        if call["listing"] in NOT_DRAFTED:
+            raise PursuitRefused(NOT_DRAFTED[call["listing"]])
         if call["human_status"] == "not_relevant":
             raise PursuitRefused("This call is marked Not relevant.")
         held = one(q(conn, "SELECT owner, created_at FROM pursuits WHERE call_id = ?", (call_id,)))

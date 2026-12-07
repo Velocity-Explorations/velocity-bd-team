@@ -25,7 +25,7 @@ import {
 function call(id: string, over: Partial<ProposalCall> = {}): ProposalCall {
   return {
     id, portal: "SAM.gov", title: id, url: null, type: null, department: null, naics_code: null, set_aside: null,
-    due_date: "2026-11-10", days_left: 13, default_result_by: "2027-02-08", extra: null, ai_verdict: "yes", ai_reasoning: null,
+    due_date: "2026-11-10", days_left: 13, default_result_by: "2027-02-08", extra: null, listing: null, ai_verdict: "yes", ai_reasoning: null,
     human_status: "pursue", human_by: "David Wood", human_at: "2026-10-20T10:00:00Z",
     pursuit_id: null, owner: null, pursuit_state: null, current_step: null, step_state: null, drive_folder_id: null,
     submitted_at: null, submitted_by: null, confirmation_number: null, result_expected_by: null, result_expected_source: null, debrief: null, next_time: null,
@@ -59,6 +59,15 @@ test("a call that cannot be drafted says why (P2)", () => {
   assert.equal(draftBlock(call("a", { extra: JSON.stringify({ sam_closed: true }) })), "closed");
   assert.equal(draftBlock(call("b", { extra: JSON.stringify({ nstxl_members_only: true }) })), "needs the solicitation first");
   assert.equal(draftBlock(call("c")), null);
+});
+
+test("an umbrella or an announcement cannot be drafted, and a call with no kind yet can (PRO-922)", () => {
+  assert.equal(draftBlock(call("umbrella", { listing: "Umbrella" })), "an umbrella");
+  assert.equal(draftBlock(call("announcement", { listing: "Announcement" })), "an announcement");
+  assert.equal(draftBlock(call("call", { listing: "Call" })), null);
+  assert.equal(draftBlock(call("unsaid", { listing: null })), null);
+  // A closed umbrella says what it is: closing does not make it draftable.
+  assert.equal(draftBlock(call("closed-umbrella", { listing: "Umbrella", extra: JSON.stringify({ sam_closed: true }) })), "an umbrella");
 });
 
 test("steps read as the workspace numbers them, and their states in words (P3, PW2, PW3)", () => {
@@ -140,6 +149,9 @@ test("Start the draft is refused with the reason (P2, P6, P8)", () => {
     startRefusal(call({ extra: JSON.stringify({ nstxl_members_only: true }) }), null, "ready"),
     "This call needs its solicitation first: its page is members only, so the worker cannot read it.",
   );
+  assert.equal(startRefusal(call({ listing: "Umbrella" }), null, "ready"), "This is an umbrella: start the draft on one of its calls.");
+  assert.equal(startRefusal(call({ listing: "Announcement" }), null, "ready"), "This is an announcement: there is nothing to submit yet.");
+  assert.equal(startRefusal(call({ listing: "Call" }), null, "ready"), null);
 });
 
 test("drafting is set up once the worker has been seen, and it is offline after ten minutes without a beat", () => {

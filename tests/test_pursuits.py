@@ -77,6 +77,19 @@ def test_a_call_marked_not_relevant_or_unknown_is_refused(ledger_db: str) -> Non
     assert lq.list_pursuits() == []
 
 
+def test_an_umbrella_or_an_announcement_is_refused(ledger_db: str) -> None:
+    """PRO-922: an umbrella's calls are drafted one by one, and an announcement has nothing to submit yet."""
+    lq.set_listing(_call("afwerx-umbrella"), "Umbrella")
+    with pytest.raises(lq.PursuitRefused, match="This is an umbrella: start the draft on one of its calls."):
+        lq.start_pursuit("afwerx-umbrella", "David Wood")
+    lq.set_listing(_call("sam-forecast"), "Announcement")
+    with pytest.raises(lq.PursuitRefused, match="This is an announcement: there is nothing to submit yet."):
+        lq.start_pursuit("sam-forecast", "David Wood")
+    assert lq.list_pursuits() == []
+    lq.set_listing(_call("sam-call"), "Call")
+    assert lq.get_pursuit(lq.start_pursuit("sam-call", "David Wood"))["state"] == "working"
+
+
 # ------------------------------------------------------------------------------ the worker
 
 def test_the_worker_claims_the_oldest_queued_step_once(ledger_db: str) -> None:
