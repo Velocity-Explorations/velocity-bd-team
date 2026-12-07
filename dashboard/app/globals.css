@@ -4320,6 +4320,37 @@ dialog.start-draft {
   font-style: italic;
 }
 
+/* The draft's step waiting for the worker or being worked, live (PRO-927): one line in words, and a bar while it runs. */
+.ws-live {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--info-line);
+  border-radius: var(--radius-card);
+  background: var(--info-wash);
+}
+
+.ws-live-line {
+  margin: 0;
+  font: var(--type-small);
+  color: var(--ink);
+}
+
+.ws-live-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.ws-live-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--info);
+  transition: width 600ms ease-out;
+}
+
 .ws-body {
   display: grid;
   grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);

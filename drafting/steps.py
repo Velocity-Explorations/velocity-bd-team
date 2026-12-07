@@ -62,6 +62,7 @@ class StepContext:
     previous: dict[str, Any] | None = None                 # the attempt before this one
     today: date = field(default_factory=date.today)
     word_format: word.Format = word.DEFAULT                # the solicitation's format, from Requirements and checklist
+    phases: Callable[[int], None] = lambda calls: None     # how many model calls the step will make, once it knows (PRO-927)
 
     @property
     def note(self) -> str:

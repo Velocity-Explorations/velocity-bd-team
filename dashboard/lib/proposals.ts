@@ -29,6 +29,9 @@ export type ProposalCall = {
   pursuit_state: string | null;
   current_step: string | null;
   step_state: string | null;
+  step_phase?: string | null;         // the running step's phase, its place and its count (PRO-927, migration 024)
+  step_phase_index?: number | null;
+  step_phase_count?: number | null;
   drive_folder_id: string | null;
   submitted_at: string | null;
   submitted_by: string | null;
@@ -287,6 +290,13 @@ export function startRefusal(
  * A call's draft badge (DB1, DB2): draft started, step N while it is worked, Go or no-go at the gate,
  * draft finished at the Submit gate, or submitted with its date. Null for a call with no draft.
  */
+/** A Drafting row's step line (PRO-927): the step's state in words, and the phase while the worker runs it. */
+export function stepLine(r: Pick<ProposalCall, "step_state" | "step_phase" | "step_phase_index" | "step_phase_count">, words: string): string {
+  return r.step_state === "working" && r.step_phase && r.step_phase_index && r.step_phase_count
+    ? `${words}: ${r.step_phase}, ${r.step_phase_index} of ${r.step_phase_count}`
+    : words;
+}
+
 export function draftBadge(p: { pursuit_state: string | null; current_step: string | null; step_state: string | null; submitted_at: string | null }):
   { text: string; tone: "info" | "good" | "grey" } | null {
   if (!p.pursuit_state) return null;

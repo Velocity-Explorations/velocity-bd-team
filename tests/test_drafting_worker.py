@@ -233,6 +233,43 @@ def test_closing_the_pursuit_stops_its_step_and_keeps_the_cost(ledger_db: str, l
     assert [e["kind"] for e in lq.pursuit_events(pursuit_id)][-2:] == ["closed", "stopped"]
 
 
+def test_a_running_step_records_its_phase_its_place_and_its_spend(ledger_db: str, local: Path) -> None:
+    """PRO-927 (David, 7 Dec 2026): reading the record, each model call by its label, then saving to Drive, with what the
+    step has spent and each finished phase's time and cost, so the workspace can show where it has got to."""
+    pursuit_id = _pursuit(approval_mode="key_gates")
+    seen: list[tuple[Any, ...]] = []
+
+    def look(label: str) -> None:
+        [row] = [s for s in lq.pursuit_steps(pursuit_id) if s["state"] == "working"]
+        seen.append((row["step"], row["phase"], row["phase_index"], row["phase_count"]))
+
+    worker.work_once(generate=Model(on_call=look))   # Discovery: one call
+    assert seen == [("discovery", "discovery", 2, 3)]
+    discovery = lq.pursuit_steps(pursuit_id)[0]
+    assert (discovery["phase"], discovery["phase_index"], discovery["phase_count"]) == ("Saving to Drive", 3, 3)
+    assert discovery["spent_usd"] == pytest.approx(discovery["cost_usd"])
+    assert [(p["label"], p["seconds"]) for p in json.loads(discovery["phases"])] == [("discovery", 1.0)]
+    worker.work_once(generate=Model(on_call=look))   # Opportunity summary
+    seen.clear()
+    worker.work_once(generate=Model(on_call=look))   # Alignment: two calls
+    assert seen == [("alignment", "alignment", 2, 4), ("alignment", "blue team review", 3, 4)]
+
+
+def test_a_step_that_makes_more_calls_than_expected_never_shows_a_phase_past_its_count(ledger_db: str, local: Path) -> None:
+    from drafting.worker import Progress
+
+    step_id = lq.claim_next_step()["id"] if _pursuit() else 0
+    progress = Progress(step_id, "summary", None, "Opportunity summary (pursuit 1)")   # one call expected
+    progress.begin("Reading the record")
+    progress.begin("first call")
+    progress.begin("second call")
+    row = lq.get_step(step_id)
+    assert (row["phase"], row["phase_index"], row["phase_count"]) == ("second call", 3, 4)   # the count grows
+    progress.begin("Saving to Drive", saving=True)
+    row = lq.get_step(step_id)
+    assert (row["phase_index"], row["phase_count"]) == (4, 4)
+
+
 def _deadline(call_id: str, due: str | None, extra: dict[str, Any] | None = None) -> None:
     from ledger.db import q, tx
 

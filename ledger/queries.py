@@ -899,6 +899,24 @@ def claim_next_step() -> dict[str, Any] | None:
     return None
 
 
+def step_phase(step_id: int, phase: str, index: int, count: int) -> bool:
+    """Where a running step has got to (PRO-927): its phase, the phase's place among the step's phases, and when it
+    began. Only while the step is working; updated_at is left alone, since progress is shown, never decided on."""
+    with tx() as conn:
+        cur = q(conn, "UPDATE pursuit_steps SET phase = ?, phase_index = ?, phase_count = ?, phase_at = ? "
+                      "WHERE id = ? AND state = 'working'", (phase, index, count, now_iso(), step_id))
+        return cur.rowcount == 1
+
+
+def step_spent(step_id: int, spent_usd: float, phases: Sequence[Mapping[str, Any]]) -> bool:
+    """What a running step has spent so far and each finished model call's label, seconds and cost (PRO-927), only while
+    the step is working. cost_usd is still added when the step ends."""
+    with tx() as conn:
+        cur = q(conn, "UPDATE pursuit_steps SET spent_usd = ?, phases = ? WHERE id = ? AND state = 'working'",
+                (spent_usd, _jsonify([dict(p) for p in phases]), step_id))
+        return cur.rowcount == 1
+
+
 def set_task_states(step_id: int, states: Mapping[str, str]) -> bool:
     """Discovery's tasks and their states (PW6), updated while the worker works the step."""
     with tx() as conn:

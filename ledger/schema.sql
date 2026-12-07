@@ -525,3 +525,13 @@ CREATE TABLE IF NOT EXISTS call_feedback (
 );
 
 CREATE INDEX IF NOT EXISTS idx_call_feedback_week ON call_feedback (week_of, kind);
+
+-- 024_step_progress: where a running step has got to: its phase, its place among the step's phases and when it began,
+-- what it has spent so far, and each finished phase's label, seconds and cost (JSON), written by the worker.
+
+ALTER TABLE pursuit_steps ADD COLUMN phase TEXT;
+ALTER TABLE pursuit_steps ADD COLUMN phase_index INTEGER;
+ALTER TABLE pursuit_steps ADD COLUMN phase_count INTEGER;
+ALTER TABLE pursuit_steps ADD COLUMN phase_at TEXT;
+ALTER TABLE pursuit_steps ADD COLUMN spent_usd REAL;
+ALTER TABLE pursuit_steps ADD COLUMN phases TEXT;

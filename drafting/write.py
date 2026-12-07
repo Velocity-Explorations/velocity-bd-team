@@ -520,6 +520,7 @@ def draft(ctx: StepContext) -> StepResult:
                           budget=budget.lines() if budget else "")
 
     shares = volume_shares(ctx.pursuit["id"])
+    ctx.phases(len(dict.fromkeys(writer for _, writer in shares)) + 1 if shares else 2)   # the writers, then the facts check
     if shares:
         text, writers, writer_lines = _volume_writers(ctx, p, shares, workspace)
     else:
