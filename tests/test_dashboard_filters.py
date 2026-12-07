@@ -53,8 +53,9 @@ def test_a_header_menu_filters_its_column_and_the_bar_keeps_that_filter(page: An
     header.locator("summary").click()
     go(page, lambda: header.get_by_role("link", name="no", exact=True).click())
     assert "verdict=no" in page.url
-    go(page, lambda: page.locator(".filter-bar .segmented a", has_text="Open").click())
-    assert "state=open" in page.url and "verdict=no" in page.url
+    # Open is the page's default and stays out of the address (PRO-923), so Closed shows the bar keeping the filter.
+    go(page, lambda: page.locator(".filter-bar .segmented a", has_text="Closed").click())
+    assert "state=closed" in page.url and "verdict=no" in page.url
 
 
 @pytest.mark.parametrize("path", ["/review", "/calls"])

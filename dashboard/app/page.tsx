@@ -34,7 +34,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     timeZone(),
     labeler(),
     rankingCandidates(),
-    proposalCalls({ portals: [], state: "", tag: "" }),
+    proposalCalls({ portals: [], state: "all", tag: "" }),
     listProposals(),
     waitingRequests(),
     listRuns(1),

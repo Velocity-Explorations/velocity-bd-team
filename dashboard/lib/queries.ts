@@ -1500,8 +1500,9 @@ export type StartResult = { ok: true; title: string } | { ok: false; reason: str
 /**
  * Start the draft (P6, PRO-576): the pursuit, its Discovery step queued for the worker, and the first
  * line of its history, in one transaction, as ledger/queries.py's start_pursuit writes them. Refused
- * with the reason (startRefusal) for a second draft, a call marked Not relevant or not pursued, a
- * closed call, one whose solicitation the worker cannot read, or before the worker has ever run.
+ * with the reason (startRefusal) for a second draft, an umbrella or an announcement (PRO-922), a call
+ * marked Not relevant or not pursued, a closed call (flagged by its portal, or past its deadline,
+ * PRO-923), one whose solicitation the worker cannot read, or before the worker has ever run.
  */
 export async function startPursuit(input: {
   callId: string;
@@ -1519,8 +1520,10 @@ export async function startPursuit(input: {
   const now = isoNow();
   const mode = input.approvalMode === "key_gates" ? "key gates only" : "every step approved";
   return db.begin(async (tx): Promise<StartResult> => {
-    const [call] = await tx<{ human_status: string | null; extra: string | null; listing: string | null; title: string | null }[]>`
-      SELECT human_status, extra, ${kinds ? tx`listing` : tx`NULL::text AS listing`}, title FROM calls WHERE id = ${input.callId} FOR UPDATE`;
+    // days_left as the lists count it: a call past its deadline is closed (PRO-923).
+    const [call] = await tx<{ human_status: string | null; extra: string | null; listing: string | null; days_left: number | null; title: string | null }[]>`
+      SELECT human_status, extra, ${kinds ? tx`listing` : tx`NULL::text AS listing`}, (${dueDate(tx)} - CURRENT_DATE)::int AS days_left, title
+      FROM calls WHERE id = ${input.callId} FOR UPDATE`;
     if (!call) return { ok: false, reason: "That call is no longer in the ledger." };
     const [held] = await tx<{ owner: string; created_at: string }[]>`SELECT owner, created_at FROM pursuits WHERE call_id = ${input.callId}`;
     const refusal = startRefusal(call, held ?? null, readiness);

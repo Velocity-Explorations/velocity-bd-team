@@ -2,7 +2,7 @@
 // or closed) and the column headers (sort, and each column's own filter). No imports, so
 // `node --test` can load it directly.
 
-export type CallState = "open" | "closed" | "";
+export type CallState = "open" | "closed" | "all";
 export type SortKey = "seen" | "due" | "title" | "verdict" | "tier" | "decision" | "filter" | "fit";
 export type SortDir = "asc" | "desc";
 export type Sort = { key: SortKey; dir: SortDir };
@@ -46,12 +46,22 @@ export function pickMany(raw: string | string[] | undefined, known: readonly str
   return picked;
 }
 
-/** "open", "closed", or "" for both. `legacyOpen` keeps links from before the panel (?open=1) working. */
-export function pickState(state: string | string[] | undefined, legacyOpen?: string | string[] | undefined): CallState {
+/**
+ * Open, closed or all calls. With none in the address, the page's default (PRO-923, David, 7 Dec 2026: closed calls
+ * are groomed out of the lists): Open on Calls and Needs review, All on Proposals, whose Submitted and Results views
+ * hold calls past their deadline. `legacyOpen` keeps links from before the panel (?open=1) working.
+ */
+export function pickState(state: string | string[] | undefined, legacyOpen?: string | string[] | undefined,
+                          fallback: CallState = "open"): CallState {
   const value = Array.isArray(state) ? state[0] : state;
-  if (value === "open" || value === "closed") return value;
+  if (value === "open" || value === "closed" || value === "all") return value;
   const legacy = Array.isArray(legacyOpen) ? legacyOpen[0] : legacyOpen;
-  return legacy === "1" ? "open" : "";
+  return legacy === "1" ? "open" : fallback;
+}
+
+/** The state as a link parameter: empty for the page's default, so links stay short and Reset returns to it. */
+export function stateParam(state: CallState, fallback: CallState = "open"): string {
+  return state === fallback ? "" : state;
 }
 
 /** The column to sort by and its direction; the view's default (newest first, unless the view has its

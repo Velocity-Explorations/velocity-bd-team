@@ -10,7 +10,7 @@ import { draftsStarted, HowCounted, listSubmissions, QuarterChart, ResultsTable,
 import { preloadShell, Shell } from "@/components/Shell";
 import { ViewCards } from "@/components/ViewCards";
 import { Badge, Flash } from "@/components/bits";
-import { filterHref, pickMany, pickState, type Params } from "@/lib/filters";
+import { filterHref, pickMany, pickState, stateParam, type Params } from "@/lib/filters";
 import { formatDue, formatTime, localDay } from "@/lib/format";
 import { dayMonth } from "@/lib/home";
 import { verdictsFor, type Verdicts } from "@/lib/judges";
@@ -131,7 +131,8 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const [portalList, tagChoices] = await Promise.all([portals(), tagOptions()]);
   const bar = {
     portals: pickMany(sp.portal, portalList.map((p) => p.name)),
-    state: pickState(sp.state, sp.open),
+    // All by default (PRO-923): Submitted and waiting and Results hold calls past their deadline by nature.
+    state: pickState(sp.state, sp.open, "all"),
     tag: pickAllowed(sp.tag, tagChoices.map((t) => t.name)),
   };
   const key = KEYS[view];
@@ -170,7 +171,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const inThePeriod = submissions.filter((s) => inPeriod(s.submitted, start, day));
   const results = sortSubmissions(byResult(inThePeriod, resultFilter), dir);
   const drafts = draftsStarted(rows, tz);
-  const barParams: Params = { portal: bar.portals, state: bar.state, tag: bar.tag };
+  const barParams: Params = { portal: bar.portals, state: stateParam(bar.state, "all"), tag: bar.tag };
   const viewName = view === "closing" || view === "drafting" ? view : "";
   const params: Params = {
     view: viewName, ...barParams, dir: dir === key.first ? "" : dir,
@@ -231,6 +232,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
         tags={tagChoices}
         tag={bar.tag}
         state={bar.state}
+        defaultState="all"
         filtered={filtered}
         clearHref={clearHref}
         settings={false}

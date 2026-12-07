@@ -2,7 +2,8 @@
 // and when an arrival counts as opening the dashboard. One row per person in the ledger's profiles
 // table. No imports, so `node --test` can load it directly.
 
-export type CallState = "" | "open" | "closed";
+/** "" follows the page's default, Open on Calls and Needs review (PRO-923); "all" keeps closed calls in the lists. */
+export type CallState = "" | "open" | "closed" | "all";
 export type DefaultFilters = { portals: string[]; tag: string; state: CallState };
 export type ProfileFields = {
   display_name: string | null;
@@ -30,7 +31,7 @@ export const TIME_ZONES = [
 ];
 
 function pickState(value: unknown): CallState {
-  return value === "open" || value === "closed" ? value : "";
+  return value === "open" || value === "closed" || value === "all" ? value : "";
 }
 
 /** A profile's default_filters JSON, read defensively: anything odd reads as no filter. */

@@ -1,9 +1,10 @@
 """Closed calls stay in the ledger but leave the open lists (David, 18 Nov 2026), in a browser against a throwaway
 Postgres, never the live ledger.
 
-A call is closed when its portal flagged it closed or its deadline has passed. A closed call leaves this week's Top 10,
-Calls' Top 10, Needs review and the Open filter. It stays in the ledger and on All calls, where the Closed filter finds
-it, ranks renumber around it, and the Top 10's line says a closed pick leaves the list.
+A call is closed when its portal flagged it closed or its deadline has passed. A closed call leaves Calls' Top 10,
+Needs review and the Open filter. Calls and Needs review open on Open (PRO-923, David, 7 Dec 2026), so a closed call
+leaves their lists unless All or Closed is chosen; it stays in the ledger, where All and Closed find it. A closed call
+cannot be drafted, and To draft holds none.
 
 Opt in with WORKSPACE_TESTS=1 after `npm run build` in dashboard/. The tests start a postgres:17-alpine container
 (Docker) and the built dashboard on port 8015 against it, and remove both at the end.
@@ -100,6 +101,8 @@ def seed() -> None:
         _sql("UPDATE calls SET filter_result = 'kept', ai_verdict = 'yes', ai_reasoning = 'Seeded.', fit_score = 60, fit_band = 'possible' "
              "WHERE id = %s", (call_id,))   # scored, so Calls, Top 10's live ranking can hold them
     _sql("UPDATE calls SET extra = %s WHERE id = %s", (json.dumps({"sam_closed": True}), FLAGGED))
+    lq.set_human(FLAGGED, "pursue", "David Wood")   # pursued before its portal closed it: To draft leaves it out
+    lq.worker_beat("worker", "idle")                # drafting is set up, so a closed call's reason shows
     lq.save_brief("2026-11-16", None, {"top": [{"id": c, "title": f"Call {c}", "portal": "SAM.gov"} for c in BRIEF], "watch": [],
                                        "ranked_by": "seeded"}, "tests")
 
@@ -151,10 +154,8 @@ def listed(page: Any, path: str, rows: str = "table.calls-table tbody tr[data-ca
     return [r.get_attribute("data-call-id") for r in page.locator(rows).all()]
 
 
-def test_closed_picks_leave_this_weeks_top_10_and_the_ranks_close_up(page: Any) -> None:
-    assert listed(page, "/", "#top-panel-calls tbody tr[data-call-id]") == [OPEN, NO_DUE]
-    assert [t.strip() for t in page.locator("#top-panel-calls tbody td.rank").all_inner_texts()] == ["1", "2"]
-    assert "a pick that has closed since leaves the list" in page.locator("section.top-ten").inner_text()
+def test_closed_picks_leave_the_live_top_10(page: Any) -> None:
+    # Home's own Top 10 went with the three-card Home (PRO-899, 2 Dec 2026); the live ranking holds open calls only.
     assert listed(page, "/review?view=top10") == [OPEN, NO_DUE]
 
 
@@ -164,6 +165,29 @@ def test_closed_calls_leave_needs_review_and_the_open_filter(page: Any) -> None:
     assert sorted(listed(page, "/calls?state=closed")) == sorted([PAST, FLAGGED])
 
 
+def test_calls_opens_on_open_with_all_and_closed_a_click_away(page: Any) -> None:
+    """PRO-923: a closed call leaves the list unless someone asks for it."""
+    assert sorted(listed(page, "/calls")) == sorted([OPEN, NO_DUE])
+    states = page.locator('nav[aria-label="Open or closed"] a')
+    assert [t.strip() for t in states.all_inner_texts()] == ["All", "Open", "Closed"]
+    assert page.locator('nav[aria-label="Open or closed"] a.active').inner_text().strip() == "Open"
+    states.filter(has_text="All").click()
+    page.wait_for_load_state("load")
+    assert sorted(r.get_attribute("data-call-id") for r in page.locator("table.calls-table tbody tr[data-call-id]").all()) == sorted(BRIEF)
+
+
 def test_closed_calls_stay_in_the_ledger_and_on_all_calls(page: Any) -> None:
-    assert sorted(listed(page, "/calls")) == sorted(BRIEF)
+    assert sorted(listed(page, "/calls?state=all")) == sorted(BRIEF)
     assert sorted(r[0] for r in _sql("SELECT id FROM calls")) == sorted(BRIEF)
+
+
+def test_a_closed_call_cannot_be_drafted_and_leaves_to_draft(page: Any) -> None:
+    """PRO-923: past its deadline, the Decide menu holds Start back and says why; To draft holds no closed call."""
+    page.goto(f"{WEB}/calls?state=closed", wait_until="load", timeout=120_000)
+    menu = page.locator(f'table.calls-table tbody tr[data-call-id="{PAST}"] details.decide-menu')
+    menu.locator(":scope > summary").click()
+    assert menu.locator(":scope > .menu-body > button", has_text="Pursue and start the draft").is_disabled()
+    hint = menu.locator(":scope > .menu-body > .hint").inner_text().strip()
+    assert hint.endswith("Cannot draft: closed."), hint
+    page.keyboard.press("Escape")   # closes the menu without deciding
+    assert FLAGGED not in listed(page, "/proposals", "tr[data-call-id]")
