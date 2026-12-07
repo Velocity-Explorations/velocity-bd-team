@@ -88,7 +88,17 @@ function panelWhere(db: Db, f: PanelFilters) {
     ${f.state === "closed" ? db`AND ${closedWhere(db)}` : db``}
     ${f.judges === "disagree" ? db`AND ${newestVerdict(db, "claude")} <> ${newestVerdict(db, "grok")}` : db``}
     ${f.judges === "agree" ? db`AND ${newestVerdict(db, "claude")} = ${newestVerdict(db, "grok")}` : db``}
-    ${f.tag ? db`AND EXISTS (SELECT 1 FROM call_tags AS t WHERE t.call_id = calls.id AND t.tag = ${f.tag})` : db``}`;
+    ${f.tag ? tagWhere(db, f.tag) : db``}`;
+}
+
+/**
+ * The bar's tag (PRO-929, David, 7 Dec 2026): a listing name matches the call's kind, calls.listing, where a call with
+ * no kind yet counts as a call; any other tag matches what any source tagged the call.
+ */
+function tagWhere(db: Db, tag: string) {
+  if (tag === "Call") return db`AND (listing IS NULL OR listing = 'Call')`;
+  if (WATCH.includes(tag)) return db`AND listing = ${tag}`;
+  return db`AND EXISTS (SELECT 1 FROM call_tags AS t WHERE t.call_id = calls.id AND t.tag = ${tag})`;
 }
 
 /** One judge's newest verdict on the outer query's call (judgments table); NULL when it has not judged. */
@@ -574,7 +584,7 @@ export async function rankingCandidates(f: { portals?: string[]; tag?: string } 
     FROM calls
     WHERE fit_score IS NOT NULL AND ${openWhere(db)}
       ${f.portals?.length ? db`AND portal IN ${db(f.portals)}` : db``}
-      ${f.tag ? db`AND EXISTS (SELECT 1 FROM call_tags AS t WHERE t.call_id = calls.id AND t.tag = ${f.tag})` : db``}`;
+      ${f.tag ? tagWhere(db, f.tag) : db``}`;
 }
 
 /** Which of these calls the person has noted something on about their rank (RK5); none before migration 023. */
