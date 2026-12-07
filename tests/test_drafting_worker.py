@@ -233,6 +233,64 @@ def test_closing_the_pursuit_stops_its_step_and_keeps_the_cost(ledger_db: str, l
     assert [e["kind"] for e in lq.pursuit_events(pursuit_id)][-2:] == ["closed", "stopped"]
 
 
+def _deadline(call_id: str, due: str | None, extra: dict[str, Any] | None = None) -> None:
+    from ledger.db import q, tx
+
+    with tx() as conn:
+        q(conn, "UPDATE calls SET due_date = ?, extra = ? WHERE id = ?", (due, json.dumps(extra) if extra else None, call_id))
+
+
+def test_a_draft_whose_call_has_closed_is_closed_the_day_after_and_its_decision_kept(ledger_db: str, local: Path) -> None:
+    """PRO-924 (David, 7 Dec 2026): the day after its deadline day in Denver, or once its portal marks the call closed,
+    the worker closes the draft as Stop does. A draft at the Submit gate stays: it may have gone in on the day."""
+    from datetime import date
+
+    from ledger.db import q, tx
+
+    cases = {   # call: (deadline as the portal wrote it, portal flags, closed on 2 Dec 2026?)
+        "sam-past": ("2026-12-01", None, True),
+        "sam-today": ("2026-12-02", None, False),
+        "sam-mdt": ("1 DEC 2026 : 21:59 MDT", None, True),
+        "sam-hst": ("1 DEC 2026 : 23:59 HST", None, False),   # 02:59 on 2 Dec in Denver: its day is today
+        "sam-flagged": ("2027-01-06", {"sam_closed": True}, True),
+        "sam-no-deadline": (None, None, False),
+        "sam-at-submit": ("2026-12-01", None, False),
+    }
+    drafts = {}
+    for call_id, (due, extra, _) in cases.items():
+        drafts[call_id] = _pursuit(call_id)
+        _deadline(call_id, due, extra)
+    with tx() as conn:
+        q(conn, "UPDATE pursuits SET current_step = 'submit' WHERE id = ?", (drafts["sam-at-submit"],))
+    gone = _pursuit("sam-submitted")
+    _deadline("sam-submitted", "2026-11-20")
+    with tx() as conn:
+        q(conn, "UPDATE pursuits SET state = 'submitted' WHERE id = ?", (gone,))
+
+    assert worker.close_drafts_of_closed_calls(date(2026, 12, 2)) == 3
+    for call_id, (_, _, closed) in cases.items():
+        assert lq.get_pursuit(drafts[call_id])["state"] == ("closed" if closed else "working"), call_id
+    assert lq.get_pursuit(gone)["state"] == "submitted"
+    events = [e["text"] for e in lq.pursuit_events(drafts["sam-past"]) if e["kind"] == "closed"]
+    assert events == ["Closed: the call closed on 1 Dec 2026"]
+    assert [e["who"] for e in lq.pursuit_events(drafts["sam-past"]) if e["kind"] == "closed"] == [lq.WORKER]
+    assert [e["text"] for e in lq.pursuit_events(drafts["sam-flagged"]) if e["kind"] == "closed"] == [
+        "Closed: the call's portal marked it closed"]
+    assert [s["state"] for s in lq.pursuit_steps(drafts["sam-past"])] == ["stopped"]   # its queued Discovery stops
+    assert lq.get_call("sam-past")["human_status"] == "pursue"                          # no decision written
+    assert worker.close_drafts_of_closed_calls(date(2026, 12, 2)) == 0                  # once
+
+
+def test_the_idle_worker_closes_drafts_of_closed_calls_even_without_drive(ledger_db: str, local: Path,
+                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    from datetime import date
+
+    monkeypatch.setattr(worker, "_drive", lambda: None)
+    pursuit_id = _pursuit()   # due 2026-12-01
+    assert worker.housekeeping(0.0, today=date(2026, 12, 2))["closed"] == 1
+    assert lq.get_pursuit(pursuit_id)["state"] == "closed"
+
+
 def test_a_pursuit_closed_between_two_calls_makes_no_more(ledger_db: str, local: Path) -> None:
     pursuit_id = _pursuit(approval_mode="key_gates")
     model = Model(on_call=lambda label: label == "analyzing requirements" and lq.close_pursuit(pursuit_id, "David Wood"))
