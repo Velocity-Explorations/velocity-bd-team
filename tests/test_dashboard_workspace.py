@@ -144,6 +144,10 @@ def seed() -> dict[str, int]:
     found["row-gate"] = _pursuit("ws-row-gate", "Workspace row gate")
     _through(found["row-gate"], "go_no_go")
     _saved(found["row-gate"], "go_no_go")
+    found["gates"] = _pursuit("ws-gates", "Workspace gates")   # PRO-926: past its Pink team gate, at the Outline
+    _through(found["gates"], "outline")
+    _saved(found["gates"], "outline")
+    lq.set_review_stage(found["gates"], "pink", "worker")
     _call("ws-undrafted", "Workspace with no draft")
     for key in ("rev-view", "rev-decide", "rev-stale", "rev-check"):   # before seed_screens, which leaves a step queued
         found[key] = _reviews(key)
@@ -469,7 +473,7 @@ def test_the_page_shows_the_header_the_strip_the_steps_and_the_open_card(page: A
     stages = [t.split("\n") for t in page.locator(".ws-strip li").all_inner_texts()]
     assert [s[0].strip().lower() for s in stages] == ["qualify", "plan", "draft", "review", "finalize", "submit"]
     assert page.locator(".ws-stage.now .ws-stage-name").inner_text().lower() == "qualify"
-    steps = page.locator(".ws-steps li")
+    steps = page.locator(".ws-steps li:not(.ws-step-planned)")   # the nine steps and two gates; Black hat is planned (PRO-926)
     assert steps.count() == 11
     assert "ready" in steps.first.inner_text() and "waiting" in steps.nth(1).inner_text()
     card = page.locator(".ws-card")
@@ -532,6 +536,33 @@ def test_reviews_row_waits_until_every_change_is_decided(page: Any, site: dict[s
     approve = step_list_row(page, "Reviews").locator(".ws-step-decide button.btn-primary")
     assert approve.is_disabled()
     assert (approve.get_attribute("title") or "").startswith("Decide every change first:")
+
+
+def test_the_bar_and_the_step_list_show_where_each_color_team_gate_sits(page: Any, site: dict[str, int]) -> None:
+    """PRO-926 (David, 7 Dec 2026): each stage's gates as tags, passed up to the review stage, two not built yet."""
+    open_workspace(page, "ws-gates")
+    gates = {}
+    for stage in page.locator(".ws-strip > li").all():
+        name = stage.locator(".ws-stage-name").inner_text().strip()
+        gates[name] = [(g.locator(".ws-gate-name").inner_text().strip(), g.get_attribute("data-state"))
+                       for g in stage.locator(".ws-gate").all()]
+    assert gates == {
+        "Qualify": [("Blue team", "passed"), ("Black hat", "not built")],
+        "Plan": [("Pink team", "passed")],
+        "Draft": [],
+        "Review": [("Red team", "next"), ("Green team", "not built"), ("Gold team", "later")],
+        "Finalize": [("White glove", "later")],
+        "Submit": [],
+    }
+    assert page.locator(".ws-strip .ws-gate", has_text="Black hat").get_attribute("title").startswith("Black hat: not built yet")
+    assert "passed" in page.locator(".ws-strip .ws-gate", has_text="Pink team").inner_text()   # the state in words too
+    tagged = {name: page.locator(".ws-steps li").filter(has=page.locator(".ws-step-name", has_text=re.compile(rf"^{name}$")))
+              .locator(".ws-gate-name").all_inner_texts() for name in ("Alignment", "Outline", "Reviews", "Final checks")}
+    assert tagged == {"Alignment": ["Blue team"], "Outline": ["Pink team"], "Reviews": ["Red team", "Green team", "Gold team"],
+                      "Final checks": ["White glove"]}
+    names = [n.strip() for n in page.locator(".ws-steps li .ws-step-name").all_inner_texts()]
+    assert names.index("Black hat") == names.index("Go or no-go") - 1   # a greyed row before the gate
+    assert "not built yet" in page.locator(".ws-steps li.ws-step-planned").inner_text()
 
 
 def test_a_page_left_open_while_the_step_changed_saves_nothing(page: Any, site: dict[str, int]) -> None:

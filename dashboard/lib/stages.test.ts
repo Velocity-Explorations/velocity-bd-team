@@ -1,6 +1,38 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BLOCKER_MAX, isStage, nextStage, nextStageLabel, REVIEW_STAGES, stageCounts, stageLabel, stageTrack } from "./stages.ts";
+import {
+  BLOCKER_MAX, gatesOfStage, gatesOfStep, gateTags, isStage, nextStage, nextStageLabel, REVIEW_STAGES, stageCounts, stageLabel, stageTrack,
+} from "./stages.ts";
+
+test("each gate sits in a stage of the workspace bar and, once built, in the step that runs it (PRO-926)", () => {
+  const tags = gateTags(null);
+  const names = (stage: string) => gatesOfStage(tags, stage).map((t) => t.label);
+  assert.deepEqual(names("qualify"), ["Blue team", "Black hat"]);
+  assert.deepEqual(names("plan"), ["Pink team"]);
+  assert.deepEqual(names("draft"), []);
+  assert.deepEqual(names("review"), ["Red team", "Green team", "Gold team"]);
+  assert.deepEqual(names("finalize"), ["White glove"]);
+  assert.deepEqual(names("submit"), []);
+  const steps = (step: string) => gatesOfStep(tags, step).map((t) => t.label);
+  assert.deepEqual(steps("alignment"), ["Blue team"]);
+  assert.deepEqual(steps("outline"), ["Pink team"]);
+  assert.deepEqual(steps("reviews"), ["Red team", "Green team", "Gold team"]);   // Green team is planned between the two
+  assert.deepEqual(steps("final"), ["White glove"]);
+  assert.deepEqual(steps("go_no_go"), []);
+});
+
+test("a gate is passed up to the review stage, the next built gate is next, and two are not built yet (PRO-926)", () => {
+  const states = (stage: string | null) => gateTags(stage).map((t) => [t.key, t.state]);
+  assert.deepEqual(states(null), [["blue", "next"], ["black_hat", "not built"], ["pink", "later"], ["red", "later"],
+    ["green", "not built"], ["gold", "later"], ["white_glove", "later"]]);
+  assert.deepEqual(states("pink"), [["blue", "passed"], ["black_hat", "not built"], ["pink", "passed"], ["red", "next"],
+    ["green", "not built"], ["gold", "later"], ["white_glove", "later"]]);
+  assert.deepEqual(states("white_glove").map(([, s]) => s), ["passed", "not built", "passed", "passed", "not built", "passed", "passed"]);
+  const [blue, blackHat] = gateTags("blue");
+  assert.equal(blue.title, "Blue team: passed, at the end of Alignment");
+  assert.equal(blackHat.title, "Black hat: not built yet, planned after Alignment and before Go or no-go");
+  assert.equal(gateTags("blue")[2].title, "Pink team: next, at the end of the Outline");
+});
 
 test("the stages are the seven gates of Shaun's color team white paper, in its order", () => {
   assert.deepEqual([...REVIEW_STAGES], ["blue", "black_hat", "pink", "red", "green", "gold", "white_glove"]);

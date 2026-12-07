@@ -45,6 +45,7 @@ import {
 import { formatDue, formatTime, isoNow, localInput } from "@/lib/format";
 import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
+import { GATE_PLACES, gatesOfStage, gatesOfStep, gateStateWords, gateTags, type GateTag } from "@/lib/stages";
 import {
   actionsFor,
   approveLabel,
@@ -237,17 +238,35 @@ function PersonList({ names, label }: { names: string[]; label: Label }) {
   );
 }
 
-export function StageStrip({ current, pursuitState }: { current: string; pursuitState: string }) {
+/** The stage strip (PW1): each stage done, now or next, with the color team gates it holds as tags (PRO-926). */
+export function StageStrip({ current, pursuitState, reviewStage }: { current: string; pursuitState: string; reviewStage: string | null }) {
   const states = stageStates(current, pursuitState);
+  const tags = gateTags(reviewStage);
   return (
     <ol className="ws-strip" aria-label="Stages">
-      {STAGES.map((stage) => (
-        <li key={stage.name} className={`ws-stage ${states[stage.name]}`} aria-current={states[stage.name] === "now" ? "step" : undefined}>
-          <span className="ws-stage-name">{stage.label}</span>
-          <span className="ws-stage-state">{states[stage.name]}</span>
-        </li>
-      ))}
+      {STAGES.map((stage) => {
+        const gates = gatesOfStage(tags, stage.name);
+        return (
+          <li key={stage.name} className={`ws-stage ${states[stage.name]}`} aria-current={states[stage.name] === "now" ? "step" : undefined}>
+            <span className="ws-stage-name">{stage.label}</span>
+            <span className="ws-stage-state">{states[stage.name]}</span>
+            {gates.length ? <span className="ws-gates">{gates.map((g) => <GateTagView key={g.key} tag={g} />)}</span> : null}
+          </li>
+        );
+      })}
     </ol>
+  );
+}
+
+/** A color team gate as a tag (PRO-926): a dot in its color, its name, its state in words (shown when passed or next,
+ *  read out always), and on hover where it runs. Not built yet is dashed and grey. */
+function GateTagView({ tag }: { tag: GateTag }) {
+  return (
+    <span className={`ws-gate gate-${tag.key.replace("_", "-")}`} data-state={tag.state} title={tag.title}>
+      <span className="ws-gate-dot" aria-hidden="true" />
+      <span className="ws-gate-name">{tag.label}</span>
+      <span className={tag.state === "passed" || tag.state === "next" ? "ws-gate-state" : "sr-only"}>{gateStateWords(tag.state)}</span>
+    </span>
   );
 }
 
@@ -255,7 +274,7 @@ export function StageStrip({ current, pursuitState }: { current: string; pursuit
  * The step list (PW2, PW3): each step under its stage with its state in words; a reached step opens. The row of a step
  * waiting on its owner carries the panel's decisions, for the owner only (PRO-925, David, 7 Dec 2026).
  */
-export function StepList({ latest, open, call, pursuit, steps, changes, scan, can, tz }: {
+export function StepList({ latest, open, call, pursuit, steps, changes, scan, can, tz, reviewStage }: {
   latest: Map<string, StepRow>;
   open: string;
   call: WorkspaceCall;
@@ -265,7 +284,9 @@ export function StepList({ latest, open, call, pursuit, steps, changes, scan, ca
   scan: ScanRow | null;
   can: Can;
   tz: string;
+  reviewStage: string | null;
 }) {
+  const tags = gateTags(reviewStage);   // the steps that run a color team gate carry its tag (PRO-926)
   return (
     <nav className="ws-steps" aria-label="Steps">
       {STAGES.map((stage) => (
@@ -275,32 +296,50 @@ export function StepList({ latest, open, call, pursuit, steps, changes, scan, ca
             {STEPS.filter((s) => s.stage === stage.name).map((s) => {
               const row = latest.get(s.name);
               const word = stateWord(row);
+              const gates = gatesOfStep(tags, s.name);
               const inner = (
                 <>
                   <span className="ws-step-num" aria-hidden="true">{s.number ?? "◆"}</span>
                   <span className="ws-step-name">{s.label}</span>
                   <span className={`badge tone-${stateTone(word)}`}>{word}</span>
+                  {gates.length ? <span className="ws-step-gates">{gates.map((g) => <GateTagView key={g.key} tag={g} />)}</span> : null}
                 </>
               );
               const decide = row ? decisionInputs({ call, pursuit, row, steps, changes, scan, can }) : null;
               return (
-                <li key={s.name} className={s.name === open ? "open" : undefined}>
-                  {row ? (
-                    <a href={`?step=${s.name}`} aria-current={s.name === open ? "page" : undefined}>{inner}</a>
-                  ) : (
-                    <span className="ws-step-unreached">{inner}</span>
-                  )}
-                  {row && decide?.choices.length ? (
-                    <StepDecisions call={call} row={row} content={decide.content} waiting={decide.waiting} expected={decide.expected}
-                      tz={tz} layout="row" choices={decide.choices} />
-                  ) : null}
-                </li>
+                <Fragment key={s.name}>
+                  {tags.filter((t) => GATE_PLACES[t.key].before === s.name).map((t) => <PlannedGateRow key={t.key} tag={t} />)}
+                  <li className={s.name === open ? "open" : undefined}>
+                    {row ? (
+                      <a href={`?step=${s.name}`} aria-current={s.name === open ? "page" : undefined}>{inner}</a>
+                    ) : (
+                      <span className="ws-step-unreached">{inner}</span>
+                    )}
+                    {row && decide?.choices.length ? (
+                      <StepDecisions call={call} row={row} content={decide.content} waiting={decide.waiting} expected={decide.expected}
+                        tz={tz} layout="row" choices={decide.choices} />
+                    ) : null}
+                  </li>
+                </Fragment>
               );
             })}
           </ol>
         </div>
       ))}
     </nav>
+  );
+}
+
+/** A color team gate that will be a step of its own once built (Black hat, before Go or no-go; PRO-926), greyed. */
+function PlannedGateRow({ tag }: { tag: GateTag }) {
+  return (
+    <li className="ws-step-planned">
+      <span className="ws-step-unreached" title={tag.title}>
+        <span className="ws-step-num" aria-hidden="true">◇</span>
+        <span className="ws-step-name">{tag.label}</span>
+        <span className="badge tone-grey">not built yet</span>
+      </span>
+    </li>
   );
 }
 
