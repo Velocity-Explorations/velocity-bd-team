@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from "react";
 import {
   Check,
   ChevronRight,
@@ -49,6 +50,7 @@ import {
   approveLabel,
   changeCounts,
   checklistProgress,
+  decisionChoices,
   expectedDefault,
   locked,
   money,
@@ -62,6 +64,7 @@ import {
   STEPS,
   stepTitle,
   type ChangeRow,
+  type DecisionChoice,
   type StepRow,
 } from "@/lib/workspace";
 
@@ -248,8 +251,21 @@ export function StageStrip({ current, pursuitState }: { current: string; pursuit
   );
 }
 
-/** The step list (PW2, PW3): each step under its stage with its state in words; a reached step opens. */
-export function StepList({ latest, open }: { latest: Map<string, StepRow>; open: string }) {
+/**
+ * The step list (PW2, PW3): each step under its stage with its state in words; a reached step opens. The row of a step
+ * waiting on its owner carries the panel's decisions, for the owner only (PRO-925, David, 7 Dec 2026).
+ */
+export function StepList({ latest, open, call, pursuit, steps, changes, scan, can, tz }: {
+  latest: Map<string, StepRow>;
+  open: string;
+  call: WorkspaceCall;
+  pursuit: PursuitRow;
+  steps: StepRow[];
+  changes: ChangeRow[];
+  scan: ScanRow | null;
+  can: Can;
+  tz: string;
+}) {
   return (
     <nav className="ws-steps" aria-label="Steps">
       {STAGES.map((stage) => (
@@ -257,7 +273,8 @@ export function StepList({ latest, open }: { latest: Map<string, StepRow>; open:
           <h2 className="ws-steps-stage">{stage.label}</h2>
           <ol>
             {STEPS.filter((s) => s.stage === stage.name).map((s) => {
-              const word = stateWord(latest.get(s.name));
+              const row = latest.get(s.name);
+              const word = stateWord(row);
               const inner = (
                 <>
                   <span className="ws-step-num" aria-hidden="true">{s.number ?? "◆"}</span>
@@ -265,13 +282,18 @@ export function StepList({ latest, open }: { latest: Map<string, StepRow>; open:
                   <span className={`badge tone-${stateTone(word)}`}>{word}</span>
                 </>
               );
+              const decide = row ? decisionInputs({ call, pursuit, row, steps, changes, scan, can }) : null;
               return (
                 <li key={s.name} className={s.name === open ? "open" : undefined}>
-                  {latest.has(s.name) ? (
+                  {row ? (
                     <a href={`?step=${s.name}`} aria-current={s.name === open ? "page" : undefined}>{inner}</a>
                   ) : (
                     <span className="ws-step-unreached">{inner}</span>
                   )}
+                  {row && decide?.choices.length ? (
+                    <StepDecisions call={call} row={row} content={decide.content} waiting={decide.waiting} expected={decide.expected}
+                      tz={tz} layout="row" choices={decide.choices} />
+                  ) : null}
                 </li>
               );
             })}
@@ -279,6 +301,181 @@ export function StepList({ latest, open }: { latest: Map<string, StepRow>; open:
         </div>
       ))}
     </nav>
+  );
+}
+
+/**
+ * What a ready step's decisions need: the choices this viewer has, the step's saved content, why Approve waits (Reviews
+ * until every change is decided, PW12; Final checks until the final version is Ready, PW13), and the result date's default.
+ */
+function decisionInputs({ call, pursuit, row, steps, changes, scan, can }: {
+  call: WorkspaceCall;
+  pursuit: PursuitRow;
+  row: StepRow;
+  steps: StepRow[];
+  changes: ChangeRow[];
+  scan: ScanRow | null;
+  can: Can;
+}) {
+  const content = parseJson<Record<string, unknown>>(row.content, {});
+  const choices = decisionChoices(actionsFor(row, { pursuitState: pursuit.state, decide: can.decide }));
+  const mine = changes.filter((c) => c.step_id === row.id);
+  const waiting = row.step === "reviews" ? openChangesReason(changeCounts(mine).proposed) : row.step === "final" ? finalGate(scan) : null;
+  const discovery = steps.filter((s) => s.step === "discovery" && s.content).at(-1);
+  const expected = expectedDefault({
+    pursuit: pursuit.result_expected_by, pursuitSource: pursuit.result_expected_source,
+    discovery: parseJson<{ result_expected?: { date?: string | null; source?: string | null } }>(discovery?.content, {}).result_expected ?? null,
+    due: call.due_date,
+  });
+  return { content, choices, mine, waiting, expected };
+}
+
+/**
+ * A ready step's decisions (PW4, PW10, PW14): the same forms in the step's panel and in its row in the step list
+ * (PRO-925), in decisionChoices' order. In the row, a choice that needs more than a click opens its fields under it.
+ */
+function StepDecisions({ call, row, content, waiting, expected, tz, layout, choices, extra }: {
+  call: WorkspaceCall;
+  row: StepRow;
+  content: Record<string, unknown>;
+  waiting: string | null;
+  expected: { date: string; note: string };
+  tz: string;
+  layout: "panel" | "row";
+  choices: DecisionChoice[];
+  extra?: ReactNode;   // the panel's Check again, after the gate's choices
+}) {
+  const inRow = layout === "row";
+  const conditions = Array.isArray(content.conditions) ? content.conditions.map(String).join("\n") : "";
+  const submit = (
+    <form action={markSubmittedAction} className="ws-submit-form">
+      <Fields callId={call.id} row={row} />
+      <input type="hidden" name="expected_call" value={call.human_status ?? ""} />
+      <input type="hidden" name="default_result_by" value={expected.date} />
+      <input type="hidden" name="result_source" value={expected.note} />
+      <div className="ws-submit-fields">
+        <label className="field">
+          <span className="field-label">Confirmation number from {call.portal}</span>
+          <input type="text" name="confirmation" maxLength={200} />
+        </label>
+        <label className="field">
+          <span className="field-label">Submitted at</span>
+          <input type="datetime-local" name="submitted_at" required defaultValue={localInput(isoNow(), tz)} />
+        </label>
+        <label className="field">
+          <span className="field-label">Result expected by</span>
+          <input type="date" name="result_by" required defaultValue={expected.date} />
+          {expected.note ? <span className="hint">{expected.note}</span> : null}
+        </label>
+      </div>
+      <p className="hint">
+        Mark submitted ends the workflow: the proposal waits in Proposals, Submitted and waiting, until its result is
+        recorded, and the call is recorded as Submitted.
+      </p>
+      <button type="submit" className="btn-primary fn-approve"><Send aria-hidden="true" />Mark submitted</button>
+    </form>
+  );
+  const approve = (
+    <form action={approveStepAction} className={row.step === "alignment" ? "ws-approve-direction" : undefined}>
+      <Fields callId={call.id} row={row} />
+      {row.step === "alignment" ? <DirectionChoice content={content} /> : null}
+      <button type="submit" className="btn-primary fn-approve" disabled={Boolean(waiting)} title={waiting ?? undefined}>
+        <Check aria-hidden="true" />{approveLabel(row.step)}
+      </button>
+    </form>
+  );
+  const parts: Record<DecisionChoice, ReactNode> = {
+    submit: inRow ? (
+      <details className="ws-more">
+        <summary className="btn-primary fn-approve"><Send aria-hidden="true" />Mark submitted</summary>
+        {submit}
+      </details>
+    ) : submit,
+    approve: inRow && row.step === "alignment" ? (
+      <details className="ws-more">
+        <summary className="btn-primary fn-approve"><Check aria-hidden="true" />{approveLabel(row.step)}</summary>
+        {approve}
+      </details>
+    ) : approve,
+    go: (
+      <form action={approveStepAction}>
+        <Fields callId={call.id} row={row} />
+        <input type="hidden" name="decision" value="go" />
+        <button type="submit" className="btn-primary fn-approve"><Check aria-hidden="true" />Go</button>
+      </form>
+    ),
+    go_with_conditions: (
+      <details className="ws-more">
+        <summary className="btn fn-approve">Go with conditions</summary>
+        <form action={approveStepAction} className="ws-more-form">
+          <Fields callId={call.id} row={row} />
+          <input type="hidden" name="decision" value="go_with_conditions" />
+          <label className="field">
+            <span className="field-label">Conditions, one per line</span>
+            <textarea name="conditions" rows={3} required maxLength={2000} defaultValue={conditions} />
+          </label>
+          <p className="hint">Each condition becomes a checklist item you own.</p>
+          <button type="submit" className="btn-primary fn-approve">Go with conditions</button>
+        </form>
+      </details>
+    ),
+    no_go: (
+      <details className="ws-more">
+        <summary className="btn btn-destructive"><CircleX aria-hidden="true" />No-go</summary>
+        <form action={noGoAction} className="ws-more-form">
+          <Fields callId={call.id} row={row} />
+          <label className="field">
+            <span className="field-label">The reason, and what would change the answer</span>
+            <textarea name="note" rows={3} required maxLength={2000} />
+          </label>
+          <p className="hint">The call is marked Not relevant with your reason.</p>
+          <button type="submit" className="btn btn-destructive">Record the no-go</button>
+        </form>
+      </details>
+    ),
+    ask_changes: (
+      <details className="ws-more">
+        <summary className="btn fn-change"><MessageSquare aria-hidden="true" />Ask for changes</summary>
+        <form action={askChangesAction} className="ws-more-form">
+          <Fields callId={call.id} row={row} />
+          <label className="field">
+            <span className="field-label">What to change</span>
+            <textarea name="note" rows={3} required maxLength={2000} />
+          </label>
+          <p className="hint">The Writer redoes the step with your note and its last version.</p>
+          <button type="submit" className="btn fn-change">Ask for changes</button>
+        </form>
+      </details>
+    ),
+    stop_no_go: (
+      <details className="ws-more ws-stop">
+        <summary className="btn btn-destructive"><CircleX aria-hidden="true" />Stop here, no-go</summary>
+        <form action={noGoAction} className="ws-more-form">
+          <Fields callId={call.id} row={row} />
+          <label className="field">
+            <span className="field-label">The reason, and what would change the answer</span>
+            <textarea name="note" rows={3} required maxLength={2000} />
+          </label>
+          <p className="hint">The draft stops and the call is marked Not relevant with your reason.</p>
+          <button type="submit" className="btn btn-destructive">Stop here, no-go</button>
+        </form>
+      </details>
+    ),
+  };
+  if (inRow) {
+    return <div className="ws-step-decide">{choices.map((c) => <Fragment key={c}>{parts[c]}</Fragment>)}</div>;
+  }
+  const leading = choices.filter((c) => c === "approve" || c === "go" || c === "go_with_conditions" || c === "no_go");
+  return (
+    <>
+      {choices.includes("submit") ? parts.submit : null}
+      <div className="ws-actions">
+        {leading.map((c) => <Fragment key={c}>{parts[c]}</Fragment>)}
+        {extra}
+        {choices.includes("ask_changes") ? parts.ask_changes : null}
+        {choices.includes("stop_no_go") ? parts.stop_no_go : null}
+      </div>
+    </>
   );
 }
 
@@ -414,25 +611,15 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
   tz: string;
 }) {
   const word = stateWord(row);
-  const content = parseJson<Record<string, unknown>>(row.content, {});
+  // Reviews is approved once every change is decided (PW12); Final checks once the final version is Ready (PW13).
+  const { content, choices, mine, waiting, expected } = decisionInputs({ call, pursuit, row, steps, changes, scan, can });
   const shown = row.content !== null || (row.step === "discovery" && row.task_states !== null);
-  const conditions = Array.isArray(content.conditions) ? content.conditions.map(String).join("\n") : "";
   const files = parseJson<{ name: string; local?: string; word?: string; link?: string }[]>(row.files, []);
   const points = (row.summary ?? "").split("\n").map((line) => line.replace(/^\s*-\s*/, "").trim()).filter(Boolean);
   const document = typeof content.document === "string" ? content.document : "";
   const question = typeof content.question === "string" ? content.question : "Approve it to continue, or ask for changes.";
-  const acts = actionsFor(row, { pursuitState: pursuit.state, decide: can.decide });
   const working = pursuit.state === "working";
-  const mine = changes.filter((c) => c.step_id === row.id);
-  // Reviews is approved once every change is decided (PW12); Final checks once the final version is Ready (PW13).
-  const waiting = row.step === "reviews" ? openChangesReason(changeCounts(mine).proposed) : row.step === "final" ? finalGate(scan) : null;
   const checking = jobState(job, scan?.scanned_at ?? null);
-  const discovery = steps.filter((s) => s.step === "discovery" && s.content).at(-1);
-  const expected = expectedDefault({
-    pursuit: pursuit.result_expected_by, pursuitSource: pursuit.result_expected_source,
-    discovery: parseJson<{ result_expected?: { date?: string | null; source?: string | null } }>(discovery?.content, {}).result_expected ?? null,
-    due: call.due_date,
-  });
   return (
     <section className="ws-card" aria-labelledby="ws-step-title">
       <div className="ws-band">
@@ -509,115 +696,16 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
                 {checking === "queued" || checking === "working" ? " A check is waiting for the worker now." : ""}
               </p>
             ) : null}
-            {acts.submit ? (
-              <form action={markSubmittedAction} className="ws-submit-form">
-                <Fields callId={call.id} row={row} />
-                <input type="hidden" name="expected_call" value={call.human_status ?? ""} />
-                <input type="hidden" name="default_result_by" value={expected.date} />
-                <input type="hidden" name="result_source" value={expected.note} />
-                <div className="ws-submit-fields">
-                  <label className="field">
-                    <span className="field-label">Confirmation number from {call.portal}</span>
-                    <input type="text" name="confirmation" maxLength={200} />
-                  </label>
-                  <label className="field">
-                    <span className="field-label">Submitted at</span>
-                    <input type="datetime-local" name="submitted_at" required defaultValue={localInput(isoNow(), tz)} />
-                  </label>
-                  <label className="field">
-                    <span className="field-label">Result expected by</span>
-                    <input type="date" name="result_by" required defaultValue={expected.date} />
-                    {expected.note ? <span className="hint">{expected.note}</span> : null}
-                  </label>
-                </div>
-                <p className="hint">
-                  Mark submitted ends the workflow: the proposal waits in Proposals, Submitted and waiting, until its result is
-                  recorded, and the call is recorded as Submitted.
-                </p>
-                <button type="submit" className="btn-primary fn-approve"><Send aria-hidden="true" />Mark submitted</button>
-              </form>
-            ) : null}
-            <div className="ws-actions">
-              {acts.approve ? (
-                <form action={approveStepAction} className={row.step === "alignment" ? "ws-approve-direction" : undefined}>
-                  <Fields callId={call.id} row={row} />
-                  {row.step === "alignment" ? <DirectionChoice content={content} /> : null}
-                  <button type="submit" className="btn-primary fn-approve" disabled={Boolean(waiting)}>
-                    <Check aria-hidden="true" />{approveLabel(row.step)}
-                  </button>
-                </form>
-              ) : null}
-              {acts.gate ? (
-                <>
-                  <form action={approveStepAction}>
-                    <Fields callId={call.id} row={row} />
-                    <input type="hidden" name="decision" value="go" />
-                    <button type="submit" className="btn-primary fn-approve"><Check aria-hidden="true" />Go</button>
-                  </form>
-                  <details className="ws-more">
-                    <summary className="btn fn-approve">Go with conditions</summary>
-                    <form action={approveStepAction} className="ws-more-form">
-                      <Fields callId={call.id} row={row} />
-                      <input type="hidden" name="decision" value="go_with_conditions" />
-                      <label className="field">
-                        <span className="field-label">Conditions, one per line</span>
-                        <textarea name="conditions" rows={3} required maxLength={2000} defaultValue={conditions} />
-                      </label>
-                      <p className="hint">Each condition becomes a checklist item you own.</p>
-                      <button type="submit" className="btn-primary fn-approve">Go with conditions</button>
-                    </form>
-                  </details>
-                  <details className="ws-more">
-                    <summary className="btn btn-destructive"><CircleX aria-hidden="true" />No-go</summary>
-                    <form action={noGoAction} className="ws-more-form">
-                      <Fields callId={call.id} row={row} />
-                      <label className="field">
-                        <span className="field-label">The reason, and what would change the answer</span>
-                        <textarea name="note" rows={3} required maxLength={2000} />
-                      </label>
-                      <p className="hint">The call is marked Not relevant with your reason.</p>
-                      <button type="submit" className="btn btn-destructive">Record the no-go</button>
-                    </form>
-                  </details>
-                </>
-              ) : null}
-              {row.step === "final" && waiting && can.contribute && working ? (
+            <StepDecisions call={call} row={row} content={content} waiting={waiting} expected={expected} tz={tz}
+              layout="panel" choices={choices}
+              extra={row.step === "final" && waiting && can.contribute && working ? (
                 <form action={checkAgainAction}>
                   <Fields callId={call.id} row={row} />
                   <button type="submit" className="btn fn-change" disabled={checking === "queued" || checking === "working"}>
                     <RefreshCw aria-hidden="true" />Check again
                   </button>
                 </form>
-              ) : null}
-              {acts.askChanges ? (
-                <details className="ws-more">
-                  <summary className="btn fn-change"><MessageSquare aria-hidden="true" />Ask for changes</summary>
-                  <form action={askChangesAction} className="ws-more-form">
-                    <Fields callId={call.id} row={row} />
-                    <label className="field">
-                      <span className="field-label">What to change</span>
-                      <textarea name="note" rows={3} required maxLength={2000} />
-                    </label>
-                    <p className="hint">The Writer redoes the step with your note and its last version.</p>
-                    <button type="submit" className="btn fn-change">Ask for changes</button>
-                  </form>
-                </details>
-              ) : null}
-              {acts.noGo ? (
-                <details className="ws-more ws-stop">
-                  <summary className="btn btn-destructive"><CircleX aria-hidden="true" />Stop here, no-go</summary>
-                  <form action={noGoAction} className="ws-more-form">
-                    <Fields callId={call.id} row={row} />
-                    <label className="field">
-                      <span className="field-label">The reason, and what would change the answer</span>
-                      <textarea name="note" rows={3} required maxLength={2000} />
-                    </label>
-                    <p className="hint">The draft stops and the call is marked Not relevant with your reason.</p>
-                    <button type="submit" className="btn btn-destructive">Stop here, no-go</button>
-                  </form>
-                </details>
-              ) : null}
-            </div>
+              ) : null} />
           </div>
         ) : null}
         {can.contribute && working ? (
