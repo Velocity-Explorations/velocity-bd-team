@@ -105,6 +105,14 @@ export function trackGates(tags: GateTag[], stage: string): GateTag[] {
   return gatesOfStage(tags, stage).filter((t) => t.state !== "not built");
 }
 
+/** What a step's gate found, as one sentence after Your call (layout v2, WV11): "The Pink team passed it." */
+export function gateSentence(gate: ReviewStage, result: { word: string; unread: boolean }): string {
+  const name = LABELS[gate][0];
+  if (result.unread) return `Read the ${name}'s review.`;
+  if (result.word === "passed") return `The ${name} passed it.`;
+  return gate === "gold" ? `The ${name} recommends ${result.word}.` : `The ${name} found ${result.word}.`;
+}
+
 /** The built gates a step runs, in order, each a row after the step in the step list (WV8). */
 export function gateRowsAfter(step: string): ReviewStage[] {
   return REVIEW_STAGES.filter((key) => GATE_PLACES[key].built && GATE_PLACES[key].step === step);

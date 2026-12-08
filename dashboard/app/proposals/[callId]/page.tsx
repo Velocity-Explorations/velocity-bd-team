@@ -31,8 +31,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
  * its stage track and checklist, and the open step's card, with People, Checklist and History under the header.
  * `?step=` opens a step the pursuit has reached; a done step opens read only. `&view=slop` opens the AI slop
  * check's result in the card (PW20), and `&lines=` the scanned text beside it at those lines.
- * Layout v2 (docs/design/workspace-v2, David, 8 Dec 2026): the page takes up to 2,200 px, and a success notice shows
- * as a toast at the bottom right (WV1, WV4).
+ * Layout v2 (docs/design/workspace-v2, David, 8 Dec 2026): the page takes up to 2,200 px, a success notice shows as a
+ * toast at the bottom right, and an error in the card's header, beside the action that failed (WV1, WV4).
  */
 export default async function WorkspacePage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   preloadShell("proposals");   // the frame's queries run beside this page's
@@ -71,11 +71,13 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
   const running = live ? liveStepOf(live.steps) : null;
   const percent = live && running?.state === "working" ? stepProgress(new Date(live.now), running, live.typical).percent : null;
   const notice = firstParam(sp.notice, 300);
+  const error = firstParam(sp.error, 300);
+  const slop = Boolean(row) && firstParam(sp.view, 10) === "slop";
   return (
     <Shell section="proposals">
       <div className="ws-page">
         <WorkspaceHeader call={call} pursuit={pursuit} label={name} tz={tz} />
-        <Flash error={firstParam(sp.error, 300)} />
+        {row && !slop ? null : <Flash error={error} />}
         <WorkspacePanels call={call} pursuit={pursuit} checklist={found.checklist} events={found.events} step={open} can={can}
           people={(await team()).map((person) => ({ name: person.name, label: label(person.name) }))} label={name} tz={tz} />
         {live ? (
@@ -84,13 +86,13 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
         <div className="ws-body">
           <StepList latest={latest} open={open} call={call} pursuit={pursuit} checklist={found.checklist} can={can} label={name}
             tz={tz} percent={percent} />
-          {row && firstParam(sp.view, 10) === "slop" ? (
+          {row && slop ? (
             <SlopResult call={call} pursuit={pursuit} row={row} scan={found.scan} job={found.job} canCheck={can.contribute}
               hasDraft={found.steps.some((s) => s.step === "draft" && (s.state === "ready" || s.state === "approved"))}
               linesParam={firstParam(sp.lines, 20) || undefined} tz={tz} />
           ) : row ? (
             <StepCard call={call} pursuit={pursuit} row={row} steps={found.steps} checklist={found.checklist} changes={found.changes}
-              scan={found.scan} job={found.job} library={library} can={can} worker={worker} label={name} tz={tz} />
+              scan={found.scan} job={found.job} library={library} can={can} worker={worker} label={name} tz={tz} error={error || undefined} />
           ) : (
             <p className="muted">Nothing has been queued for this pursuit yet.</p>
           )}

@@ -4664,7 +4664,225 @@ a.ws-row:hover {
   border: 1px solid var(--line-subtle);
   border-radius: var(--radius-panel);
   box-shadow: var(--card-shadow);
-  overflow: hidden;
+}
+
+/* The AI slop check's result keeps its band, clipped to the card's corners. */
+.ws-card > .ws-band {
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+
+/* The card's header (layout v2, WV11): the step's name and its state as a tag, the decisions at the right, the line that
+   goes with them, and the form a decision opens. It stays at the top while the content scrolls, so the decision is
+   always in view. Rows that are empty take no room. */
+.ws-step-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title actions" "error error" "line line" "form form";
+  align-items: center;
+  column-gap: 20px;
+  padding: 16px 24px;
+  background: #2A2A2A;
+  border-bottom: 1px solid var(--line-subtle);
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.35);
+}
+
+.ws-step-head > h2 {
+  grid-area: title;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font: 600 20px/1.25 var(--font-body);
+  color: var(--ink);
+}
+
+.ws-step-head .ws-attempt {
+  font: var(--type-small);
+  color: var(--ink-3);
+}
+
+/* The status tag (WV11, WV17): the state as a word, yellow where the owner must act, never green or blue. */
+.ws-tag {
+  padding: 3px 8px;
+  border: 1px solid #555555;
+  border-radius: 3px;
+  background: #2A2A2A;
+  color: #BEBEBE;
+  font: 600 11px/1.3 'Chakra Petch', sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ws-tag.tone-accent {
+  border-color: var(--caution-line);
+  background: var(--caution-wash);
+  color: var(--accent);
+}
+
+.ws-tag.tone-working {
+  background: #262626;
+  color: #DADADA;
+}
+
+.ws-tag.tone-conflict {
+  border-color: var(--conflict-line);
+  background: var(--conflict-wash);
+  color: var(--conflict);
+}
+
+.ws-decide {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.ws-decide form {
+  margin: 0;
+}
+
+/* The decisions (WV12): the primary one filled in the approve green, the rest outlined in grey; 36 px high. */
+.ws-step-head .btn,
+.ws-head-form .btn {
+  height: 36px;
+  padding: 0 14px;
+  font: 600 14px/1 var(--font-body);
+}
+
+.btn.ws-go,
+.btn.ws-go:hover {
+  background: var(--approve);
+  border-color: var(--approve);
+  color: #1E1E1E;
+}
+
+.btn.ws-go:active {
+  background: var(--approve-active);
+  border-color: var(--approve-active);
+}
+
+.btn.ws-go:disabled,
+.btn.ws-go:disabled:hover {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink-3);
+}
+
+.btn.ws-outline {
+  background: transparent;
+  border-color: #555555;
+  color: #DADADA;
+}
+
+.btn.ws-outline:hover,
+details[open] > summary.btn.ws-outline {
+  background: var(--surface-raised);
+  border-color: var(--line-hover);
+  color: var(--ink);
+}
+
+.ws-head-error {
+  grid-area: error;
+  margin-top: 12px;
+}
+
+.ws-head-error .notice {
+  margin: 0;
+}
+
+.ws-head-line {
+  grid-area: line;
+  margin-top: 10px;
+  font: var(--type-body);
+  color: #DADADA;
+}
+
+.ws-head-line p {
+  margin: 0;
+}
+
+.ws-head-line p + p {
+  margin-top: 4px;
+}
+
+.ws-yourcall {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ws-head-wait {
+  color: var(--ink-2);
+}
+
+.ws-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.ws-head-row form {
+  margin: 0;
+}
+
+.ws-head-form {
+  grid-area: form;
+  margin-top: 12px;
+}
+
+.ws-head-form .ws-more-form,
+.ws-head-form .ws-submit-form,
+.ws-head-form .ws-approve-direction {
+  max-width: 760px;
+}
+
+/* The labels of the forms under the header read as sentences (WV12, WV18). */
+.ws-head-form .field-label,
+.ws-act-menu .field-label {
+  font: 400 13px/1.4 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-2);
+}
+
+/* Add material or stop (WV12): the app's menu, opening under its button at the right edge. */
+.ws-act-menu .menu-body {
+  left: auto;
+  right: 0;
+  width: min(380px, 80vw);
+}
+
+.ws-act-menu .menu-body .ws-more-form {
+  padding: 4px 8px 8px;
+}
+
+.ws-act-menu .ws-stop > summary {
+  color: var(--stop);
+}
+
+/* Anchors and focus inside the card land below its sticky header (WV21). */
+.ws-card-body [id],
+.ws-card-body :is(a, button, input, select, textarea, summary) {
+  scroll-margin-top: 180px;
+}
+
+@media (max-width: 760px) {
+  .ws-step-head {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "actions" "error" "line" "form";
+    row-gap: 10px;
+  }
+
+  .ws-decide {
+    justify-content: flex-start;
+  }
 }
 
 .ws-band {

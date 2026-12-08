@@ -512,18 +512,25 @@ def test_the_page_shows_the_header_the_track_the_steps_and_the_open_card(page: A
     assert word_of(rows.first) == "waiting on david wood"   # nobody logged in: whom it waits on (WV16)
     assert word_of(rows.nth(1)) == "not started"
     card = page.locator(".ws-card")
-    assert "STEP 1 OF 9 · DISCOVERY" in card.locator(".ws-band").inner_text().upper()
+    head = card.locator(".ws-step-head")   # layout v2: the card opens with its header (WV11); no band, no eyebrow
+    assert card.locator(".ws-band").count() == 0
+    assert (head.locator("h2").text_content() or "").startswith("Discovery")
+    assert (head.locator(".ws-tag").text_content() or "").strip() == "Waiting on David Wood"
     assert "Found the notice" in card.locator(".ws-points").inner_text()
     assert "discovery document" in card.locator(".ws-files").inner_text()
-    assert "Is the discovery right?" in card.locator(".ws-question").inner_text()
-    # Nobody is logged in, so the card says who decides and offers no approval.
-    assert "Waiting on David Wood, the owner" in card.inner_text()
+    # Nobody is logged in, so the header says whom the step waits on and offers no decision (WV19).
+    assert head.locator(".ws-head-line").inner_text().strip() == "Waiting on David Wood to decide."
     assert card.get_by_role("button", name="Approve and continue").count() == 0
 
 
 def test_the_owner_approves_and_the_next_step_waits_for_the_worker(page: Any, site: dict[str, int]) -> None:
     log_in(page, "David Wood")
     open_workspace(page, "ws-approve")
+    head = page.locator(".ws-step-head")
+    assert (head.locator(".ws-tag").text_content() or "").strip() == "Your turn"
+    assert head.locator(".ws-head-line").inner_text().strip() == "Your call: Is the discovery right?"
+    assert [t.strip() for t in head.locator(".ws-decide > form > button, .ws-decide > button, .ws-decide > details > summary").all_inner_texts()] == [
+        "Approve and continue", "Ask for changes", "Add material or stop"]   # WV12, in decisionChoices' order
     act(page, page.locator(".ws-card").get_by_role("button", name="Approve and continue"))
     assert "Approved. Opportunity summary is queued for the worker." in notice(page)
     assert steps_of(site["approve"]) == [("discovery", 1, "approved"), ("summary", 1, "queued")]
@@ -622,7 +629,7 @@ def test_a_page_left_open_while_the_step_changed_saves_nothing(page: Any, site: 
         first = lq.pursuit_steps(site["stale"])[0]
         assert lq.ask_changes(first["id"], "David Wood", "Changed in another tab")
     act(page, page.locator(".ws-card").get_by_role("button", name="Approve and continue"))
-    assert "This step changed since the page loaded" in page.locator(".notice").first.inner_text()
+    assert "This step changed since the page loaded" in page.locator(".ws-step-head .notice").inner_text()   # beside it (WV4)
     assert steps_of(site["stale"]) == [("discovery", 1, "changes_asked"), ("discovery", 2, "queued")]
 
 
@@ -630,9 +637,14 @@ def test_ask_for_changes_queues_the_step_again_with_the_note(page: Any, site: di
     log_in(page, "David Wood")
     open_workspace(page, "ws-changes")
     card = page.locator(".ws-card")
-    card.locator("summary", has_text="Ask for changes").click()
-    card.locator("textarea[name=note]").first.fill("Check the DSIP topic page too")
-    act(page, card.get_by_role("button", name="Ask for changes").last)
+    ask = card.get_by_role("button", name="Ask for changes")
+    assert ask.get_attribute("aria-expanded") == "false"
+    ask.click()   # its form opens under the header (WV12)
+    assert ask.get_attribute("aria-expanded") == "true"
+    form = card.locator(".ws-head-form")
+    assert "What to change. The Writer redoes the step with your note." in form.inner_text()
+    form.locator("textarea[name=note]").fill("Check the DSIP topic page too")
+    act(page, form.get_by_role("button", name="Send the note"))
     assert "Asked for changes" in notice(page)
     assert steps_of(site["changes"]) == [("discovery", 1, "changes_asked"), ("discovery", 2, "queued")]
     with ledger():
@@ -653,7 +665,8 @@ def test_budget_reached_offers_raise_the_cap_and_requeues_the_step(page: Any, si
     log_in(page, "David Wood")
     open_workspace(page, "ws-blocked")
     card = page.locator(".ws-card")
-    assert "Budget reached: $200.00 spent of the $200.00 cap." in card.inner_text()
+    assert (card.locator(".ws-tag").text_content() or "").strip() == "Budget reached"
+    assert "This step would pass the $200.00 cap. Spent so far: $200.00." in card.locator(".ws-step-head").inner_text()
     assert card.get_by_role("button", name="Retry").count() == 0
     card.locator("input[name=budget]").fill("300")
     act(page, card.get_by_role("button", name="Raise the cap"))
@@ -677,16 +690,17 @@ def test_a_queued_step_shows_its_place_and_a_running_one_its_phase_live(page: An
     with ledger():
         assert lq.finish_step(site["live-run-step"], summary="- Found the notice", cost_usd=0.21)
     live.wait_for(state="detached", timeout=40_000)   # the step was saved: the page reloaded its data on its own
-    assert "waiting on david wood" in page.locator(".ws-card .ws-band").inner_text().lower()
+    assert (page.locator(".ws-card .ws-tag").text_content() or "").strip() == "Waiting on David Wood"
 
 
 def test_a_working_step_says_so_and_asks_nothing(page: Any, site: dict[str, int]) -> None:
     log_in(page, "David Wood")
     open_workspace(page, "ws-working")
     card = page.locator(".ws-card")
-    assert "working" in card.locator(".ws-band").inner_text()
-    assert "The Writer is working on this step and asks nothing until it is saved." in card.inner_text()
-    assert card.locator(".ws-call").count() == 0
+    assert (card.locator(".ws-tag").text_content() or "").strip() == "Working"
+    assert "The Writer is working on this step and asks nothing until it is saved." in card.locator(".ws-head-line").inner_text()
+    assert card.get_by_role("button", name="Approve and continue").count() == 0   # no decisions while it works (WV13)
+    assert card.locator(".ws-act-menu > summary").inner_text().strip() == "Add material"   # holds nothing else
 
 
 def test_people_working_with_the_owner_add_material_and_tick_items_but_do_not_decide(page: Any, site: dict[str, int]) -> None:
@@ -694,9 +708,13 @@ def test_people_working_with_the_owner_add_material_and_tick_items_but_do_not_de
     open_workspace(page, "ws-material")
     card = page.locator(".ws-card")
     assert card.get_by_role("button", name="Approve and continue").count() == 0
-    card.locator("summary", has_text="Add material").click()
-    card.locator("textarea[name=material]").fill("The parent BAA: https://example.invalid/baa.pdf")
-    act(page, card.get_by_role("button", name="Add material").last)
+    assert (card.locator(".ws-tag").text_content() or "").strip() == "Waiting on David Wood"   # WV19
+    assert card.locator(".ws-head-line").inner_text().strip() == "Waiting on David Wood to decide."
+    menu = card.locator(".ws-act-menu")
+    assert menu.locator(":scope > summary").inner_text().strip() == "Add material"   # nothing else for Shaun to choose
+    menu.locator(":scope > summary").click()
+    menu.locator("textarea[name=material]").fill("The parent BAA: https://example.invalid/baa.pdf")
+    act(page, menu.locator("form button[type=submit]"))
     assert "Material added." in notice(page)
     with ledger():
         events = lq.pursuit_events(site["material"])
@@ -716,11 +734,14 @@ def test_the_gate_takes_go_with_conditions_and_each_joins_the_checklist(page: An
     log_in(page, "David Wood")
     open_workspace(page, "ws-gate")
     card = page.locator(".ws-card")
-    assert "GATE · GO OR NO-GO" in card.locator(".ws-band").inner_text().upper()
+    head = card.locator(".ws-step-head")
+    assert (head.locator("h2").text_content() or "").startswith("Go or no-go")
     assert card.get_by_role("button", name="Approve and continue").count() == 0
-    card.locator("summary", has_text="Go with conditions").click()
-    card.locator("textarea[name=conditions]").fill("Sign a teaming partner\nGet the cost inputs")
-    act(page, card.get_by_role("button", name="Go with conditions").last)
+    assert [t.strip() for t in head.locator(".ws-decide > form > button, .ws-decide > button, .ws-decide > details > summary").all_inner_texts()] == [
+        "Go", "Go with conditions", "Ask for changes", "Add material or stop"]   # the No-go is in the menu (WV12)
+    head.get_by_role("button", name="Go with conditions").click()
+    head.locator(".ws-head-form textarea[name=conditions]").fill("Sign a teaming partner\nGet the cost inputs")
+    act(page, head.locator(".ws-head-form").get_by_role("button", name="Go with conditions"))
     assert "Go with conditions recorded. Outline is queued for the worker." in notice(page)
     with ledger():
         gate = [s for s in lq.pursuit_steps(site["gate"]) if s["step"] == "go_no_go"][0]
@@ -735,9 +756,12 @@ def test_stop_here_no_go_stops_the_draft_and_marks_the_call_not_relevant(page: A
     log_in(page, "David Wood")
     open_workspace(page, "ws-nogo")
     card = page.locator(".ws-card")
-    card.locator("summary", has_text="Stop here, no-go").click()
-    card.locator(".ws-stop textarea[name=note]").fill("Hardware-heavy; a software topic would change the answer")
-    act(page, card.get_by_role("button", name="Stop here, no-go").last)
+    menu = card.locator(".ws-act-menu")
+    assert menu.locator(":scope > summary").get_attribute("aria-haspopup") == "menu"
+    menu.locator(":scope > summary", has_text="Add material or stop").click()
+    menu.locator("details.ws-stop > summary", has_text="Stop here, no-go").click()
+    menu.locator(".ws-stop textarea[name=note]").fill("Hardware-heavy; a software topic would change the answer")
+    act(page, menu.locator(".ws-stop").get_by_role("button", name="Stop here, no-go"))
     assert "No-go recorded, and the call is marked Not relevant" in notice(page)
     with ledger():
         assert lq.get_pursuit(site["nogo"])["state"] == "no_go"
@@ -827,6 +851,19 @@ def test_a_success_notice_shows_as_a_toast_until_dismissed(page: Any, site: dict
     assert "notice=" not in page.url                         # a reload does not bring it back
 
 
+def test_the_cards_header_keeps_the_decision_in_view_while_a_long_card_scrolls(page: Any, site: dict[str, int]) -> None:
+    log_in(page, "David Wood")
+    page.set_viewport_size({"width": 1440, "height": 600})
+    open_workspace(page, "ws-rev-view", "reviews")
+    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_timeout(300)
+    head = page.locator(".ws-step-head").bounding_box()
+    approve = page.locator(".ws-step-head").get_by_role("button", name="Approve and continue").bounding_box()
+    assert head is not None and approve is not None
+    assert page.evaluate("window.scrollY") > 0 and abs(head["y"]) < 1, head   # stuck to the top of the window (WV11)
+    assert 0 <= approve["y"] and approve["y"] + approve["height"] <= 600, approve
+
+
 def test_a_call_without_a_draft_says_so_and_an_unknown_call_is_not_found(page: Any, site: dict[str, int]) -> None:
     open_workspace(page, "ws-undrafted")
     assert "This call has no draft yet." in page.locator("main").inner_text()
@@ -864,9 +901,11 @@ def test_alignment_carries_claudes_angle_forward(page: Any, site: dict[str, int]
     assert "Strong on C2, one gap" in card.locator(".ws-verdict").inner_text()
     assert [t.split("\n")[0] for t in card.locator(".ws-tagged li").all_inner_texts()] == ["fits", "risk"]
     assert "Lead with Echo C2" in card.locator(".ws-pair").inner_text() and ANGLE in card.locator(".ws-pair").inner_text()
-    assert card.locator("input[value=keep]").is_checked()
-    card.locator("input[value=claude]").check()
-    act(page, card.get_by_role("button", name="Approve and continue"))
+    card.locator(".ws-step-head").get_by_role("button", name="Approve and continue").click()   # its direction opens (WV12)
+    form = card.locator(".ws-head-form")
+    assert form.locator("input[value=keep]").is_checked()
+    form.locator("input[value=claude]").check()
+    act(page, form.get_by_role("button", name="Approve and continue"))
     with ledger():
         assert lq.get_pursuit(site["align"])["direction"] == ANGLE
         assert lq.pursuit_events(site["align"])[-2]["kind"] == "direction"
@@ -876,9 +915,11 @@ def test_alignment_takes_a_new_direction(page: Any, site: dict[str, int]) -> Non
     log_in(page, "David Wood")
     open_workspace(page, "ws-align-new")
     card = page.locator(".ws-card")
-    card.locator("input[value=new]").check()
-    card.locator("textarea[name=direction]").fill("Lead with the offline demo and the Cobra Gold numbers")
-    act(page, card.get_by_role("button", name="Approve and continue"))
+    card.locator(".ws-step-head").get_by_role("button", name="Approve and continue").click()
+    form = card.locator(".ws-head-form")
+    form.locator("input[value=new]").check()
+    form.locator("textarea[name=direction]").fill("Lead with the offline demo and the Cobra Gold numbers")
+    act(page, form.get_by_role("button", name="Approve and continue"))
     with ledger():
         assert lq.get_pursuit(site["align-new"])["direction"] == "Lead with the offline demo and the Cobra Gold numbers"
 
@@ -904,8 +945,8 @@ def test_the_gate_shows_the_brief_and_fills_in_claudes_conditions(page: Any, sit
     for expected in ("Moderate fit", "C2 matches; no Army past performance yet.", "Echo C2 offline", "No Army past performance.",
                      "Team with a partner who has it", "30 days to the deadline", "Go with conditions", "Go once a partner signs."):
         assert expected in brief, expected
-    card.locator("summary", has_text="Go with conditions").click()
-    assert card.locator("textarea[name=conditions]").input_value() == "Sign a teaming partner\nConfirm the cost inputs"
+    card.locator(".ws-step-head").get_by_role("button", name="Go with conditions").click()
+    assert card.locator(".ws-head-form textarea[name=conditions]").input_value() == "Sign a teaming partner\nConfirm the cost inputs"
 
 
 def test_the_outline_lists_its_sections_and_locks_the_direction_and_past_work_when_approved(page: Any, site: dict[str, int]) -> None:
@@ -976,7 +1017,7 @@ def test_reviews_lists_the_check_the_reviewers_their_ratings_and_each_change(pag
     log_in(page, "David Wood")
     open_workspace(page, "ws-rev-view", "reviews")
     card = page.locator(".ws-card")
-    assert "STEP 8 OF 9 · REVIEWS" in card.locator(".ws-band").inner_text().upper()
+    assert (card.locator(".ws-step-head h2").text_content() or "").startswith("Reviews")
     rows = card.locator(".ws-reviewers > li")
     assert rows.count() == 4
     first = rows.nth(0).inner_text()
@@ -999,7 +1040,7 @@ def test_reviews_lists_the_check_the_reviewers_their_ratings_and_each_change(pag
     assert change.locator("summary", has_text="Edit").count() == 1
     # Approval waits until every change is decided (PW12).
     assert card.get_by_role("button", name="Approve and continue").is_disabled()
-    assert "Decide every change first: 4 still to decide." in card.locator(".ws-call").inner_text()
+    assert "Decide every change first: 4 still to decide." in card.locator(".ws-step-head").inner_text()   # in words too
 
 
 def test_people_working_with_the_owner_see_the_changes_but_do_not_decide_them(page: Any, site: dict[str, int]) -> None:
@@ -1009,7 +1050,7 @@ def test_people_working_with_the_owner_see_the_changes_but_do_not_decide_them(pa
     assert card.locator(".ws-change").count() == 4
     assert card.get_by_role("button", name="Accept", exact=True).count() == 0
     assert card.get_by_role("button", name="Accept all").count() == 0
-    assert "Waiting on David Wood, the owner" in card.inner_text()
+    assert card.locator(".ws-head-line").inner_text().strip() == "Waiting on David Wood to decide."
 
 
 def test_the_owner_accepts_rejects_and_edits_each_change_then_approves(page: Any, site: dict[str, int]) -> None:
@@ -1166,7 +1207,7 @@ def test_final_checks_show_eight_checks_and_wait_for_a_ready_final_version(page:
     assert still.locator("a").get_attribute("href") == "?step=final&view=slop&lines=3"
     approve = card.get_by_role("button", name="Approve and continue")
     assert approve.is_disabled()
-    assert "The AI slop check says Not ready: 1 NEEDS INPUT" in card.locator(".ws-call").inner_text()
+    assert "The AI slop check says Not ready: 1 NEEDS INPUT" in card.locator(".ws-step-head").inner_text()
     assert card.get_by_role("button", name="Check again").count() == 1
     # The owner fills it in and Check again saves a Ready scan of the final version: the checks update and Approve opens.
     with ledger():
@@ -1184,7 +1225,7 @@ def test_final_checks_show_eight_checks_and_wait_for_a_ready_final_version(page:
 def test_the_submit_gate_lists_the_files_the_portal_and_what_was_checked(page: Any, site: dict[str, int]) -> None:
     open_workspace(page, "ws-sub-gate", "submit")
     card = page.locator(".ws-card")
-    assert "GATE · SUBMIT" in card.locator(".ws-band").inner_text().upper()
+    assert (card.locator(".ws-step-head h2").text_content() or "").startswith("Submit")
     rows = card.locator(".ws-rows").first.inner_text()
     assert "White paper (PDF): email attachment" in rows and "SAM.gov, before 2027-01-15, time not given" in rows
     assert card.get_by_role("link", name="Open the call page").get_attribute("href") == "https://example.invalid/ws-sub-gate"
@@ -1196,10 +1237,12 @@ def test_mark_submitted_records_the_submission_and_the_calls_decision(page: Any,
     log_in(page, "David Wood")
     open_workspace(page, "ws-sub-gate", "submit")
     card = page.locator(".ws-card")
-    assert card.locator("input[name=result_by]").input_value() == "2027-04-15"
-    card.locator("input[name=confirmation]").fill("DSIP-123")
-    card.locator("input[name=submitted_at]").fill("2026-10-27T15:40")
-    act(page, card.get_by_role("button", name="Mark submitted"))
+    card.locator(".ws-step-head").get_by_role("button", name="Mark submitted").click()   # its fields open under the header
+    form = card.locator(".ws-head-form")
+    assert form.locator("input[name=result_by]").input_value() == "2027-04-15"
+    form.locator("input[name=confirmation]").fill("DSIP-123")
+    form.locator("input[name=submitted_at]").fill("2026-10-27T15:40")
+    act(page, form.get_by_role("button", name="Mark submitted"))
     assert "Marked submitted." in notice(page)
     pursuit = pursuit_of(site["sub-gate"])
     assert (pursuit["state"], pursuit["confirmation_number"], pursuit["result_expected_by"], pursuit["submitted_by"]) == (
@@ -1217,7 +1260,8 @@ def test_mark_submitted_on_a_page_left_open_while_the_call_changed_saves_nothing
     open_workspace(page, "ws-sub-stale", "submit")
     with ledger():
         lq.set_human("ws-sub-stale", "not_relevant", "Shaun Jones")
-    act(page, page.locator(".ws-card").get_by_role("button", name="Mark submitted"))
+    page.locator(".ws-step-head").get_by_role("button", name="Mark submitted").click()
+    act(page, page.locator(".ws-head-form").get_by_role("button", name="Mark submitted"))
     assert ("The call's decision changed since the page loaded: it is not relevant, by Shaun Jones now. Nothing saved"
             in page.locator(".notice").first.inner_text())
     assert pursuit_of(site["sub-stale"])["state"] == "working"

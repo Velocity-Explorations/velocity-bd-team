@@ -277,6 +277,27 @@ export function openChecklistItems<T extends { done: number | boolean; due_date:
     .slice(0, limit);
 }
 
+/** The card's status tag (layout v2, WV11, WV17): the state's word, capitalized, yellow where the owner must act,
+ *  light grey while working or queued, red for a failure, quiet grey for the rest. */
+export function statusTag(word: string): { text: string; tone: "accent" | "working" | "done" | "conflict" } {
+  const tone = stateTone(word);
+  return { text: word ? word[0].toUpperCase() + word.slice(1) : word, tone: tone === "grey" ? "done" : tone };
+}
+
+/** The decisions in the card's header (WV12), in decisionChoices' order: the no-gos move into Add material or stop. */
+export function headerChoices(acts: ReturnType<typeof actionsFor>): DecisionChoice[] {
+  return decisionChoices(acts).filter((choice) => choice !== "no_go" && choice !== "stop_no_go");
+}
+
+/** The header's Add material or stop menu (WV12, B4): Add material for anyone working on the draft, then the stop the
+ *  step allows its owner, or the gate's No-go. Holding Add material alone, it says so. Null when there is nothing. */
+export function materialMenu(acts: ReturnType<typeof actionsFor>, opts: { contribute: boolean; pursuitState: string }):
+  { label: string; items: ("material" | "stop_no_go" | "no_go")[] } | null {
+  if (!opts.contribute || opts.pursuitState !== "working") return null;
+  const stops = decisionChoices(acts).filter((choice): choice is "stop_no_go" | "no_go" => choice === "no_go" || choice === "stop_no_go");
+  return { label: stops.length ? "Add material or stop" : "Add material", items: ["material", ...stops] };
+}
+
 export function checklistProgress(items: { done: number | boolean }[]): { done: number; total: number } {
   return { done: items.filter((i) => Boolean(i.done)).length, total: items.length };
 }

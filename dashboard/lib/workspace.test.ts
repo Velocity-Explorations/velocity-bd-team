@@ -26,6 +26,9 @@ import {
   driveFolderPath,
   factsFormat,
   gateResult,
+  headerChoices,
+  materialMenu,
+  statusTag,
   openChecklistItems,
   shortDay,
   stageDate,
@@ -341,4 +344,35 @@ test("each color team gate's result reads as a word, a line and its problems, fr
   assert.equal(gateResult("pink", {}), null);
   assert.equal(gateResult("red", { passes: [] }), null);
   assert.equal(gateResult("black_hat", {}), null);
+});
+
+test("the card's status tag is the state's word, capitalized, in its color (WV11, WV17)", () => {
+  assert.deepEqual(statusTag("your turn"), { text: "Your turn", tone: "accent" });
+  assert.deepEqual(statusTag("budget reached"), { text: "Budget reached", tone: "accent" });
+  assert.deepEqual(statusTag("working"), { text: "Working", tone: "working" });
+  assert.deepEqual(statusTag("queued"), { text: "Queued", tone: "working" });
+  assert.deepEqual(statusTag("done"), { text: "Done", tone: "done" });
+  assert.deepEqual(statusTag("stopped"), { text: "Stopped", tone: "done" });
+  assert.deepEqual(statusTag("waiting on David Wood"), { text: "Waiting on David Wood", tone: "done" });
+  assert.deepEqual(statusTag("failed"), { text: "Failed", tone: "conflict" });
+});
+
+test("the header's buttons are the step's decisions in order, the no-gos moving into Add material or stop (WV12)", () => {
+  const owner = { pursuitState: "working", decide: true };
+  assert.deepEqual(headerChoices(actionsFor(row("discovery"), owner)), ["approve", "ask_changes"]);
+  assert.deepEqual(headerChoices(actionsFor(row("go_no_go"), owner)), ["go", "go_with_conditions", "ask_changes"]);
+  assert.deepEqual(headerChoices(actionsFor(row("submit"), owner)), ["submit"]);
+  assert.deepEqual(headerChoices(actionsFor(row("outline", { state: "working" }), owner)), []);
+  assert.deepEqual(headerChoices(actionsFor(row("discovery"), { pursuitState: "working", decide: false })), []);
+});
+
+test("Add material or stop holds Add material and the stop the step allows; alone, it reads Add material (WV12)", () => {
+  const owner = { pursuitState: "working", decide: true };
+  const working = { contribute: true, pursuitState: "working" };
+  assert.deepEqual(materialMenu(actionsFor(row("discovery"), owner), working), { label: "Add material or stop", items: ["material", "stop_no_go"] });
+  assert.deepEqual(materialMenu(actionsFor(row("go_no_go"), owner), working), { label: "Add material or stop", items: ["material", "no_go"] });
+  assert.deepEqual(materialMenu(actionsFor(row("outline"), owner), working), { label: "Add material", items: ["material"] });
+  assert.deepEqual(materialMenu(actionsFor(row("discovery"), { ...owner, decide: false }), working), { label: "Add material", items: ["material"] });
+  assert.equal(materialMenu(actionsFor(row("discovery"), owner), { contribute: false, pursuitState: "working" }), null);
+  assert.equal(materialMenu(actionsFor(row("discovery"), { ...owner, pursuitState: "submitted" }), { contribute: true, pursuitState: "submitted" }), null);
 });
