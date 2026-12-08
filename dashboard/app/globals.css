@@ -4258,102 +4258,7 @@ main:has(> .ws-page) {
   color: var(--ink-2);
 }
 
-/* Six stages with a 3px rule: done in the good green, now in the accent, next in the line grey. */
-.ws-strip {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 4px;
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
-}
-
-.ws-stage {
-  display: grid;
-  align-content: start;   /* a stage without gates keeps its state under its name (PRO-926) */
-  padding-top: 6px;
-  border-top: 3px solid var(--line);
-}
-
-.ws-stage.done {
-  border-top-color: var(--good);
-}
-
-.ws-stage.now {
-  border-top-color: var(--accent);
-}
-
-.ws-stage-name {
-  font: var(--type-header);
-}
-
-.ws-stage-state {
-  font: var(--type-detail);
-  color: var(--ink-3);
-}
-
-/* The color team gates (PRO-926): each stage's gates as tags under its name, and the same tag on the step that runs one.
-   A dot in the gate's color, its name, and its state in words when passed or next; later has a hollow dot; not built
-   yet is dashed and grey. The colors are the gates' own, set here since the theme's tokens are the handoff's. */
-.ws-gates {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 6px;
-}
-
-.ws-gate {
-  --gate: var(--ink-3);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 7px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--ink-2);
-  font: var(--type-detail);
-  white-space: nowrap;
-}
-
-.ws-gate-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--gate);
-  box-shadow: 0 0 0 1px var(--line-strong);
-}
-
-.ws-gate-state {
-  color: var(--ink-3);
-}
-
-.ws-gate[data-state="passed"] {
-  border-color: var(--line-strong);
-  color: var(--ink);
-}
-
-.ws-gate[data-state="next"] {
-  border-color: var(--accent);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.ws-gate[data-state="later"] .ws-gate-dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px var(--gate);
-}
-
-.ws-gate[data-state="not built"] {
-  border-style: dashed;
-  color: var(--ink-4);
-}
-
-.ws-gate[data-state="not built"] .ws-gate-dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--ink-4);
-}
-
+/* The color team gates' own colors (PRO-926), for their diamonds and their review rows; never for a state (WV17). */
 .gate-blue { --gate: #7ECCFF; }
 .gate-black-hat { --gate: #0B0B0B; }
 .gate-pink { --gate: #F49AC2; }
@@ -4361,18 +4266,6 @@ main:has(> .ws-page) {
 .gate-green { --gate: #80DBA2; }
 .gate-gold { --gate: #FFCB03; }
 .gate-white-glove { --gate: #F5F5F5; }
-
-.ws-step-gates {
-  grid-column: 2 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.ws-step-planned .ws-step-unreached {
-  color: var(--ink-4);
-  font-style: italic;
-}
 
 /* The draft's step waiting for the worker or being worked, live (PRO-927): one line in words, and a bar while it runs. */
 .ws-live {
@@ -4431,83 +4324,333 @@ main:has(> .ws-page) {
   border-radius: var(--radius-panel);
 }
 
-.ws-steps h2.ws-steps-stage {
-  margin: 12px 0 4px;
+/* The step list (layout v2, WV6 to WV10). Progress first: one track, six stages, each its name, a bar that fills as its
+   steps finish, and its gates under it. */
+.ws-progress {
+  margin-bottom: 6px;
+  padding: 0 10px 16px;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.ws-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font: var(--type-small);
+}
+
+.ws-label {
   font: var(--type-label);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
-.ws-steps ol {
+/* Finalize wider so White glove fits on one line, Submit narrower (WV6). */
+.ws-track {
   display: grid;
-  gap: 2px;
-  margin: 0;
+  grid-template-columns: 1fr 1fr 1fr 1fr 1.25fr 0.8fr;
+  column-gap: 6px;
+  margin: 14px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.ws-steps a,
-.ws-step-unreached {
-  display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+.ws-track-name {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.ws-track > li.now .ws-track-name {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.ws-track-bar {
+  display: flex;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.ws-track-bar > span {
+  height: 100%;
+}
+
+/* Done is quiet grey, waiting on the owner yellow, working the moving grey stripes (WV17). */
+.fill-done {
+  background: var(--ink-2);
+}
+
+.fill-ready {
+  background: var(--accent);
+}
+
+.fill-working,
+.ws-working-fill {
+  background: repeating-linear-gradient(90deg, #DADADA 0 20px, #A8A8A8 20px 40px);
+  background-size: 40px 100%;
+  animation: ws-slide 1s linear infinite;
+}
+
+@keyframes ws-slide {
+  from { background-position: 0 0; }
+  to { background-position: 40px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill-working,
+  .ws-working-fill {
+    animation: none;
+  }
+}
+
+.ws-track-gates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.ws-track-gate {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
-  border: 1px solid transparent;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* A diamond (WV6): filled in its gate's color once passed, a hollow square still to come. Go or no-go and Mark
+   submitted are decisions, in white. */
+.dia {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--gate, var(--ink));
+  transform: rotate(45deg);
+}
+
+.dia.decision {
+  --gate: var(--ink);
+}
+
+.dia.o {
+  width: 7px;
+  height: 7px;
+  background: transparent;
+  border: 1px solid var(--gate, var(--ink));
+}
+
+/* One group per stage (WV7): a chevron, the stage's name, and when it was done, its target or the deadline. */
+.ws-group > summary {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-card);
+  cursor: pointer;
+  list-style: none;
+}
+
+.ws-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ws-group > summary:hover {
+  background: var(--surface-raised);
+}
+
+.ws-chev {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-2);
+  transition: transform 120ms ease-out;
+}
+
+.ws-group[open] > summary .ws-chev {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-chev {
+    transition: none;
+  }
+}
+
+.ws-group-name {
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.ws-group.now .ws-group-name {
+  color: var(--ink);
+}
+
+.ws-group-date {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.ws-group-date.done {
+  color: var(--ink-3);
+}
+
+.ws-group-date.late {
+  color: var(--caution);
+}
+
+.ws-rows {
+  display: grid;
+  margin: 0;
+  padding: 2px 0 8px;
+  list-style: none;
+}
+
+/* A step or gate row (WV8): its number or diamond, its name, its state in words, and a line of detail on the open row,
+   a running one, and on hover or keyboard focus of any other. */
+.ws-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  padding: 7px 10px;
   border-radius: var(--radius-card);
   color: var(--ink);
-  font: var(--type-small);
+  font: var(--type-body);
   text-decoration: none;
 }
 
-.ws-steps a:hover {
+a.ws-row:hover {
   background: var(--surface-raised);
+  color: var(--ink);
 }
 
-.ws-steps li.open a {
+.ws-row.dim .ws-row-name {
+  color: var(--ink-2);
+}
+
+.ws-row.open {
   background: var(--surface-raised);
-  border-color: var(--line-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.ws-row.open .ws-row-name,
+.ws-row.live .ws-row-name {
+  color: var(--ink);
   font-weight: 600;
 }
 
-/* The waiting step's decisions in its row (PRO-925): the panel's forms, smaller, under the step's name. A choice that
-   needs words opens its fields under the row, full width. */
-.ws-step-decide {
+.ws-row-mark {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 4px 8px 8px calc(1.5rem + 14px);
+  justify-content: flex-end;
+  font: 500 12px/1.2 'Chakra Petch', sans-serif;
+  color: var(--ink-3);
 }
 
-.ws-step-decide form {
-  margin: 0;
+.ws-row.open .ws-row-mark {
+  color: var(--ink);
 }
 
-.ws-step-decide .btn,
-.ws-step-decide .btn-primary,
-.ws-step-decide .btn-destructive {
-  padding: 3px 8px;
+.ws-word {
+  font: 600 11px/1.3 'Chakra Petch', sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: right;
+  color: var(--ink-3);
+}
+
+.ws-word.tone-accent {
+  color: var(--accent);
+}
+
+.ws-word.tone-working {
+  color: #DADADA;
+}
+
+.ws-word.tone-conflict {
+  color: var(--conflict);
+}
+
+.ws-row-meta {
+  display: none;
+  grid-column: 2 / 4;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+.ws-row.open .ws-row-meta,
+.ws-row.live .ws-row-meta,
+.ws-row:hover .ws-row-meta,
+.ws-row:focus-visible .ws-row-meta {
+  display: block;
+}
+
+/* The submission checklist at the foot of the list (WV10): done of total, a bar, up to three open items, and the link
+   to all of them. */
+.ws-check-block {
+  margin-top: 8px;
+  padding: 14px 10px 4px;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.ws-check-bar {
+  display: block;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.ws-check-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--ink-2);
+}
+
+.ws-check-block ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-check-block li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-subtle);
   font: var(--type-small);
 }
 
-.ws-step-decide .ws-more[open] {
-  flex-basis: 100%;
+.ws-check-block li:last-child {
+  border-bottom: 0;
 }
 
-.ws-step-decide .ws-more-form {
-  max-width: none;
-}
-
-.ws-step-decide .ws-submit-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-}
-
-.ws-step-unreached {
+.ws-check-block li > span:last-child {
   color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.ws-check-block li > span.late {
+  color: var(--caution);
+}
+
+.ws-check-block .btn-text {
+  min-height: 32px;
+  font: var(--type-small);
 }
 
 .ws-step-num {

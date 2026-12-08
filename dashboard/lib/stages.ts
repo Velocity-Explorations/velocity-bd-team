@@ -51,22 +51,22 @@ export function stageTrack(stage: string | null | undefined): TrackGate[] {
 }
 
 /**
- * Where each gate sits in the workspace (PRO-926, David, 7 Dec 2026): the stage of the bar, the step that runs it and
- * whether it is built. Black hat and Green team wait on the open questions in docs/plans/color-team.md, so they have no
- * step yet; Green team shows on Reviews, between the Red team and the Gold team, where it is planned.
+ * Where each gate sits in the workspace (PRO-926, David, 7 Dec 2026): the stage of the track, the step that runs it,
+ * whether it is built, and its row in the step list (layout v2, WV8). Black hat and Green team wait on the open
+ * questions in docs/plans/color-team.md, so they have no step yet and are not drawn until built.
  */
-export const GATE_PLACES: Record<ReviewStage, { stage: string; step: string | null; built: boolean; where: string; before?: string }> = {
-  blue: { stage: "qualify", step: "alignment", built: true, where: "at the end of Alignment" },
-  black_hat: { stage: "qualify", step: null, built: false, where: "after Alignment and before Go or no-go", before: "go_no_go" },
-  pink: { stage: "plan", step: "outline", built: true, where: "at the end of the Outline" },
-  red: { stage: "review", step: "reviews", built: true, where: "in Reviews, as the two evaluators" },
-  green: { stage: "review", step: "reviews", built: false, where: "after the Red team and before the Gold team" },
-  gold: { stage: "review", step: "reviews", built: true, where: "at the end of Reviews" },
-  white_glove: { stage: "finalize", step: "final", built: true, where: "at the end of Final checks" },
+export const GATE_PLACES: Record<ReviewStage, { stage: string; step: string | null; built: boolean; where: string; row: string }> = {
+  blue: { stage: "qualify", step: "alignment", built: true, where: "at the end of Alignment", row: "Blue team review" },
+  black_hat: { stage: "qualify", step: null, built: false, where: "after Alignment and before Go or no-go", row: "Black hat review" },
+  pink: { stage: "plan", step: "outline", built: true, where: "at the end of the Outline", row: "Pink team review" },
+  red: { stage: "review", step: "reviews", built: true, where: "in Reviews, as the two evaluators", row: "Red team scoring" },
+  green: { stage: "review", step: "reviews", built: false, where: "after the Red team and before the Gold team", row: "Green team review" },
+  gold: { stage: "review", step: "reviews", built: true, where: "at the end of Reviews", row: "Gold team decision" },
+  white_glove: { stage: "finalize", step: "final", built: true, where: "at the end of Final checks", row: "White glove review" },
 };
 
 export type GateState = "passed" | "next" | "later" | "not built";
-export type GateTag = { key: ReviewStage; label: string; state: GateState; title: string };
+export type GateTag = { key: ReviewStage; label: string; short: string; state: GateState; title: string };
 
 const STATE_WORDS: Record<GateState, string> = { passed: "passed", next: "next", later: "later", "not built": "not built yet" };
 
@@ -85,7 +85,7 @@ export function gateTags(stage: string | null | undefined): GateTag[] {
       nextFound = true;
     } else state = "later";
     const where = place.built ? place.where : `planned ${place.where}`;
-    return { key, label: LABELS[key][0], state, title: `${LABELS[key][0]}: ${STATE_WORDS[state]}, ${where}` };
+    return { key, label: LABELS[key][0], short: LABELS[key][1], state, title: `${LABELS[key][0]}: ${STATE_WORDS[state]}, ${where}` };
   });
 }
 
@@ -94,14 +94,20 @@ export function gateStateWords(state: GateState): string {
   return STATE_WORDS[state];
 }
 
-/** The gates under one stage of the bar, in order. */
+/** The gates under one stage of the track, in order, built or not. */
 export function gatesOfStage(tags: GateTag[], stage: string): GateTag[] {
   return tags.filter((t) => GATE_PLACES[t.key].stage === stage);
 }
 
-/** The gates a step runs, or will run once built, in order; Black hat has no step yet and gets its own row. */
-export function gatesOfStep(tags: GateTag[], step: string): GateTag[] {
-  return tags.filter((t) => GATE_PLACES[t.key].step === step);
+/** The gates the step list's track draws under a stage (layout v2, WV6): the built ones; Black hat and Green team appear
+ *  in their stage once built, with no other change. */
+export function trackGates(tags: GateTag[], stage: string): GateTag[] {
+  return gatesOfStage(tags, stage).filter((t) => t.state !== "not built");
+}
+
+/** The built gates a step runs, in order, each a row after the step in the step list (WV8). */
+export function gateRowsAfter(step: string): ReviewStage[] {
+  return REVIEW_STAGES.filter((key) => GATE_PLACES[key].built && GATE_PLACES[key].step === step);
 }
 
 /** Home's Drafting card (H2, PRO-899): how many drafts stand at each stage, Not started first, then the gates in order,

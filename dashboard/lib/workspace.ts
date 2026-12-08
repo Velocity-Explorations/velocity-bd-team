@@ -88,13 +88,19 @@ export function latestSteps(rows: StepRow[]): Map<string, StepRow> {
   return latest;
 }
 
-/** A step's state in words (PW2, PW15, PW19). */
-export function stateWord(r: StepRow | undefined): string {
+/** Who is reading the page: the owner decides; anyone else reads whom the step waits on (PW17, WV19). */
+export type Viewer = { viewerIsOwner: boolean; ownerLabel: string };
+
+/** A step's state in words (PW2, PW15, PW19; layout v2, WV16): one small set, always a word as well as a color. A step
+ *  waiting on its owner reads "your turn" to the owner and "waiting on {owner}" to anyone else. */
+export function stateWord(r: StepRow | undefined, viewer: Viewer): string {
   switch (r?.state) {
+    case "queued":
+      return "queued";
     case "working":
       return "working";
     case "ready":
-      return "ready";
+      return viewer.viewerIsOwner ? "your turn" : `waiting on ${viewer.ownerLabel}`;
     case "approved":
       return "done";
     case "failed":
@@ -106,23 +112,88 @@ export function stateWord(r: StepRow | undefined): string {
     case "skipped":
       return "skipped";
     default:
-      return "waiting";
+      return "not started";
   }
 }
 
-export function stateTone(word: string): "good" | "info" | "warn" | "conflict" | "grey" {
+export type StateTone = "accent" | "working" | "conflict" | "grey";
+
+/** A state word's color (WV17): grey by default and for done work, a lighter grey while working or queued, yellow only
+ *  where the owner must act, red for a failure. Never green or blue for a state. */
+export function stateTone(word: string): StateTone {
   switch (word) {
-    case "done":
-      return "good";
-    case "working":
-      return "info";
-    case "ready":
+    case "your turn":
     case "budget reached":
-      return "warn";
+      return "accent";
+    case "working":
+    case "queued":
+      return "working";
     case "failed":
       return "conflict";
     default:
       return "grey";
+  }
+}
+
+/** One part of a stage's bar in the track: its kind and its share of the bar, 0 to 1. */
+export type FillPart = { kind: "done" | "ready" | "working"; share: number };
+
+/**
+ * A stage's bar in the step list's track (WV6): left to right, each done step fills its share in grey, a step waiting
+ * on its owner its share in yellow, a working step its share times its percent in the working stripes; a queued step
+ * fills nothing. A step's share is one over the numbered steps of its stage; the gates are not steps. Submit is the gate
+ * alone and fills when the proposal is submitted.
+ */
+export function stageFill(stage: StageName, latest: Map<string, StepRow>, opts: { pursuitState: string; percent?: number | null }): FillPart[] {
+  if (stage === "submit") return opts.pursuitState === "submitted" ? [{ kind: "done", share: 1 }] : [];
+  const steps = STEPS.filter((s) => s.stage === stage && s.number !== null);
+  const share = 1 / steps.length;
+  const parts: FillPart[] = [];
+  for (const s of steps) {
+    const state = latest.get(s.name)?.state;
+    if (state === "approved" || state === "skipped") parts.push({ kind: "done", share });
+    else if (state === "ready") parts.push({ kind: "ready", share });
+    else if (state === "working") parts.push({ kind: "working", share: (share * Math.max(0, Math.min(100, opts.percent ?? 0))) / 100 });
+  }
+  return parts;
+}
+
+/** The milestone that dates each stage, its last step's first (assumption A4); Qualify ends before any are set. */
+const STAGE_TARGETS: Partial<Record<StageName, string[]>> = {
+  plan: ["outline"], draft: ["compliance", "draft"], review: ["reviews"], finalize: ["final"],
+};
+
+/** A stage's date in the step list (WV7, assumption A4): a done stage, when its last step or gate was decided; a stage
+ *  not done, the target of its last step from the pursuit's milestones; Submit, the call's deadline. Null when unknown. */
+export function stageDate(stage: StageName, input: {
+  state: "done" | "now" | "next";
+  latest: Map<string, StepRow>;
+  targets: Record<string, string | null | undefined>;
+  due: string | null;
+}): { word: "done" | "target" | "due"; date: string } | null {
+  if (input.state === "done") {
+    const decided = STEPS.filter((s) => s.stage === stage).map((s) => input.latest.get(s.name)?.decided_at).filter((d): d is string => Boolean(d));
+    const last = decided.reduce<string | null>((a, b) => (a === null || new Date(b).getTime() > new Date(a).getTime() ? b : a), null);
+    return last ? { word: "done", date: last } : null;
+  }
+  if (stage === "submit") return input.due ? { word: "due", date: input.due } : null;
+  const key = (STAGE_TARGETS[stage] ?? []).find((k) => input.targets[k]);
+  return key ? { word: "target", date: String(input.targets[key]) } : null;
+}
+
+/** "10 Dec", as Home's cards write a day: a bare date as that day, a time in the viewer's zone, and a portal's own
+ *  words as they are. */
+export function shortDay(value: string | null | undefined, timeZone: string): string {
+  const text = (value ?? "").trim();
+  if (!text) return "";
+  const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  const date = bare ? new Date(Date.UTC(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3]))) : new Date(text);
+  if (Number.isNaN(date.getTime()) || !/^\d{4}-\d{2}-\d{2}/.test(text)) return text;
+  const format = (zone: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: zone }).format(date);
+  try {
+    return format(bare ? "UTC" : timeZone);
+  } catch {
+    return format("UTC");
   }
 }
 
@@ -193,6 +264,17 @@ export function driveFolderPath(name: string | null | undefined): { parents: str
   const parts = (name ?? "").split("/").map((part) => part.trim()).filter(Boolean);
   const folder = parts.pop() ?? "The proposal's folder";
   return { parents: ["Google Drive", ...parts], folder };
+}
+
+/** The step list's checklist block (WV10, assumption A6): up to three items still open, late ones first (due before
+ *  today in the viewer's zone), then by due date, then the rest in their order. */
+export function openChecklistItems<T extends { done: number | boolean; due_date: string | null }>(items: T[], today: string, limit = 3): (T & { late: boolean })[] {
+  const rank = (item: { due_date: string | null; late: boolean }) => (item.late ? 0 : item.due_date ? 1 : 2);
+  return items
+    .filter((item) => !item.done)
+    .map((item) => ({ ...item, late: Boolean(item.due_date && item.due_date < today) }))
+    .sort((a, b) => rank(a) - rank(b) || (a.due_date ?? "").localeCompare(b.due_date ?? ""))
+    .slice(0, limit);
 }
 
 export function checklistProgress(items: { done: number | boolean }[]): { done: number; total: number } {
@@ -273,6 +355,95 @@ export const WRITERS: Record<string, string> = { technical: "Technical", managem
 export function deficiencyList(value: unknown): string[] {
   const found = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
   return found.filter((d): d is string => typeof d === "string").map((d) => d.trim()).filter(Boolean);
+}
+
+/** What a color team gate found (WV8, WV15): its word for the step list and the review row, a one-line result, how many
+ *  problems it raised (gaps, cut themes, deficiencies, blockers, findings), and whether its verdict could not be read. */
+export type GateResult = { word: string; line: string; problems: number; unread: boolean };
+
+const GOLD_WORDS: Record<string, string> = { submit: "submit", fix_first: "fix first", no_bid: "no-bid" };
+
+function count(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function listOf(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function stringsOf(value: unknown): string[] {
+  return listOf(value).filter((v): v is string => typeof v === "string" && Boolean(v.trim())).map((v) => v.trim());
+}
+
+/** A gate's result from the content of the step that runs it: the Blue team's from Alignment, the Pink team's from the
+ *  Outline, the Red team's (the evaluators' deficiencies) and the Gold team's from Reviews, the White glove's from Final
+ *  checks. Null when that content holds no review from the gate. */
+export function gateResult(gate: string, content: Record<string, unknown>): GateResult | null {
+  const unread = (what: string): GateResult => ({ word: "read the review", line: `It gave no ${what} the dashboard could read`, problems: 0, unread: true });
+  const block = (key: string) => (content[key] && typeof content[key] === "object" ? (content[key] as Record<string, unknown>) : null);
+  switch (gate) {
+    case "blue": {
+      const review = block("blue_team");
+      if (!review) return null;
+      const kept = listOf(review.themes).length;
+      const cut = listOf(review.cut).length;
+      if (review.verdict === "cuts" || cut) {
+        return { word: `${count(cut, "theme", "themes")} cut`, line: `Kept ${count(kept, "win theme", "win themes")}, cut ${cut}`, problems: cut, unread: false };
+      }
+      if (review.verdict === "pass") {
+        return { word: "passed", line: kept ? `Kept ${count(kept, "win theme", "win themes")}` : "Every win theme scores against a stated factor", problems: 0, unread: false };
+      }
+      return unread("verdict");
+    }
+    case "pink": {
+      const review = block("pink_team");
+      if (!review) return null;
+      const gaps = listOf(review.gaps).length;
+      if (review.verdict === "gaps" || gaps) {
+        return { word: count(gaps, "gap", "gaps"), line: `${count(gaps, "gap", "gaps")} in the outline`, problems: gaps, unread: false };
+      }
+      if (review.verdict === "pass") {
+        return { word: "passed", line: "Passed: every requirement has a home in the outline", problems: 0, unread: false };
+      }
+      return unread("verdict");
+    }
+    case "red": {
+      const scored = listOf(content.passes).filter((p): p is Record<string, unknown> =>
+        Boolean(p) && typeof p === "object" && (p as Record<string, unknown>).status === "done" && listOf((p as Record<string, unknown>).ratings).length > 0);
+      if (!scored.length) return null;
+      const found = scored.flatMap((p) => listOf(p.ratings)).reduce<number>((sum, r) =>
+        sum + (r && typeof r === "object" ? deficiencyList((r as Record<string, unknown>).deficiencies).length : 0), 0);
+      return found
+        ? { word: count(found, "deficiency", "deficiencies"), line: `${count(found, "deficiency", "deficiencies")}, disqualifying until fixed`, problems: found, unread: false }
+        : { word: "passed", line: "No deficiencies recorded", problems: 0, unread: false };
+    }
+    case "gold": {
+      const review = block("gold_team");
+      if (!review) return null;
+      const said = typeof review.recommendation === "string" ? GOLD_WORDS[review.recommendation] : undefined;
+      if (!said) return unread("recommendation");
+      const blockers = stringsOf(review.blockers);
+      const reasons = stringsOf(review.reasons);
+      const first = (review.recommendation === "fix_first" ? [...blockers, ...reasons] : reasons)[0];
+      const word = said[0].toUpperCase() + said.slice(1);
+      // Anything but submit is a problem to read, blockers or not (B7 opens it, the step list colors it).
+      return { word: said, line: first ? `${word}: ${first}` : word, problems: Math.max(blockers.length, said === "submit" ? 0 : 1), unread: false };
+    }
+    case "white_glove": {
+      const review = block("white_glove");
+      if (!review) return null;
+      const findings = listOf(review.findings).length;
+      if (review.verdict === "fixes" || findings) {
+        return { word: `${findings} to fix`, line: `${findings} to fix before submitting`, problems: findings, unread: false };
+      }
+      if (review.verdict === "ready") {
+        return { word: "passed", line: "Ready: nothing to fix before submitting", problems: 0, unread: false };
+      }
+      return unread("verdict");
+    }
+    default:
+      return null;
+  }
 }
 
 export function sectionWriters(sections: { writer?: string | null }[]): string[] | null {

@@ -5,7 +5,6 @@ import {
   CircleX,
   FileText,
   History,
-  ListChecks,
   MessageSquare,
   Paperclip,
   RefreshCw,
@@ -41,10 +40,10 @@ import {
   SubmitView,
   SummaryView,
 } from "@/components/StepScreens";
-import { formatDue, formatTime, isoNow, localInput } from "@/lib/format";
+import { formatDue, formatTime, isoNow, localDay, localInput } from "@/lib/format";
 import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
-import { GATE_PLACES, gatesOfStage, gatesOfStep, gateStateWords, gateTags, type GateTag } from "@/lib/stages";
+import { GATE_PLACES, gateRowsAfter, gateStateWords, gateTags, trackGates, type GateTag } from "@/lib/stages";
 import {
   actionsFor,
   approveLabel,
@@ -54,10 +53,15 @@ import {
   driveFolderPath,
   expectedDefault,
   factsFormat,
+  gateResult,
   locked,
   money,
   openChangesReason,
+  openChecklistItems,
   parseJson,
+  shortDay,
+  stageDate,
+  stageFill,
   stageStates,
   STAGES,
   stateTone,
@@ -68,6 +72,7 @@ import {
   type ChangeRow,
   type DecisionChoice,
   type StepRow,
+  type Viewer,
 } from "@/lib/workspace";
 
 type Label = (name: string) => string;
@@ -77,22 +82,23 @@ export type Library = { groups: { title: string; items: { id: string; label: str
 
 const STOPPED: Record<string, string> = { no_go: "No-go", submitted: "Submitted", closed: "Closed" };
 
+/** The card's badge in the app's badge tones until the card's own header and its status tag land (PRO-932). */
+const BADGE_TONES = { accent: "warn", working: "grey", conflict: "conflict", grey: "grey" } as const;
+
 /**
  * The workspace header (PW1, PW19, PW24; layout v2, WV2 and WV3): the logo, the breadcrumb with the stage, the title,
  * and the facts: the portal and format, the deadline, the owner, the people working with them, and the Drive folder's
- * path. The approval mode is in People, and the spend is not shown: the cap still stops a step (B2, B3). People,
- * Checklist (once step 4 has made one) and History open panels under it.
+ * path. The approval mode is in People, and the spend is not shown: the cap still stops a step (B2, B3). People and
+ * History open panels under it; the checklist opens from the step list (WV10).
  */
-export function WorkspaceHeader({ call, pursuit, checklist, label, tz }: {
+export function WorkspaceHeader({ call, pursuit, label, tz }: {
   call: WorkspaceCall;
   pursuit: PursuitRow;
-  checklist: ChecklistRow[];
   label: Label;
   tz: string;
 }) {
   const collaborators = parseJson<string[]>(pursuit.collaborators, []);
   const stage = STAGES.find((s) => s.name === stepInfo(pursuit.current_step)?.stage);
-  const { done, total } = checklistProgress(checklist);
   const due = formatDue(call.due_date, tz);
   return (
     <header className="ws-head">
@@ -122,12 +128,6 @@ export function WorkspaceHeader({ call, pursuit, checklist, label, tz }: {
           <Users aria-hidden="true" />
           People
         </button>
-        {total ? (
-          <button type="button" className="btn" data-panel="ws-checklist" aria-expanded="false">
-            <ListChecks aria-hidden="true" />
-            Checklist, {done} of {total} done
-          </button>
-        ) : null}
         <button type="button" className="btn" data-panel="ws-history" aria-expanded="false">
           <History aria-hidden="true" />
           History
@@ -237,7 +237,6 @@ export function WorkspacePanels({ call, pursuit, checklist, events, step, can, p
   );
 }
 
-/** The stage strip (PW1): six stages, each done, now or next. */
 /** Names, each with their face, joined with commas (David, 9 Nov 2026). */
 function PersonList({ names, label }: { names: string[]; label: Label }) {
   return (
@@ -252,108 +251,272 @@ function PersonList({ names, label }: { names: string[]; label: Label }) {
   );
 }
 
-/** The stage strip (PW1): each stage done, now or next, with the color team gates it holds as tags (PRO-926). */
-export function StageStrip({ current, pursuitState, reviewStage }: { current: string; pursuitState: string; reviewStage: string | null }) {
-  const states = stageStates(current, pursuitState);
-  const tags = gateTags(reviewStage);
-  return (
-    <ol className="ws-strip" aria-label="Stages">
-      {STAGES.map((stage) => {
-        const gates = gatesOfStage(tags, stage.name);
-        return (
-          <li key={stage.name} className={`ws-stage ${states[stage.name]}`} aria-current={states[stage.name] === "now" ? "step" : undefined}>
-            <span className="ws-stage-name">{stage.label}</span>
-            <span className="ws-stage-state">{states[stage.name]}</span>
-            {gates.length ? <span className="ws-gates">{gates.map((g) => <GateTagView key={g.key} tag={g} />)}</span> : null}
-          </li>
-        );
-      })}
-    </ol>
-  );
+const TRACK_LABEL = "Stages. Diamonds are the color team gates: filled passed, hollow still to come. Black hat and Green team are not built yet.";
+
+/** "8 Dec, 12:41": a time in the step list, short. */
+function clock(iso: string | null, tz: string): string {
+  return iso ? `${shortDay(iso, tz)}, ${formatTime(iso, tz).slice(11, 16)}` : "";
 }
 
-/** A color team gate as a tag (PRO-926): a dot in its color, its name, its state in words (shown when passed or next,
- *  read out always), and on hover where it runs. Not built yet is dashed and grey. */
-function GateTagView({ tag }: { tag: GateTag }) {
-  return (
-    <span className={`ws-gate gate-${tag.key.replace("_", "-")}`} data-state={tag.state} title={tag.title}>
-      <span className="ws-gate-dot" aria-hidden="true" />
-      <span className="ws-gate-name">{tag.label}</span>
-      <span className={tag.state === "passed" || tag.state === "next" ? "ws-gate-state" : "sr-only"}>{gateStateWords(tag.state)}</span>
-    </span>
-  );
+/** Who decided a step, in words: the worker approves on its own with key gates only. */
+function decider(who: string | null, label: Label): string {
+  return who === "worker (key gates only)" ? "the worker" : label(who ?? "");
+}
+
+/** Where the draft stands, beside Progress (WV6): the step's number, the gate it waits at, or how it ended. */
+function progressLine(pursuit: PursuitRow): string {
+  if (pursuit.state !== "working") return STOPPED[pursuit.state] ?? pursuit.state;
+  const info = stepInfo(pursuit.current_step);
+  if (!info) return "";
+  return info.number !== null ? `Step ${info.number} of 9` : info.label;
+}
+
+/** A diamond (WV6): filled once passed, hollow still to come, in its gate's color or, for a decision, in white. */
+function Diamond({ gate, passed }: { gate: string | null; passed: boolean }) {
+  return <span className={`dia${gate ? ` gate-${gate.replace("_", "-")}` : " decision"}${passed ? "" : " o"}`} aria-hidden="true" />;
 }
 
 /**
- * The step list (PW2, PW3): each step under its stage with its state in words; a reached step opens. The row of a step
- * waiting on its owner carries the panel's decisions, for the owner only (PRO-925, David, 7 Dec 2026).
+ * The step list (PW2, PW3; layout v2, WV6 to WV8 and WV10): where the draft stands and the way between its steps. The
+ * stage track, then one group per stage with its steps and the gates it runs, each with its state in words, then the
+ * submission checklist. A reached step opens; nothing in the list decides (PRO-925's row decisions left with layout v2,
+ * David, 8 Dec 2026): the card does.
  */
-export function StepList({ latest, open, call, pursuit, steps, changes, scan, can, tz, reviewStage }: {
+export function StepList({ latest, open, call, pursuit, checklist, can, label, tz, percent }: {
   latest: Map<string, StepRow>;
   open: string;
   call: WorkspaceCall;
   pursuit: PursuitRow;
-  steps: StepRow[];
-  changes: ChangeRow[];
-  scan: ScanRow | null;
+  checklist: ChecklistRow[];
   can: Can;
+  label: Label;
   tz: string;
-  reviewStage: string | null;
+  percent: number | null;   // a working step's share done when the page was drawn (PRO-927)
 }) {
-  const tags = gateTags(reviewStage);   // the steps that run a color team gate carry its tag (PRO-926)
+  const tags = gateTags(pursuit.review_stage ?? null);
+  const states = stageStates(pursuit.current_step, pursuit.state);
+  const targets = parseJson<Record<string, string>>(pursuit.target_dates, {});
+  const viewer = { viewerIsOwner: can.decide, ownerLabel: label(pursuit.owner) };
+  const today = localDay(isoNow(), tz);
+  const live = new Set(STEPS.filter((s) => ["queued", "working"].includes(latest.get(s.name)?.state ?? "")).map((s) => s.stage));
+  const opened = new Set([stepInfo(pursuit.current_step)?.stage, stepInfo(open)?.stage, ...live]);
   return (
-    <nav className="ws-steps" aria-label="Steps">
-      {STAGES.map((stage) => (
-        <div key={stage.name}>
-          <h2 className="ws-steps-stage">{stage.label}</h2>
-          <ol>
-            {STEPS.filter((s) => s.stage === stage.name).map((s) => {
-              const row = latest.get(s.name);
-              const word = stateWord(row);
-              const gates = gatesOfStep(tags, s.name);
-              const inner = (
-                <>
-                  <span className="ws-step-num" aria-hidden="true">{s.number ?? "◆"}</span>
-                  <span className="ws-step-name">{s.label}</span>
-                  <span className={`badge tone-${stateTone(word)}`}>{word}</span>
-                  {gates.length ? <span className="ws-step-gates">{gates.map((g) => <GateTagView key={g.key} tag={g} />)}</span> : null}
-                </>
-              );
-              const decide = row ? decisionInputs({ call, pursuit, row, steps, changes, scan, can }) : null;
-              return (
+    <nav className="ws-steps" aria-label="Progress and steps">
+      <StageTrack latest={latest} pursuit={pursuit} call={call} states={states} tags={tags} tz={tz} percent={percent} />
+      {STAGES.map((stage) => {
+        const date = stageDate(stage.name, { state: states[stage.name], latest, targets, due: call.due_date });
+        const late = date?.word === "target" && localDay(date.date, tz) < today;
+        return (
+          <details key={stage.name} className={`ws-group ${states[stage.name]}`} open={opened.has(stage.name)}>
+            <summary>
+              <ChevronRight className="ws-chev" aria-hidden="true" />
+              <span className="ws-group-name">{stage.label}</span>
+              <span className={`ws-group-date ${date?.word ?? ""}${late ? " late" : ""}`}>{date ? `${date.word} ${shortDay(date.date, tz)}` : ""}</span>
+            </summary>
+            <ol className="ws-rows">
+              {STEPS.filter((s) => s.stage === stage.name).map((s) => (
                 <Fragment key={s.name}>
-                  {tags.filter((t) => GATE_PLACES[t.key].before === s.name).map((t) => <PlannedGateRow key={t.key} tag={t} />)}
-                  <li className={s.name === open ? "open" : undefined}>
-                    {row ? (
-                      <a href={`?step=${s.name}`} aria-current={s.name === open ? "page" : undefined}>{inner}</a>
-                    ) : (
-                      <span className="ws-step-unreached">{inner}</span>
-                    )}
-                    {row && decide?.choices.length ? (
-                      <StepDecisions call={call} row={row} content={decide.content} waiting={decide.waiting} expected={decide.expected}
-                        tz={tz} layout="row" choices={decide.choices} />
-                    ) : null}
-                  </li>
+                  <StepListRow step={s} row={latest.get(s.name)} open={s.name === open} pursuit={pursuit} viewer={viewer} can={can}
+                    targets={targets} label={label} tz={tz} />
+                  {gateRowsAfter(s.name).map((gate) => (
+                    <GateListRow key={gate} gate={gate} tag={tags.find((t) => t.key === gate)} row={latest.get(s.name)} step={s.name} />
+                  ))}
                 </Fragment>
-              );
-            })}
-          </ol>
-        </div>
-      ))}
+              ))}
+            </ol>
+          </details>
+        );
+      })}
+      <ChecklistBlock checklist={checklist} label={label} tz={tz} today={today} />
     </nav>
   );
 }
 
-/** A color team gate that will be a step of its own once built (Black hat, before Go or no-go; PRO-926), greyed. */
-function PlannedGateRow({ tag }: { tag: GateTag }) {
+/** The track (WV6): six stages, each its name, a bar that fills as its steps finish, and its color team gates as
+ *  diamonds; Go or no-go is a white diamond, and Submit shows the deadline. */
+function StageTrack({ latest, pursuit, call, states, tags, tz, percent }: {
+  latest: Map<string, StepRow>;
+  pursuit: PursuitRow;
+  call: WorkspaceCall;
+  states: ReturnType<typeof stageStates>;
+  tags: GateTag[];
+  tz: string;
+  percent: number | null;
+}) {
+  const gate = latest.get("go_no_go");
+  const go = gate?.state === "approved";
   return (
-    <li className="ws-step-planned">
-      <span className="ws-step-unreached" title={tag.title}>
-        <span className="ws-step-num" aria-hidden="true">◇</span>
-        <span className="ws-step-name">{tag.label}</span>
-        <span className="badge tone-grey">not built yet</span>
+    <div className="ws-progress">
+      <div className="ws-progress-head">
+        <span className="ws-label">Progress</span>
+        <span>{progressLine(pursuit)}</span>
+      </div>
+      <ol className="ws-track" aria-label={TRACK_LABEL} title={TRACK_LABEL}>
+        {STAGES.map((stage) => (
+          <li key={stage.name} className={states[stage.name]} aria-current={states[stage.name] === "now" ? "step" : undefined}>
+            <span className="ws-track-name">{stage.label}</span>
+            <span className="ws-track-bar" aria-hidden="true">
+              {stageFill(stage.name, latest, { pursuitState: pursuit.state, percent }).map((part, i) => (
+                <span key={i} className={`fill-${part.kind}`} style={{ width: `${part.share * 100}%` }} />
+              ))}
+            </span>
+            <span className="ws-track-gates">
+              {trackGates(tags, stage.name).map((tag) => (
+                <span key={tag.key} className="ws-track-gate" title={tag.title}>
+                  <Diamond gate={tag.key} passed={tag.state === "passed"} />
+                  {tag.short}
+                  <span className="sr-only">: {gateStateWords(tag.state)}</span>
+                </span>
+              ))}
+              {stage.name === "qualify" ? (
+                <span className="ws-track-gate" title={`Go or no-go: ${go ? "passed" : "still to come"}, after Requirements and checklist`}>
+                  <Diamond gate={null} passed={go} />
+                  Go
+                  <span className="sr-only">: {go ? "passed" : "still to come"}</span>
+                </span>
+              ) : null}
+              {stage.name === "submit" && call.due_date ? <span className="ws-track-gate">{shortDay(call.due_date, tz)}</span> : null}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** A step's line of detail in the list (WV8, assumption A5): who approved it and its key result, when it waits on its
+ *  owner, or its target. */
+function stepDetail({ step, row, pursuit, viewer, can, targets, label, tz }: {
+  step: string;
+  row: StepRow | undefined;
+  pursuit: PursuitRow;
+  viewer: Viewer;
+  can: Can;
+  targets: Record<string, string>;
+  label: Label;
+  tz: string;
+}): string {
+  const target = targets[step] ? shortDay(targets[step], tz) : "";
+  switch (row?.state) {
+    case "approved": {
+      const head = `Approved${row.decided_at ? ` ${shortDay(row.decided_at, tz)}` : ""}${row.decided_by ? ` by ${decider(row.decided_by, label)}` : ""}`;
+      const content = parseJson<Record<string, unknown>>(row.content, {});
+      const first = (row.decision_note ?? "").split("\n").map((line) => line.trim()).find(Boolean);
+      const result = step === "alignment" && pursuit.direction?.trim() ? `Direction: ${pursuit.direction.trim()}`
+        : step === "requirements" && typeof content.checklist_items === "number" ? `${content.checklist_items} checklist items`
+        : step === "go_no_go" ? (row.decision === "go_with_conditions" ? `Go with conditions${first ? `: ${first}` : ""}` : "Go")
+        : "";
+      return result ? `${head}. ${result}` : head;
+    }
+    case "ready":
+      return `${row.finished_at ? `Prepared ${clock(row.finished_at, tz)}. ` : ""}Waiting on ${can.decide ? "you" : viewer.ownerLabel}${target ? `, target ${target}` : ""}`;
+    case "working":
+      return row.started_at ? `Started ${clock(row.started_at, tz)}` : "";
+    case "queued":
+      return `Waiting for the worker since ${clock(row.queued_at, tz)}`;
+    case "failed":
+      return `Failed: ${row.error || "no reason was recorded"}`;
+    case "blocked":
+      return "It would pass the budget cap";
+    case "stopped":
+      return row.decision === "no_go" ? `Stopped with a no-go${row.decision_note ? `: ${row.decision_note}` : ""}` : "Stopped: the draft was closed";
+    default:
+      return target ? `Target ${target}` : "";
+  }
+}
+
+/** A step's row (WV8): its number, or a white diamond for Go or no-go and Mark submitted, its name, its state in words,
+ *  and its line of detail on the open row, a running one, and on hover or focus. A reached step is a link. */
+function StepListRow({ step, row, open, pursuit, viewer, can, targets, label, tz }: {
+  step: (typeof STEPS)[number];
+  row: StepRow | undefined;
+  open: boolean;
+  pursuit: PursuitRow;
+  viewer: Viewer;
+  can: Can;
+  targets: Record<string, string>;
+  label: Label;
+  tz: string;
+}) {
+  const decision = step.number === null;
+  const word = step.name === "go_no_go" && row?.state === "approved" ? (row.decision === "go_with_conditions" ? "go with conditions" : "passed")
+    : step.name === "go_no_go" && row?.state === "stopped" && row.decision === "no_go" ? "no-go"
+    : step.name === "submit" && row?.state === "approved" ? "passed"
+    : stateWord(row, viewer);
+  const live = row?.state === "working" || row?.state === "queued";
+  const quiet = !row || row.state === "approved" || row.state === "skipped";
+  const className = `ws-row${open ? " open" : ""}${live ? " live" : ""}${quiet && !open ? " dim" : ""}`;
+  const detail = stepDetail({ step: step.name, row, pursuit, viewer, can, targets, label, tz });
+  const inner = (
+    <>
+      <span className="ws-row-mark" aria-hidden="true">
+        {decision ? <Diamond gate={null} passed={row?.state === "approved"} /> : step.number}
       </span>
+      <span className="ws-row-name">{step.name === "submit" ? "Mark submitted" : step.label}</span>
+      <span className={`ws-word tone-${stateTone(word)}`}>{word}</span>
+      {detail ? <span className="ws-row-meta">{detail}</span> : null}
+    </>
+  );
+  return (
+    <li>
+      {row ? <a className={className} href={`?step=${step.name}`} aria-current={open ? "page" : undefined}>{inner}</a> : <span className={className}>{inner}</span>}
     </li>
+  );
+}
+
+/** A color team gate's row (WV8, WV16): its diamond, its name, "passed" once it ran clean or what it found in red, and
+ *  its one-line result; still to come, where it runs. It opens the step that runs it at that gate's review. */
+function GateListRow({ gate, tag, row, step }: { gate: string; tag: GateTag | undefined; row: StepRow | undefined; step: string }) {
+  const passed = tag?.state === "passed";
+  const result = passed && row ? gateResult(gate, parseJson<Record<string, unknown>>(row.content, {})) : null;
+  const word = !passed ? "" : !result ? "passed" : result.unread ? "read the review" : result.problems ? result.word : "passed";
+  const detail = passed ? (result?.line ?? "") : `Runs ${GATE_PLACES[gate as keyof typeof GATE_PLACES].where}`;
+  const inner = (
+    <>
+      <span className="ws-row-mark" aria-hidden="true"><Diamond gate={gate} passed={passed} /></span>
+      <span className="ws-row-name">{GATE_PLACES[gate as keyof typeof GATE_PLACES].row}</span>
+      <span className={`ws-word tone-${result?.problems ? "conflict" : "grey"}`}>
+        {word}
+        {!passed && tag ? <span className="sr-only">{gateStateWords(tag.state)}</span> : null}
+      </span>
+      {detail ? <span className="ws-row-meta">{detail}</span> : null}
+    </>
+  );
+  return (
+    <li>
+      {row ? (
+        <a className="ws-row gate dim" href={`?step=${step}#review-${gate.replace("_", "-")}`} title={tag?.title}>{inner}</a>
+      ) : (
+        <span className="ws-row gate dim" title={tag?.title}>{inner}</span>
+      )}
+    </li>
+  );
+}
+
+/** The submission checklist at the foot of the step list (WV10): how much is done, up to three items still open with
+ *  late ones first, and All n items, which opens the Checklist panel where they are ticked. */
+function ChecklistBlock({ checklist, label, tz, today }: { checklist: ChecklistRow[]; label: Label; tz: string; today: string }) {
+  if (!checklist.length) return null;
+  const { done, total } = checklistProgress(checklist);
+  return (
+    <section className="ws-check-block" aria-label="Submission checklist">
+      <div className="ws-progress-head">
+        <span className="ws-label">Submission checklist</span>
+        <span>{done} of {total}</span>
+      </div>
+      <span className="ws-check-bar" aria-hidden="true"><span style={{ width: `${(done / total) * 100}%` }} /></span>
+      <ul>
+        {openChecklistItems(checklist, today).map((item) => (
+          <li key={item.id}>
+            <span>{item.text}</span>
+            <span className={item.late ? "late" : undefined}>
+              {item.due_date ? `due ${shortDay(item.due_date, tz)}${item.late ? ", late" : ""}` : item.owner ? label(item.owner) : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="btn-text" data-panel="ws-checklist" aria-expanded="false">All {total} items</button>
+    </section>
   );
 }
 
@@ -383,22 +546,17 @@ function decisionInputs({ call, pursuit, row, steps, changes, scan, can }: {
   return { content, choices, mine, waiting, expected };
 }
 
-/**
- * A ready step's decisions (PW4, PW10, PW14): the same forms in the step's panel and in its row in the step list
- * (PRO-925), in decisionChoices' order. In the row, a choice that needs more than a click opens its fields under it.
- */
-function StepDecisions({ call, row, content, waiting, expected, tz, layout, choices, extra }: {
+/** A ready step's decisions (PW4, PW10, PW14), in decisionChoices' order, in the step's card only (layout v2, WV8). */
+function StepDecisions({ call, row, content, waiting, expected, tz, choices, extra }: {
   call: WorkspaceCall;
   row: StepRow;
   content: Record<string, unknown>;
   waiting: string | null;
   expected: { date: string; note: string };
   tz: string;
-  layout: "panel" | "row";
   choices: DecisionChoice[];
   extra?: ReactNode;   // the panel's Check again, after the gate's choices
 }) {
-  const inRow = layout === "row";
   const conditions = Array.isArray(content.conditions) ? content.conditions.map(String).join("\n") : "";
   const submit = (
     <form action={markSubmittedAction} className="ws-submit-form">
@@ -438,18 +596,8 @@ function StepDecisions({ call, row, content, waiting, expected, tz, layout, choi
     </form>
   );
   const parts: Record<DecisionChoice, ReactNode> = {
-    submit: inRow ? (
-      <details className="ws-more">
-        <summary className="btn-primary fn-approve"><Send aria-hidden="true" />Mark submitted</summary>
-        {submit}
-      </details>
-    ) : submit,
-    approve: inRow && row.step === "alignment" ? (
-      <details className="ws-more">
-        <summary className="btn-primary fn-approve"><Check aria-hidden="true" />{approveLabel(row.step)}</summary>
-        {approve}
-      </details>
-    ) : approve,
+    submit,
+    approve,
     go: (
       <form action={approveStepAction}>
         <Fields callId={call.id} row={row} />
@@ -515,9 +663,6 @@ function StepDecisions({ call, row, content, waiting, expected, tz, layout, choi
       </details>
     ),
   };
-  if (inRow) {
-    return <div className="ws-step-decide">{choices.map((c) => <Fragment key={c}>{parts[c]}</Fragment>)}</div>;
-  }
   const leading = choices.filter((c) => c === "approve" || c === "go" || c === "go_with_conditions" || c === "no_go");
   return (
     <>
@@ -663,7 +808,7 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
   label: Label;
   tz: string;
 }) {
-  const word = stateWord(row);
+  const word = stateWord(row, { viewerIsOwner: can.decide, ownerLabel: label(pursuit.owner) });
   // Reviews is approved once every change is decided (PW12); Final checks once the final version is Ready (PW13).
   const { content, choices, mine, waiting, expected } = decisionInputs({ call, pursuit, row, steps, changes, scan, can });
   const shown = row.content !== null || (row.step === "discovery" && row.task_states !== null);
@@ -680,7 +825,7 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
           {stepTitle(row.step)}
           {row.attempt > 1 ? <span className="ws-attempt"> · attempt {row.attempt}</span> : null}
         </h2>
-        <span className={`badge tone-${stateTone(word)}`}>{word}</span>
+        <span className={`badge tone-${BADGE_TONES[stateTone(word)]}`}>{word}</span>
       </div>
       <div className="ws-card-body">
         <p className="ws-purpose">
@@ -750,7 +895,7 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
               </p>
             ) : null}
             <StepDecisions call={call} row={row} content={content} waiting={waiting} expected={expected} tz={tz}
-              layout="panel" choices={choices}
+              choices={choices}
               extra={row.step === "final" && waiting && can.contribute && working ? (
                 <form action={checkAgainAction}>
                   <Fields callId={call.id} row={row} />

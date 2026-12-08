@@ -37,7 +37,6 @@ import {
   openChangesReason,
   parseJson,
   REVIEWERS,
-  stateWord,
   stepInfo,
   STEPS,
   type ChangeRow,
@@ -1808,8 +1807,14 @@ function stepName(r: { step: string; attempt: number }): string {
   return r.attempt > 1 ? `${label} (attempt ${r.attempt})` : label;
 }
 
+/** What a step is now, for the sentence that says a page left open saved nothing. */
+const NOW_WORDS: Record<string, string> = {
+  queued: "queued for the worker", working: "being worked", ready: "waiting for a decision", approved: "done",
+  changes_asked: "being redone", failed: "failed", blocked: "past the budget cap", stopped: "stopped", skipped: "skipped",
+};
+
 function staleReason(r: StepRow): string {
-  return `This step changed since the page loaded: it is ${stateWord(r)} now. Nothing saved; reload to see it.`;
+  return `This step changed since the page loaded: it is ${NOW_WORDS[r.state] ?? r.state} now. Nothing saved; reload to see it.`;
 }
 
 /** The next attempt at a step, queued for the worker, and the pursuit's current step (ledger/queries.py `_queue_step`). */
