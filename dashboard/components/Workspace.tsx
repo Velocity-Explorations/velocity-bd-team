@@ -23,10 +23,12 @@ import {
   retryStepAction,
   setCollaboratorsAction,
 } from "@/app/actions";
+import { GateReviews } from "@/components/GateReview";
 import { HeaderActions, type HeaderAction } from "@/components/HeaderActions";
 import { Notice } from "@/components/Notice";
 import { PersonName } from "@/components/PersonName";
 import { PortalLogo } from "@/components/PortalLogo";
+import { ReviewHash } from "@/components/ReviewHash";
 import { LiveCompact, LiveHeaderLine, LivePhases, LiveRowBar, LiveRowMeta, LiveTrackFill } from "@/components/WorkspaceLive";
 import {
   AlignmentView,
@@ -943,6 +945,8 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
             ))}
           </ul>
         ) : null}
+        <GateReviews row={row} content={content} tz={tz} />
+        <ReviewHash />
         {shown ? (
           <StepScreen call={call} pursuit={pursuit} row={row} steps={steps} checklist={checklist} changes={mine} scan={scan}
             library={library} content={content} can={can} label={label} tz={tz} />

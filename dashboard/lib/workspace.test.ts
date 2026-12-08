@@ -25,7 +25,9 @@ import {
   deficiencyList,
   driveFolderPath,
   factsFormat,
+  gateFiles,
   gateResult,
+  gateSpend,
   headerChoices,
   materialMenu,
   statusTag,
@@ -376,4 +378,33 @@ test("Add material or stop holds Add material and the stop the step allows; alon
   assert.deepEqual(materialMenu(actionsFor(row("discovery"), { ...owner, decide: false }), working), { label: "Add material", items: ["material"] });
   assert.equal(materialMenu(actionsFor(row("discovery"), owner), { contribute: false, pursuitState: "working" }), null);
   assert.equal(materialMenu(actionsFor(row("discovery"), { ...owner, pursuitState: "submitted" }), { contribute: true, pursuitState: "submitted" }), null);
+});
+
+test("a gate review's footer takes its time and spend from the review's own entries in the step's phases (WV15, A7)", () => {
+  const phases = JSON.stringify([
+    { label: "reading the record", seconds: 9, cost: 0 }, { label: "building outline", seconds: 120, cost: 0.4 },
+    { label: "pink team review", seconds: 48.2, cost: 0.061 },
+    { label: "review 1 of 3: External evaluator", seconds: 120, cost: 0.3 }, { label: "review 2 of 3: Second independent evaluator", seconds: 100, cost: 0.25 },
+    { label: "review 3 of 3: Velocity leadership", seconds: 90, cost: 0.2 }, { label: "gold team review", seconds: 30, cost: 0.05 },
+  ]);
+  assert.deepEqual(gateSpend("pink", phases), { seconds: 48, cost: 0.06 });
+  assert.deepEqual(gateSpend("red", phases), { seconds: 220, cost: 0.55 });   // the two evaluators, not leadership
+  assert.deepEqual(gateSpend("gold", phases), { seconds: 30, cost: 0.05 });
+  assert.equal(gateSpend("blue", phases), null);
+  assert.equal(gateSpend("pink", null), null);
+  assert.equal(gateSpend("pink", "not json"), null);
+});
+
+test("a gate review links to the files it saved: its own review, or for the Red team each evaluator's (WV15)", () => {
+  const files = JSON.stringify([
+    { name: "Outline", local: "p/outline.md" }, { name: "Pink team review", local: "p/pink.md", link: "https://drive.example/pink" },
+    { name: "Review 1, External evaluator", local: "p/review_1.md", link: "https://drive.example/r1" },
+    { name: "Review 2, Second independent evaluator", local: "p/review_2.md" },
+    { name: "Review 3, Velocity leadership", local: "p/review_3.md" }, { name: "Gold team review", local: "p/gold.md" },
+  ]);
+  assert.deepEqual(gateFiles("pink", files), [{ name: "Pink team review", local: "p/pink.md", link: "https://drive.example/pink" }]);
+  assert.deepEqual(gateFiles("red", files).map((f) => f.name), ["Review 1, External evaluator", "Review 2, Second independent evaluator"]);
+  assert.deepEqual(gateFiles("gold", files).map((f) => f.name), ["Gold team review"]);
+  assert.deepEqual(gateFiles("white_glove", files), []);
+  assert.deepEqual(gateFiles("blue", null), []);
 });
