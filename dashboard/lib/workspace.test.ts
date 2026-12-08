@@ -265,7 +265,8 @@ test("a stage's bar fills each done step's share in grey, a waiting step's in ye
   assert.deepEqual(stageFill("qualify", latest({ discovery: "approved", summary: "skipped", alignment: "approved", requirements: "approved",
     go_no_go: "ready" }), working).map((p) => p.kind), ["done", "done", "done", "done"]);   // the gate has no share
   assert.deepEqual(stageFill("plan", latest({ outline: "ready" }), working), [{ kind: "ready", share: 1 }]);
-  assert.deepEqual(stageFill("draft", latest({ draft: "working" }), { ...working, percent: 50 }), [{ kind: "working", share: 0.25 }]);
+  assert.deepEqual(stageFill("draft", latest({ draft: "working" }), { ...working, percent: 50 }),
+    [{ kind: "working", share: 0.25, step: "draft", full: 0.5 }]);   // the live view moves it by the step's full share
   assert.deepEqual(stageFill("draft", latest({ draft: "approved", compliance: "queued" }), working), [{ kind: "done", share: 0.5 }]);
   assert.deepEqual(stageFill("review", latest({}), working), []);
   assert.deepEqual(stageFill("finalize", latest({ final: "failed" }), working), []);

@@ -27,6 +27,7 @@ import { HeaderActions, type HeaderAction } from "@/components/HeaderActions";
 import { Notice } from "@/components/Notice";
 import { PersonName } from "@/components/PersonName";
 import { PortalLogo } from "@/components/PortalLogo";
+import { LiveCompact, LiveHeaderLine, LivePhases, LiveRowBar, LiveRowMeta, LiveTrackFill } from "@/components/WorkspaceLive";
 import {
   AlignmentView,
   Checklist,
@@ -359,7 +360,11 @@ function StageTrack({ latest, pursuit, call, states, tags, tz, percent }: {
             <span className="ws-track-name">{stage.label}</span>
             <span className="ws-track-bar" aria-hidden="true">
               {stageFill(stage.name, latest, { pursuitState: pursuit.state, percent }).map((part, i) => (
-                <span key={i} className={`fill-${part.kind}`} style={{ width: `${part.share * 100}%` }} />
+                part.kind === "working" && part.step && part.full ? (
+                  <LiveTrackFill key={i} step={part.step} full={part.full} initial={part.share} />
+                ) : (
+                  <span key={i} className={`fill-${part.kind}`} style={{ width: `${part.share * 100}%` }} />
+                )
               ))}
             </span>
             <span className="ws-track-gates">
@@ -456,12 +461,13 @@ function StepListRow({ step, row, open, pursuit, viewer, can, targets, label, tz
       </span>
       <span className="ws-row-name">{step.name === "submit" ? "Mark submitted" : step.label}</span>
       <span className={`ws-word tone-${stateTone(word)}`}>{word}</span>
-      {detail ? <span className="ws-row-meta">{detail}</span> : null}
+      {live ? <LiveRowMeta step={step.name} fallback={detail} /> : detail ? <span className="ws-row-meta">{detail}</span> : null}
     </>
   );
   return (
     <li>
       {row ? <a className={className} href={`?step=${step.name}`} aria-current={open ? "page" : undefined}>{inner}</a> : <span className={className}>{inner}</span>}
+      {row?.state === "working" ? <LiveRowBar step={step.name} /> : null}
     </li>
   );
 }
@@ -758,16 +764,27 @@ function HeaderLine({ callId, pursuit, row, content, waiting, can, worker, label
     }
     case "queued":
       return (
-        <p>
-          Waiting for the worker since {formatTime(row.queued_at, tz)}.
-          {worker.readiness === "offline" ? ` The worker was last seen ${worker.seenAt ? formatTime(worker.seenAt, tz) : "a while ago"}; the step starts when it is back.` : ""}
-          {worker.readiness === "not set up" ? " Drafting is not set up yet: the worker has not run." : ""}
-        </p>
+        <LiveHeaderLine step={row.step} fallback={
+          <p>
+            Waiting for the worker since {formatTime(row.queued_at, tz)}.
+            {worker.readiness === "offline" ? ` The worker was last seen ${worker.seenAt ? formatTime(worker.seenAt, tz) : "a while ago"}; the step starts when it is back.` : ""}
+            {worker.readiness === "not set up" ? " Drafting is not set up yet: the worker has not run." : ""}
+          </p>
+        } />
       );
     case "working":
-      return <p>The Writer is working on this step and asks nothing until it is saved.{row.started_at ? ` Started ${formatTime(row.started_at, tz)}.` : ""}</p>;
+      return (
+        <LiveHeaderLine step={row.step} fallback={
+          <p>The Writer is working on this step and asks nothing until it is saved.{row.started_at ? ` Started ${formatTime(row.started_at, tz)}.` : ""}</p>
+        } />
+      );
     case "approved":
-      return <p>Approved{row.decided_at ? ` ${shortDay(row.decided_at, tz)}` : ""}{row.decided_by ? ` by ${decider(row.decided_by, label)}` : ""}. Read only.</p>;
+      return (
+        <>
+          <p>Approved{row.decided_at ? ` ${shortDay(row.decided_at, tz)}` : ""}{row.decided_by ? ` by ${decider(row.decided_by, label)}` : ""}. Read only.</p>
+          <LiveCompact open={row.step} />
+        </>
+      );
     case "failed":
       return (
         <div className="ws-head-row">
@@ -895,6 +912,7 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
       </div>
       <div className="ws-card-body">
         <p className="ws-purpose">{stepInfo(row.step)?.purpose}</p>
+        {row.state === "working" ? <LivePhases step={row.step} /> : null}
         {row.request_note ? <p className="ws-redo">Redone after {label(row.requested_by)} asked: {row.request_note}</p> : null}
         {row.state === "ready" && row.step === "reviews" ? (
           <p className="hint">

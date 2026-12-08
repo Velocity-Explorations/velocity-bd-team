@@ -323,8 +323,9 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   holds progress: the stage track with each stage's bar and its gates as diamonds, a group per stage with its steps and
   gate rows in words, and the submission checklist; the stage strip and the row decisions are gone (PRO-931). The card
   opens with a sticky header: the step's name and status tag, the owner's decisions with the no-gos in Add material or
-  stop, the line by state, the forms the decisions open, and an action's error (PRO-932). Next: live progress in place
-  (PRO-933), the roles' rules and checks (PRO-934), the gates' review rows (PRO-935), colors, headings and the guide
-  (PRO-936).
+  stop, the line by state, the forms the decisions open, and an action's error (PRO-932). The live band is gone: a queued
+  or running step's place, phase and share show in its row, the stage track, the card's header and, while it runs,
+  What Claude is doing, from PRO-927's one poll, unchanged (PRO-933). Next: the roles' rules and checks (PRO-934), the
+  gates' review rows (PRO-935), colors, headings and the guide (PRO-936).
 
 ## Known breakages

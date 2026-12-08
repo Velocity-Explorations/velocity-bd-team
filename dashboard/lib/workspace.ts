@@ -135,8 +135,9 @@ export function stateTone(word: string): StateTone {
   }
 }
 
-/** One part of a stage's bar in the track: its kind and its share of the bar, 0 to 1. */
-export type FillPart = { kind: "done" | "ready" | "working"; share: number };
+/** One part of a stage's bar in the track: its kind and its share of the bar, 0 to 1. A working part also names its step
+ *  and that step's full share, so the live view moves it as the step runs. */
+export type FillPart = { kind: "done" | "ready" | "working"; share: number; step?: string; full?: number };
 
 /**
  * A stage's bar in the step list's track (WV6): left to right, each done step fills its share in grey, a step waiting
@@ -153,7 +154,9 @@ export function stageFill(stage: StageName, latest: Map<string, StepRow>, opts: 
     const state = latest.get(s.name)?.state;
     if (state === "approved" || state === "skipped") parts.push({ kind: "done", share });
     else if (state === "ready") parts.push({ kind: "ready", share });
-    else if (state === "working") parts.push({ kind: "working", share: (share * Math.max(0, Math.min(100, opts.percent ?? 0))) / 100 });
+    else if (state === "working") {
+      parts.push({ kind: "working", share: (share * Math.max(0, Math.min(100, opts.percent ?? 0))) / 100, step: s.name, full: share });
+    }
   }
   return parts;
 }
