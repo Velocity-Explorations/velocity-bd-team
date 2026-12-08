@@ -470,6 +470,45 @@ export function gateResult(gate: string, content: Record<string, unknown>): Gate
   }
 }
 
+/** Each gate's own model calls among a step's phases, by their labels; the Red team is the two evaluators' passes. */
+const GATE_CALLS: Record<string, (label: string) => boolean> = {
+  blue: (label) => label === "blue team review",
+  pink: (label) => label === "pink team review",
+  red: (label) => label.startsWith("review 1 of 3") || label.startsWith("review 2 of 3"),
+  gold: (label) => label === "gold team review",
+  white_glove: (label) => label === "white glove review",
+};
+
+/** A gate review's time and spend for its footer (WV15, assumption A7): its own entries among the step's finished
+ *  phases, rounded to the second and the cent; null when the step's phases hold none. */
+export function gateSpend(gate: string, phasesJson: string | null | undefined): { seconds: number; cost: number } | null {
+  const calls = GATE_CALLS[gate];
+  const found = parseJson<unknown>(phasesJson, []);
+  const mine = (Array.isArray(found) ? found : []).filter((p): p is { label: string; seconds?: unknown; cost?: unknown } =>
+    Boolean(p) && typeof p === "object" && typeof (p as { label?: unknown }).label === "string" && Boolean(calls?.((p as { label: string }).label)));
+  if (!mine.length) return null;
+  const sum = (key: "seconds" | "cost") => mine.reduce((total, p) => total + (typeof p[key] === "number" ? (p[key] as number) : 0), 0);
+  return { seconds: Math.round(sum("seconds")), cost: Math.round(sum("cost") * 100) / 100 };
+}
+
+/** The files a gate's review saved with its step (WV15): its own review, or each evaluator's for the Red team. */
+const GATE_FILES: Record<string, (name: string) => boolean> = {
+  blue: (name) => name === "Blue team review",
+  pink: (name) => name === "Pink team review",
+  red: (name) => name.startsWith("Review 1,") || name.startsWith("Review 2,"),
+  gold: (name) => name === "Gold team review",
+  white_glove: (name) => name === "White glove review",
+};
+
+export type SavedFile = { name: string; local?: string; word?: string; link?: string };
+
+export function gateFiles(gate: string, filesJson: string | null | undefined): SavedFile[] {
+  const named = GATE_FILES[gate];
+  const found = parseJson<unknown>(filesJson, []);
+  return (Array.isArray(found) ? found : []).filter((f): f is SavedFile =>
+    Boolean(f) && typeof f === "object" && typeof (f as SavedFile).name === "string" && Boolean(named?.((f as SavedFile).name)));
+}
+
 export function sectionWriters(sections: { writer?: string | null }[]): string[] | null {
   const words = sections.map((s) => (s.writer ? WRITERS[s.writer] ?? "" : ""));
   return new Set(words.filter(Boolean)).size > 1 ? words : null;

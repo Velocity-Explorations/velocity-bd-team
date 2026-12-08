@@ -91,7 +91,8 @@ def _call(call_id: str, title: str) -> None:
 
 
 def _saved(pursuit_id: int, step: str, summary: str = "- Found the notice\n- Attachments to fetch",
-           content: dict[str, Any] | None = None, tasks: dict[str, str] | None = None) -> dict[str, Any]:
+           content: dict[str, Any] | None = None, tasks: dict[str, str] | None = None,
+           files: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """The worker takes the queued step and saves it ready, with what its screen shows."""
     row = lq.claim_next_step()
     assert row is not None and row["pursuit_id"] == pursuit_id and row["step"] == step, row
@@ -99,7 +100,7 @@ def _saved(pursuit_id: int, step: str, summary: str = "- Found the notice\n- Att
         lq.set_task_states(row["id"], tasks)
     assert lq.finish_step(row["id"], summary=summary, cost_usd=0.05,
                           files=[{"name": f"{step} document", "local": f"pursuit-{pursuit_id}/{step}.md",
-                                  "word": f"pursuit-{pursuit_id}/{step}.docx"}],
+                                  "word": f"pursuit-{pursuit_id}/{step}.docx"}, *(files or [])],
                           content={"document": f"# {step}\nThe full text.", "question": f"Is the {step} right?", **(content or {})})
     return lq.get_step(row["id"])
 
@@ -188,6 +189,18 @@ def _done_first(pursuit_id: int) -> None:
     assert lq.approve_step(step["id"], "David Wood")
 
 
+def _phases(step_id: int, phases: list[dict[str, Any]]) -> None:
+    from ledger.db import q, tx
+
+    with tx() as conn:
+        q(conn, "UPDATE pursuit_steps SET phases = ? WHERE id = ?", (json.dumps(phases), step_id))
+
+
+RULES = {"rules": "The call's instructions and its evaluation criteria",
+         "checks": [{"name": "Every requirement has a home", "pass": True, "evidence": "12 of 12"},
+                    {"name": "Every section fits its share", "pass": True, "evidence": "9.5 of 10 pages"}]}
+
+
 def _running(pursuit_id: int, phase: str, index: int, count: int, spent: float) -> int:
     """The pursuit's queued step, taken by the worker two minutes ago and at a phase (PRO-927)."""
     from datetime import datetime, timedelta, timezone
@@ -225,6 +238,8 @@ def seed_screens(found: dict[str, int]) -> None:
         found[key] = _pursuit(f"ws-{key}", f"Workspace {key}", direction="Lead with Echo C2")
         _through(found[key], "alignment")
         _saved(found[key], "alignment", content={
+            "blue_team": {"verdict": "cuts", "themes": [{"theme": "Echo C2 offline", "factor": "Technical merit", "evidence": "Cobra Gold 2026"}],
+                          "cut": [{"theme": "Fast fielding", "why": "No stated factor scores speed"}]},
             "verdict": "Strong on C2, one gap", "angle": ANGLE, "comparison": "Both lead with Echo C2",
             "direction": "Lead with Echo C2",
             "points": [{"tag": "fits", "text": "Army C2 work matches Echo C2", "source": "Claude and Grok"},
@@ -243,12 +258,16 @@ def seed_screens(found: dict[str, int]) -> None:
     found["outline"] = _pursuit("ws-outline", "Workspace outline", direction="Lead with Echo C2",
                                 builds_on=[{"id": "d1", "name": "C2 prototype white paper"}])
     _through(found["outline"], "outline")
-    _saved(found["outline"], "outline", content={
+    outline = _saved(found["outline"], "outline", files=[
+        {"name": "Pink team review", "local": f"pursuit-{found['outline']}/pink_team_review.md",
+         "link": "https://drive.example.invalid/pink-review"}], content={
+        "pink_team": {"verdict": "pass", "gaps": [], **RULES},
         "page_limit": "10 pages", "unmapped_criteria": ["Cost realism"],
         "sections": [{"title": "1. Technical Approach", "criteria": ["Technical merit"], "share": "5 pages",
                       "evidence": ["Cobra Gold 2026"], "writer": "technical"},
                      {"title": "2. Past Performance", "criteria": ["Relevance"], "share": "3 pages",
                       "evidence": ["Vulcan exercise"], "writer": "past performance"}]})
+    _phases(outline["id"], [{"label": "building outline", "seconds": 120, "cost": 0.4}, {"label": "pink team review", "seconds": 48, "cost": 0.06}])
     found["draft"] = _pursuit("ws-draft", "Workspace draft")
     _through(found["draft"], "draft")
     _saved(found["draft"], "draft", content={"words": 3240, "placeholders": {"PERSON WRITES": 1, "NEEDS INPUT": 60,
@@ -334,10 +353,19 @@ def _reviews(key: str) -> int:
     lq.add_step_changes(row["id"], "leadership", [
         {"section": "4. Transition", "before": "We will try.", "after": "We will deliver the Phase II plan.", "reason": "Commit"}])
     assert lq.finish_step(row["id"], summary="- External evaluator: 2 changes proposed", cost_usd=0.4,
-                          files=[{"name": "Review 1, External evaluator", "local": f"pursuit-{pursuit_id}/review_1.md"}],
+                          files=[{"name": "Review 1, External evaluator", "local": f"pursuit-{pursuit_id}/review_1.md"},
+                                 {"name": "Review 2, Second independent evaluator", "local": f"pursuit-{pursuit_id}/review_2.md"},
+                                 {"name": "Gold team review", "local": f"pursuit-{pursuit_id}/gold_team_review.md",
+                                  "link": "https://drive.example.invalid/gold-review"}],
                           content={"document": "# Review 1", "passes": PASSES, "changes": 4,
+                                   "gold_team": {"recommendation": "fix_first", "reasons": ["Key people is Marginal (review 1)"],
+                                                 "blockers": ["No resume letter for the PI (review 1, page 9)"]},
                                    "question": "Here is what the reviews found, as changes to decide. Accept, reject or edit "
                                                "each, then approve the draft."})
+    _phases(row["id"], [{"label": "review 1 of 3: External evaluator", "seconds": 120, "cost": 0.3},
+                        {"label": "review 2 of 3: Second independent evaluator", "seconds": 100, "cost": 0.25},
+                        {"label": "review 3 of 3: Velocity leadership", "seconds": 90, "cost": 0.2},
+                        {"label": "gold team review", "seconds": 30, "cost": 0.05}])
     lq.save_slop_scan(pursuit_id, None, "draft_v2.md", SCAN_REPORT, verdict=VERDICT, ready=False, fixed_count=7, text=SCAN_TEXT)
     return pursuit_id
 
@@ -394,6 +422,9 @@ def seed_end(found: dict[str, int]) -> None:
     found["fin-gate"] = _pursuit("ws-fin-gate", "Workspace final gate")
     _through(found["fin-gate"], "final")
     _saved(found["fin-gate"], "final", content={"checks": FINAL_CHECKS, "verdict": "Not ready: 1 NEEDS INPUT; band clean (provisional)",
+                                                "white_glove": {"verdict": "fixes", "portal_steps": ["Email the PDF"], "findings": [
+                                                    {"item": "No distribution statement on the cover", "fix": "Add the statement the call names"},
+                                                    {"item": "The file name breaks the portal's rule", "fix": "Rename it to the topic number"}]},
                                                 "placeholders": [{"kind": "NEEDS INPUT", "text": "[NEEDS INPUT: hours per task]",
                                                                   "line": 3, "section": "White paper"}]})
     _scan_final(found["fin-gate"], ready=False)
@@ -917,6 +948,60 @@ def test_the_cards_header_keeps_the_decision_in_view_while_a_long_card_scrolls(p
     assert head is not None and approve is not None
     assert page.evaluate("window.scrollY") > 0 and abs(head["y"]) < 1, head   # stuck to the top of the window (WV11)
     assert 0 <= approve["y"] and approve["y"] + approve["height"] <= 600, approve
+
+
+def before(page: Any, first: str, second: str) -> bool:
+    """Whether the first element comes before the second on the page."""
+    return bool(page.evaluate("([a, b]) => Boolean(document.querySelector(a).compareDocumentPosition(document.querySelector(b)) & 4)",
+                              [first, second]))
+
+
+def test_each_gate_review_opens_in_place_with_what_it_found_and_its_file(page: Any, site: dict[str, int]) -> None:
+    """Layout v2 (WV15, B7, A7): one row for each gate near the top of its step's card; a pass stays closed, problems open."""
+    open_workspace(page, "ws-outline")
+    pink = page.locator("#review-pink")
+    assert pink.evaluate("e => e.tagName") == "DETAILS" and pink.get_attribute("open") is None   # a pass stays closed
+    summary = pink.locator("summary").inner_text()
+    for expected in ("Pink team: passed", "Passed: every requirement has a home in the outline", "Show review"):
+        assert expected in summary, expected
+    assert before(page, "#review-pink", ".ws-sections")   # before the Sections table
+    pink.locator("summary").click()
+    body = pink.inner_text()
+    for expected in ("Rules applied", "The call's instructions and its evaluation criteria", "Checks", "Every requirement has a home",
+                     "12 of 12", "Gaps", "None.", "by the Pink team agent. 48 s, $0.06.", "Hide review"):
+        assert expected in body, expected
+    assert pink.get_by_role("link", name="Read the full review in Drive").get_attribute("href") == "https://drive.example.invalid/pink-review"
+
+    open_workspace(page, "ws-align")
+    blue = page.locator("#review-blue")
+    assert blue.get_attribute("open") is not None   # a theme cut is a problem, so it opens (B7)
+    text = blue.inner_text()
+    for expected in ("Blue team: 1 theme cut", "Kept 1 win theme, cut 1", "Kept", "Echo C2 offline", "Technical merit", "Cut",
+                     "Fast fielding", "No stated factor scores speed"):
+        assert expected in text, expected
+    assert "Rules applied" not in text   # a review from before the rules and checks has none to show
+
+    open_workspace(page, "ws-rev-view", "reviews")
+    red, gold = page.locator("#review-red"), page.locator("#review-gold")
+    assert red.get_attribute("open") is not None and "Red team: 1 deficiency" in red.locator("summary").inner_text()
+    assert "No resume for the principal investigator (page 9)" in red.inner_text() and "External evaluator" in red.inner_text()
+    assert "by the Red team agents. 3 min 40 s, $0.55." in red.inner_text()
+    assert before(page, "#review-red", "#review-gold")   # the Gold team follows the Red team
+    assert gold.get_attribute("open") is not None and "Gold team: fix first" in gold.locator("summary").inner_text()
+    assert "No resume letter for the PI (review 1, page 9)" in gold.inner_text()
+    assert gold.get_by_role("link", name="Read the full review in Drive").get_attribute("href") == "https://drive.example.invalid/gold-review"
+
+    open_workspace(page, "ws-fin-gate", "final")
+    glove = page.locator("#review-white-glove")
+    assert glove.get_attribute("open") is not None and "White glove: 2 to fix" in glove.locator("summary").inner_text()
+    assert "No distribution statement on the cover" in glove.inner_text() and "Rename it to the topic number" in glove.inner_text()
+
+
+def test_a_gate_row_in_the_step_list_opens_its_review_on_the_card(page: Any, site: dict[str, int]) -> None:
+    open_workspace(page, "ws-outline")
+    page.locator(".ws-steps a[href$='#review-pink']").click()
+    page.wait_for_url(re.compile(r"#review-pink$"))
+    page.locator("#review-pink[open]").wait_for(timeout=5_000)   # opened on arrival, though a pass starts closed
 
 
 def test_a_call_without_a_draft_says_so_and_an_unknown_call_is_not_found(page: Any, site: dict[str, int]) -> None:

@@ -325,7 +325,10 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   opens with a sticky header: the step's name and status tag, the owner's decisions with the no-gos in Add material or
   stop, the line by state, the forms the decisions open, and an action's error (PRO-932). The live band is gone: a queued
   or running step's place, phase and share show in its row, the stage track, the card's header and, while it runs,
-  What Claude is doing, from PRO-927's one poll, unchanged (PRO-933). Next: the roles' rules and checks (PRO-934), the
-  gates' review rows (PRO-935), colors, headings and the guide (PRO-936).
+  What Claude is doing, from PRO-927's one poll, unchanged (PRO-933). Each color team gate's review also names the rules
+  it checked against and its checks, each with pass and evidence (PRO-934, the role texts David approved on 8 Dec; the
+  worker reads them once restarted). A step that ran a gate shows its review as one row near the top of its card,
+  open when it found problems, with its findings, its rules and checks, and its saved review (PRO-935). Next: colors,
+  headings and the guide (PRO-936).
 
 ## Known breakages
