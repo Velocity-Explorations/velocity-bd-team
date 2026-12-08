@@ -9,6 +9,35 @@ portal content.
 
 ## Current Session
 
+**Date**: 2026-12-07
+**Focus**: Drafting guards and closed calls; the workspace's step list decisions, color team gates and live worker progress
+
+### What Was Done
+- Start the draft refuses an umbrella or an announcement (#230, PRO-922); the Calls Tag menu gains a Listing group matched on `calls.listing` (#236, PRO-929).
+- Closed calls: Calls and Needs review open on Open, Proposals stays on All, a call past its deadline cannot be drafted (#231, PRO-923); the idle worker closes a draft the day after its call closes, Submit gate drafts excepted (#232, PRO-924).
+- Workspace: the waiting step's row in the step list carries the card's decisions (#233, PRO-925); the stage strip and step list show the seven color team gates as tags, Black hat and Green team greyed (#234, PRO-926); a live band shows a queued step's place and likely start, then its phase, bar, time and spend, and reloads the page when a step lands (#235, PRO-927).
+- Migration 024 applied to the live ledger and the worker restarted twice, each with David's OK; the dashboard container rebuilt after every merge.
+
+### Key Decisions
+- David, 7 Dec: closed is worked out from the deadline and the portal's flag when a page loads; no Not pursued decision is written, since the judges learn from decisions.
+- Drafts whose call closes close automatically, as Stop does; a draft at the Submit gate stays.
+- Every choice in the waiting step's row; gates as tags under each stage; unbuilt gates greyed; real progress recorded by the worker.
+
+### Key Files Modified
+| File | Change |
+|------|--------|
+| `dashboard/lib/proposals.ts`, `filters.ts`, `stages.ts`, `progress.ts`, `tags.ts` | Draft checks, the Open default, gate places and states, live progress |
+| `dashboard/components/Workspace.tsx`, `WorkspaceLive.tsx`; `dashboard/app/api/workspace/route.ts` | Row decisions, gate tags, the live band and its API |
+| `drafting/worker.py`, `ledger/queries.py`, `ledger/migrations/024_step_progress.sql` | Closing drafts of closed calls; recording a step's phases |
+
+### In Progress
+- David is testing PRO-922 to PRO-927 and PRO-929 on the live dashboard; his words go on each ticket as its observation.
+
+### Blockers
+- None
+
+## Session: 2026-12-02
+
 **Date**: 2026-12-02
 **Focus**: Shaun's round of dashboard updates, built and live; the color team plan and its first three steps; the Register's dates
 
