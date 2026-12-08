@@ -23,6 +23,8 @@ import {
   RECOMMENDATIONS,
   REQUIREMENT_ROWS,
   deficiencyList,
+  driveFolderPath,
+  factsFormat,
   reviewLine,
   REVIEWERS,
   sectionWriters,
@@ -217,4 +219,21 @@ test("the Outline card names each section's writer only when more than one volum
   assert.equal(sectionWriters([{}, { writer: null }]), null);                               // an outline from before the writers
   assert.deepEqual(sectionWriters([{ writer: "technical" }, { writer: "pricing" }, { writer: "management" }]),
     ["Technical", "", "Management"]);
+});
+
+test("the header's Drive path splits the folder's name on slashes, under Google Drive (WV3, assumption A3)", () => {
+  assert.deepEqual(driveFolderPath("02 Submissions/2026-11-10_dsip_sample-001-example-topic"),
+    { parents: ["Google Drive", "02 Submissions"], folder: "2026-11-10_dsip_sample-001-example-topic" });
+  assert.deepEqual(driveFolderPath("2026-11-10_dsip_sample"), { parents: ["Google Drive"], folder: "2026-11-10_dsip_sample" });
+  assert.deepEqual(driveFolderPath(" 02 Submissions / _no-go / old_folder "),
+    { parents: ["Google Drive", "02 Submissions", "_no-go"], folder: "old_folder" });
+  assert.deepEqual(driveFolderPath("02 Submissions//folder/"), { parents: ["Google Drive", "02 Submissions"], folder: "folder" });
+  assert.deepEqual(driveFolderPath(null), { parents: ["Google Drive"], folder: "The proposal's folder" });
+  assert.deepEqual(driveFolderPath("  "), { parents: ["Google Drive"], folder: "The proposal's folder" });
+});
+
+test("the header's first fact is the portal and the format, joined with a slash (WV2)", () => {
+  assert.equal(factsFormat("DSIP", "SBIR or STTR technical volume"), "DSIP / SBIR or STTR technical volume");
+  assert.equal(factsFormat("SAM.gov", null), "SAM.gov");
+  assert.equal(factsFormat("SAM.gov", "  "), "SAM.gov");
 });

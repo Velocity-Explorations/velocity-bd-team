@@ -4,7 +4,6 @@ import {
   ChevronRight,
   CircleX,
   FileText,
-  FolderOpen,
   History,
   ListChecks,
   MessageSquare,
@@ -52,7 +51,9 @@ import {
   changeCounts,
   checklistProgress,
   decisionChoices,
+  driveFolderPath,
   expectedDefault,
+  factsFormat,
   locked,
   money,
   openChangesReason,
@@ -77,9 +78,10 @@ export type Library = { groups: { title: string; items: { id: string; label: str
 const STOPPED: Record<string, string> = { no_go: "No-go", submitted: "Submitted", closed: "Closed" };
 
 /**
- * The workspace header (PW1, PW19, PW24): the logo, the breadcrumb with the stage, the title, and a line with
- * the portal, format, deadline, owner, the people working with them, the approval mode, the spend against the
- * cap and the folder. People, Checklist (once step 4 has made one) and Show history open panels under it.
+ * The workspace header (PW1, PW19, PW24; layout v2, WV2 and WV3): the logo, the breadcrumb with the stage, the title,
+ * and the facts: the portal and format, the deadline, the owner, the people working with them, and the Drive folder's
+ * path. The approval mode is in People, and the spend is not shown: the cap still stops a step (B2, B3). People,
+ * Checklist (once step 4 has made one) and History open panels under it.
  */
 export function WorkspaceHeader({ call, pursuit, checklist, label, tz }: {
   call: WorkspaceCall;
@@ -103,28 +105,16 @@ export function WorkspaceHeader({ call, pursuit, checklist, label, tz }: {
         </nav>
         <h1 className="ws-title">{call.title || call.id}</h1>
         <p className="ws-facts">
-          <span>{call.portal}</span>
-          {pursuit.format ? <span>{pursuit.format}</span> : null}
-          <span>
-            Due <strong>{due || "not given"}</strong>
-            {call.days_left !== null && call.days_left >= 0 ? `, ${call.days_left} ${call.days_left === 1 ? "day" : "days"} left` : ""}
-          </span>
+          <span>{factsFormat(call.portal, pursuit.format)}</span>
+          {due ? (
+            <span>
+              Due <strong>{due}</strong>
+              {call.days_left !== null && call.days_left >= 0 ? `, ${call.days_left} ${call.days_left === 1 ? "day" : "days"} left` : ""}
+            </span>
+          ) : null}
           <span>Owner: <PersonName by={pursuit.owner}>{label(pursuit.owner)}</PersonName></span>
           {collaborators.length ? <span>Working with: <PersonList names={collaborators} label={label} /></span> : null}
-          <span>User approval required: {pursuit.approval_mode === "key_gates" ? "key gates only" : "every step"}</span>
-          <span>
-            Spent {money(pursuit.cost_usd)} of {money(pursuit.budget_usd)}
-          </span>
-          <span className="ws-folder">
-            <FolderOpen aria-hidden="true" />
-            {pursuit.drive_folder_id ? (
-              <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(pursuit.drive_folder_id)}`} target="_blank" rel="noreferrer">
-                {pursuit.drive_folder_name || "The Drive folder"}
-              </a>
-            ) : (
-              <span title="The documents stay on the scan PC until Drive is set up">On the scan PC until Drive is set up</span>
-            )}
-          </span>
+          <DriveFolder id={pursuit.drive_folder_id} name={pursuit.drive_folder_name} />
         </p>
       </div>
       <div className="ws-tools">
@@ -140,14 +130,37 @@ export function WorkspaceHeader({ call, pursuit, checklist, label, tz }: {
         ) : null}
         <button type="button" className="btn" data-panel="ws-history" aria-expanded="false">
           <History aria-hidden="true" />
-          Show history
+          History
         </button>
       </div>
     </header>
   );
 }
 
-/** The panels the header's buttons open (PW1, PW16, PW24): People, Checklist and Show history. */
+/** The proposal's Drive folder (WV3): the Drive icon, then its path, one link opening the folder in a new tab. Google
+ *  Drive and the parent folders are grey; the proposal's own folder is underlined and cut short with an ellipsis, so
+ *  a long name never pushes the facts onto another line. Before Drive is set up, where the documents are instead. */
+function DriveFolder({ id, name }: { id: string | null; name: string | null }) {
+  if (!id) {
+    return <span className="ws-folder" title="The documents stay on the scan PC until Drive is set up">On the scan PC until Drive is set up</span>;
+  }
+  const { parents, folder } = driveFolderPath(name);
+  return (
+    <a className="ws-drive" href={`https://drive.google.com/drive/folders/${encodeURIComponent(id)}`} target="_blank" rel="noreferrer"
+      title="Open the proposal's folder in Google Drive">
+      <img src="/logos/google-drive.png" alt="" width={16} height={14} />
+      {parents.map((part, i) => (
+        <Fragment key={i}>
+          <span className="ws-drive-part">{part}</span>
+          <span className="ws-drive-sep" aria-hidden="true">/</span>
+        </Fragment>
+      ))}
+      <span className="ws-drive-part ws-drive-folder">{folder}</span>
+    </a>
+  );
+}
+
+/** The panels the header's buttons open (PW1, PW16, PW24): People, Checklist and History. */
 export function WorkspacePanels({ call, pursuit, checklist, events, step, can, people, label, tz }: {
   call: WorkspaceCall;
   pursuit: PursuitRow;
@@ -172,6 +185,7 @@ export function WorkspacePanels({ call, pursuit, checklist, events, step, can, p
           <strong><PersonName by={pursuit.owner}>{label(pursuit.owner)}</PersonName></strong>, the owner
           {collaborators.length ? <>; working with <PersonList names={collaborators} label={label} /></> : "; nobody else is working on it yet"}.
         </p>
+        <p>User approval required: {pursuit.approval_mode === "key_gates" ? "key gates only" : "every step"}</p>
         <p className="hint">
           Only the owner approves steps and decides the gates. The people working with them add material and past work, and
           tick checklist items.

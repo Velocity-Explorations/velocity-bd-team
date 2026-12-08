@@ -157,6 +157,8 @@ def seed() -> dict[str, int]:
     found["live-run"] = _pursuit("ws-live-run", "Workspace live run")     # PRO-927: a step the worker is running
     found["live-run-step"] = _running(found["live-run"], "building outline", 2, 4, 0.21)
     found["live-wait"] = _pursuit("ws-live-wait", "Workspace live wait")  # its Discovery waits in line
+    found["drive"] = _pursuit("ws-drive", "Workspace drive")              # layout v2: a folder in Drive (WV3), last in line
+    assert lq.set_drive_folder(found["drive"], "folder-123", "02 Submissions/2026-11-10_sam_workspace-drive")
     return found
 
 
@@ -468,7 +470,8 @@ def steps_of(pursuit_id: int) -> list[tuple[str, int, str]]:
 
 
 def notice(page: Any) -> str:
-    return page.locator(".notice").first.inner_text()
+    """What the last action said: a success as the toast at the bottom right (WV4), an error as the notice."""
+    return page.locator(".ws-toast, .notice").first.inner_text()
 
 
 def act(page: Any, button: Any) -> None:
@@ -483,10 +486,13 @@ def test_the_page_shows_the_header_the_strip_the_steps_and_the_open_card(page: A
     open_workspace(page, "ws-approve")
     assert page.locator("h1.ws-title").inner_text() == "Workspace approve"
     facts = page.locator(".ws-facts").inner_text()
-    for expected in ("SAM.gov", "White paper", "Owner: David Wood", "Working with: Shaun Jones",
-                     "User approval required: every step", "Spent $0.05 of $200.00"):
+    for expected in ("SAM.gov / White paper", "Owner: David Wood", "Working with: Shaun Jones", "On the scan PC until Drive is set up"):
         assert expected in facts, expected
+    for gone in ("User approval required", "Spent"):   # layout v2: the approval mode moves to People, the spend goes (WV2)
+        assert gone not in facts, gone
     assert page.locator(".ws-facts .person .avatar").count() == 2   # David, 9 Nov: the owner and Shaun, each with a face
+    page.get_by_role("button", name="People").click()
+    assert "User approval required: every step" in page.locator("#ws-people").inner_text()
     assert "Qualifying" in page.locator(".ws-crumb").inner_text()
     stages = [t.split("\n") for t in page.locator(".ws-strip li").all_inner_texts()]
     assert [s[0].strip().lower() for s in stages] == ["qualify", "plan", "draft", "review", "finalize", "submit"]
@@ -715,10 +721,83 @@ def test_stop_here_no_go_stops_the_draft_and_marks_the_call_not_relevant(page: A
 def test_show_history_lists_what_happened(page: Any, site: dict[str, int]) -> None:
     open_workspace(page, "ws-approve")
     assert page.locator("#ws-history").is_hidden()
-    page.get_by_role("button", name="Show history").click()
+    page.get_by_role("button", name="History", exact=True).click()   # named History in layout v2 (WV2)
     history = page.locator("#ws-history")
     assert history.is_visible()
     assert "Started the draft: White paper, every step approved" in history.inner_text()
+
+
+# --------------------------------------------------------------------- layout v2 (docs/design/workspace-v2, PRO-930)
+
+LAYOUT = """() => {
+  const box = (s) => { const r = document.querySelector(s).getBoundingClientRect();
+                       return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width}; };
+  return {page: box('.ws-page'), steps: box('.ws-steps'), card: box('.ws-card'), title: box('.ws-head-text'),
+          width: document.documentElement.clientWidth, position: getComputedStyle(document.querySelector('.ws-steps')).position};
+}"""
+
+
+def test_the_workspace_uses_the_screen_and_stacks_below_1100_px(page: Any, site: dict[str, int]) -> None:
+    open_workspace(page, "ws-approve")
+    for width in (1280, 1440, 1920, 2560):   # WV1, WV5: up to 2,200 px, centred, 28 px sides; a 480 px list, 20 px, the card
+        page.set_viewport_size({"width": width, "height": 900})
+        m = page.evaluate(LAYOUT)
+        assert abs(m["page"]["width"] - min(2200, m["width"] - 56)) < 1, (width, m)
+        assert abs(m["page"]["left"] - (m["width"] - m["page"]["width"]) / 2) < 1, (width, m)
+        assert abs(m["steps"]["width"] - 480) < 1 and abs(m["steps"]["left"] - m["page"]["left"]) < 1, (width, m)
+        assert abs(m["card"]["left"] - (m["steps"]["right"] + 20)) < 1 and abs(m["card"]["right"] - m["page"]["right"]) < 1, (width, m)
+        assert m["title"]["width"] <= 1400.5 and m["position"] == "sticky", (width, m)
+    page.set_viewport_size({"width": 1000, "height": 900})   # B9: stacked, the list first and full width, not sticky
+    m = page.evaluate(LAYOUT)
+    assert m["steps"]["bottom"] <= m["card"]["top"] and abs(m["steps"]["width"] - m["card"]["width"]) < 1, m
+    assert m["position"] == "static", m
+
+
+def test_the_step_list_stays_in_view_and_scrolls_itself_when_taller_than_the_window(page: Any, site: dict[str, int]) -> None:
+    page.set_viewport_size({"width": 1440, "height": 600})
+    open_workspace(page, "ws-rev-view")
+    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_timeout(300)
+    m = page.evaluate("""() => { const e = document.querySelector('.ws-steps'); const s = getComputedStyle(e);
+                                 return {top: e.getBoundingClientRect().top, max: s.maxHeight, overflow: s.overflowY, y: window.scrollY}; }""")
+    assert m["y"] > 0 and abs(m["top"] - 16) < 1, m   # the card scrolled; the list stayed 16 px from the top (WV5)
+    assert m["max"] == "544px" and m["overflow"] == "auto", m   # 600 less 16 above and the page's 40 below
+
+
+def test_the_header_reads_portal_and_format_due_owner_and_the_drive_path(page: Any, site: dict[str, int]) -> None:
+    open_workspace(page, "ws-drive")
+    facts = page.locator(".ws-facts")
+    parts = [t.strip() for t in facts.locator(":scope > *").all_inner_texts()]
+    assert parts[0] == "SAM.gov / White paper", parts   # WV2, in this order
+    assert parts[1].startswith("Due ") and "days left" in parts[1], parts
+    assert "Owner: David Wood" in parts[2] and "Working with: Shaun Jones" in parts[3], parts
+    link = facts.locator("a.ws-drive")                  # WV3: the icon, then the path as one link
+    assert link.get_attribute("href") == "https://drive.google.com/drive/folders/folder-123"
+    assert link.get_attribute("target") == "_blank"
+    assert link.get_attribute("title") == "Open the proposal's folder in Google Drive"
+    assert link.locator("img").get_attribute("src") == "/logos/google-drive.png"
+    assert [t.strip() for t in link.locator(".ws-drive-part").all_inner_texts()] == [
+        "Google Drive", "02 Submissions", "2026-11-10_sam_workspace-drive"]
+    assert link.locator(".ws-drive-folder").evaluate("e => getComputedStyle(e).textOverflow") == "ellipsis"
+    tools = [t.strip() for t in page.locator(".ws-tools button").all_inner_texts()]
+    assert tools == ["People", "History"], tools          # no checklist yet on this draft
+
+
+def test_a_success_notice_shows_as_a_toast_until_dismissed(page: Any, site: dict[str, int]) -> None:
+    page.goto(f"{WEB}/proposals/ws-approve?notice=Go%20recorded.%20The%20outline%20is%20queued.", wait_until="load", timeout=120_000)
+    toast = page.locator(".ws-toast")
+    assert toast.get_attribute("role") == "status"
+    assert toast.locator(".ws-toast-word").inner_text().strip().lower() == "done"
+    assert "Go recorded. The outline is queued." in toast.inner_text()
+    assert page.locator(".notice").count() == 0             # no banner above the page (WV4)
+    where = toast.evaluate("""e => { const r = e.getBoundingClientRect(); return {position: getComputedStyle(e).position,
+                                     right: document.documentElement.clientWidth - r.right, bottom: window.innerHeight - r.bottom}; }""")
+    assert where["position"] == "fixed" and abs(where["right"] - 24) < 1 and abs(where["bottom"] - 24) < 1, where
+    page.wait_for_timeout(3000)
+    assert toast.is_visible()                                # no timer (B8)
+    toast.get_by_role("button", name="Dismiss").click()
+    assert page.locator(".ws-toast").count() == 0
+    assert "notice=" not in page.url                         # a reload does not bring it back
 
 
 def test_a_call_without_a_draft_says_so_and_an_unknown_call_is_not_found(page: Any, site: dict[str, int]) -> None:
@@ -940,7 +1019,7 @@ def test_the_owner_accepts_rejects_and_edits_each_change_then_approves(page: Any
     act(page, card.get_by_role("button", name="Approve and continue"))
     assert "Approved with 2 accepted, 1 edited, 1 rejected. Final checks is queued for the worker." in notice(page)
     assert steps_of(site["rev-decide"])[-2:] == [("reviews", 1, "approved"), ("final", 1, "queued")]
-    page.get_by_role("button", name="Show history").click()
+    page.get_by_role("button", name="History", exact=True).click()
     assert "Reviews approved: 2 accepted, 1 edited, 1 rejected" in page.locator("#ws-history").inner_text()
 
 

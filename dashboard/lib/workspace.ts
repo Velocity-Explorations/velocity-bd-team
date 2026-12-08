@@ -181,6 +181,20 @@ export function decisionChoices(acts: ReturnType<typeof actionsFor>): DecisionCh
   return out;
 }
 
+/** The header's first fact (layout v2, WV2): "DSIP / SBIR or STTR technical volume", or the portal alone. */
+export function factsFormat(portal: string, format: string | null | undefined): string {
+  const named = (format ?? "").trim();
+  return named ? `${portal} / ${named}` : portal;
+}
+
+/** The header's Drive path (WV3, assumption A3): Google Drive, then the folder name's segments split on slashes, the last
+ *  being the proposal's own folder. A name with no slash sits straight under Google Drive. The dashboard never asks Drive. */
+export function driveFolderPath(name: string | null | undefined): { parents: string[]; folder: string } {
+  const parts = (name ?? "").split("/").map((part) => part.trim()).filter(Boolean);
+  const folder = parts.pop() ?? "The proposal's folder";
+  return { parents: ["Google Drive", ...parts], folder };
+}
+
 export function checklistProgress(items: { done: number | boolean }[]): { done: number; total: number } {
   return { done: items.filter((i) => Boolean(i.done)).length, total: items.length };
 }

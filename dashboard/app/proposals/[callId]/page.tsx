@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { preloadShell, Shell } from "@/components/Shell";
 import { SlopResult } from "@/components/SlopResult";
+import { Toast } from "@/components/Toast";
 import { StageStrip, StepCard, StepList, WorkspaceHeader, WorkspacePanels } from "@/components/Workspace";
 import { WorkspaceLive } from "@/components/WorkspaceLive";
 import { Flash } from "@/components/bits";
@@ -26,9 +27,11 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 /**
  * The proposal workspace (PW1 to PW25, PRO-580): one pursuit followed step by step. The header, the stage
- * strip, the step list and the open step's card, with People, Checklist and Show history under the header.
+ * strip, the step list and the open step's card, with People, Checklist and History under the header.
  * `?step=` opens a step the pursuit has reached; a done step opens read only. `&view=slop` opens the AI slop
  * check's result in the card (PW20), and `&lines=` the scanned text beside it at those lines.
+ * Layout v2 (docs/design/workspace-v2, David, 8 Dec 2026): the page takes up to 2,200 px, and a success notice shows
+ * as a toast at the bottom right (WV1, WV4).
  */
 export default async function WorkspacePage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   preloadShell("proposals");   // the frame's queries run beside this page's
@@ -64,29 +67,33 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
   const can = permissions(viewer, pursuit.owner, parseJson<string[]>(pursuit.collaborators, []));
   // A step waiting for the worker or being worked shows live, asked again every 10 seconds (PRO-927).
   const live = found.steps.some((s) => s.state === "queued" || s.state === "working") ? await liveWorkspace(call.id) : null;
+  const notice = firstParam(sp.notice, 300);
   return (
     <Shell section="proposals">
-      <WorkspaceHeader call={call} pursuit={pursuit} checklist={found.checklist} label={name} tz={tz} />
-      <Flash notice={firstParam(sp.notice, 300)} error={firstParam(sp.error, 300)} />
-      <WorkspacePanels call={call} pursuit={pursuit} checklist={found.checklist} events={found.events} step={open} can={can}
-        people={(await team()).map((person) => ({ name: person.name, label: label(person.name) }))} label={name} tz={tz} />
-      <StageStrip current={pursuit.current_step} pursuitState={pursuit.state} reviewStage={pursuit.review_stage ?? null} />
-      {live ? (
-        <WorkspaceLive callId={call.id} initial={live} labels={Object.fromEntries(STEPS.map((s) => [s.name, s.label]))} open={open} tz={tz} />
-      ) : null}
-      <div className="ws-body">
-        <StepList latest={latest} open={open} call={call} pursuit={pursuit} steps={found.steps} changes={found.changes}
-          scan={found.scan} can={can} tz={tz} reviewStage={pursuit.review_stage ?? null} />
-        {row && firstParam(sp.view, 10) === "slop" ? (
-          <SlopResult call={call} pursuit={pursuit} row={row} scan={found.scan} job={found.job} canCheck={can.contribute}
-            hasDraft={found.steps.some((s) => s.step === "draft" && (s.state === "ready" || s.state === "approved"))}
-            linesParam={firstParam(sp.lines, 20) || undefined} tz={tz} />
-        ) : row ? (
-          <StepCard call={call} pursuit={pursuit} row={row} steps={found.steps} checklist={found.checklist} changes={found.changes}
-            scan={found.scan} job={found.job} library={library} can={can} worker={worker} label={name} tz={tz} />
-        ) : (
-          <p className="muted">Nothing has been queued for this pursuit yet.</p>
-        )}
+      <div className="ws-page">
+        <WorkspaceHeader call={call} pursuit={pursuit} checklist={found.checklist} label={name} tz={tz} />
+        <Flash error={firstParam(sp.error, 300)} />
+        <WorkspacePanels call={call} pursuit={pursuit} checklist={found.checklist} events={found.events} step={open} can={can}
+          people={(await team()).map((person) => ({ name: person.name, label: label(person.name) }))} label={name} tz={tz} />
+        <StageStrip current={pursuit.current_step} pursuitState={pursuit.state} reviewStage={pursuit.review_stage ?? null} />
+        {live ? (
+          <WorkspaceLive callId={call.id} initial={live} labels={Object.fromEntries(STEPS.map((s) => [s.name, s.label]))} open={open} tz={tz} />
+        ) : null}
+        <div className="ws-body">
+          <StepList latest={latest} open={open} call={call} pursuit={pursuit} steps={found.steps} changes={found.changes}
+            scan={found.scan} can={can} tz={tz} reviewStage={pursuit.review_stage ?? null} />
+          {row && firstParam(sp.view, 10) === "slop" ? (
+            <SlopResult call={call} pursuit={pursuit} row={row} scan={found.scan} job={found.job} canCheck={can.contribute}
+              hasDraft={found.steps.some((s) => s.step === "draft" && (s.state === "ready" || s.state === "approved"))}
+              linesParam={firstParam(sp.lines, 20) || undefined} tz={tz} />
+          ) : row ? (
+            <StepCard call={call} pursuit={pursuit} row={row} steps={found.steps} checklist={found.checklist} changes={found.changes}
+              scan={found.scan} job={found.job} library={library} can={can} worker={worker} label={name} tz={tz} />
+          ) : (
+            <p className="muted">Nothing has been queued for this pursuit yet.</p>
+          )}
+        </div>
+        {notice ? <Toast key={notice} text={notice} /> : null}
       </div>
     </Shell>
   );
