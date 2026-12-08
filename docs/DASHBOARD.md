@@ -252,7 +252,7 @@ seeded drafts: [a step waiting on its owner](design/workspace-v2/screenshots/wai
 [Reviews with its gate reviews](design/workspace-v2/screenshots/reviews.png) and
 [the stacked layout below 1,100 px](design/workspace-v2/screenshots/stacked.png).
 
-- **Page (layout v2, WV1 and WV5, PRO-930):** the workspace takes the screen up to 2,200 px, centred, with 28 px each side. The step list is a 480 px card beside the step card and stays in view while the card scrolls, scrolling itself when taller than the window; below 1,100 px the two stack, the step list first.
+- **Page (layout v2, WV1 and WV5, PRO-930):** the workspace keeps the app's page rule, as Home does: it spans the window with 24 px each side (David, 8 Dec 2026, in place of WV1's 2,200 px cap). The step list is a 480 px card beside the step card and stays in view while the card scrolls, scrolling itself when taller than the window; below 1,100 px the two stack, the step list first.
 - **Header (PW1, PW19, PW24; WV2 and WV3):**
   - the portal's logo, the breadcrumb with the stage (Qualifying to Submitting, or No-go, Submitted or Closed), and the title;
   - the facts, each only when it has a value: the portal and the format (`DSIP / SBIR or STTR technical volume`), the deadline with the days left, the owner, the people working with them, and the Drive folder: the Drive icon and the folder's path, `Google Drive / 02 Submissions / <folder>`, one link that opens it in a new tab, the folder's own name cut short with an ellipsis when long (on the scan PC until Drive is set up). The approval mode is in People; the spend is not shown, and the cap still stops a step;
