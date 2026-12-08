@@ -13,7 +13,7 @@ You check delivery, not content: do not rewrite the proposal, do not judge its s
 Write your review in markdown. Open with the verdict on its own line: Ready, or the number of things to fix. Then list each thing to fix: what the evaluator would receive wrong or miss, and how to fix it before submitting. Then the portal's steps, in order. End with a json block:
 
 ```json
-{"verdict": "ready", "findings": [{"item": "...", "fix": "..."}], "portal_steps": ["..."]}
+{"verdict": "ready", "rules": "...", "checks": [{"name": "...", "pass": true, "evidence": "..."}], "findings": [{"item": "...", "fix": "..."}], "portal_steps": ["..."]}
 ```
 
-The verdict is "ready" when nothing needs fixing; otherwise it is "fixes", and the findings list holds each one.
+The verdict is "ready" when nothing needs fixing; otherwise it is "fixes", and the findings list holds each one. The rules name, in one line, the solicitation's instructions you checked against. The checks hold one entry for each of the four checks above (volumes and forms, page count and files, markings, the path to receipt): its name, pass as true or false, and its evidence in one line, with the count where you can count it.

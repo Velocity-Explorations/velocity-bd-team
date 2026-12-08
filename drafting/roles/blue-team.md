@@ -12,7 +12,7 @@ You are a strategy gate, not a writer. Do not add themes the alignment does not 
 Write your review in markdown. Open with the verdict on its own line: Pass, or the number of themes cut. Then list the themes that stay, each with the factor it scores under and the evidence behind it, and the themes cut, each with why. End with a json block:
 
 ```json
-{"verdict": "pass", "themes": [{"theme": "...", "factor": "...", "evidence": "..."}], "cut": [{"theme": "...", "why": "..."}]}
+{"verdict": "pass", "rules": "...", "checks": [{"name": "...", "pass": true, "evidence": "..."}], "themes": [{"theme": "...", "factor": "...", "evidence": "..."}], "cut": [{"theme": "...", "why": "..."}]}
 ```
 
-The verdict is "pass" when every theme stays; otherwise it is "cuts", and the cut list holds each one.
+The verdict is "pass" when every theme stays; otherwise it is "cuts", and the cut list holds each one. The rules name, in one line, what this buyer says it values that you checked against. The checks hold one entry for each of the three checks above: its name, pass as true or false, and its evidence in one line, with the count where you can count it (themes that score against a factor, discriminators that hold, themes with evidence).

@@ -177,6 +177,48 @@ def test_alignment_sets_the_angle_beside_the_owners_direction(ledger_db: str, tm
     assert "## Phase 3: Alignment" in model.prompt("alignment").system
 
 
+def test_a_gate_keeps_the_rules_it_applied_and_each_check_with_its_evidence() -> None:
+    """Layout v2, assumption A1 (David, 8 Dec 2026): a color team gate's json block may name the rules it checked against
+    and each check, whether it passed and its evidence; anything malformed is dropped, and nothing is kept when the reply
+    gives neither, so reviews saved before still read the same."""
+    data = {"rules": "  The topic's instructions and evaluation criteria A to D.  ",
+            "checks": [{"name": "Every requirement has a home", "pass": True, "evidence": "38 of 38"},
+                       {"name": "Every section fits", "pass": False, "evidence": "15.5 of 15 pages"},
+                       {"name": "", "pass": True, "evidence": "dropped: no name"},
+                       {"name": "Half a verdict", "pass": "yes", "evidence": "dropped: pass is neither true nor false"},
+                       "dropped: not an object"]}
+    assert steps.gate_checks(data) == {
+        "rules": "The topic's instructions and evaluation criteria A to D.",
+        "checks": [{"name": "Every requirement has a home", "pass": True, "evidence": "38 of 38"},
+                   {"name": "Every section fits", "pass": False, "evidence": "15.5 of 15 pages"}]}
+    assert steps.gate_checks({"verdict": "pass"}) == {}
+    assert steps.gate_checks({"rules": " ", "checks": "none"}) == {}
+    assert steps.gate_checks({"checks": [{"name": "A", "pass": True}]}) == {"checks": [{"name": "A", "pass": True, "evidence": ""}]}
+    many = {"checks": [{"name": f"Check {n}", "pass": True, "evidence": ""} for n in range(20)]}
+    assert len(steps.gate_checks(many)["checks"]) == 12
+
+
+def test_each_color_team_role_asks_for_the_rules_it_applied_and_its_checks() -> None:
+    from drafting import prompts, write
+
+    for role in ("blue-team", "pink-team", "gold-team", "white-glove"):
+        text = prompts.role(role)
+        assert '"rules"' in text and '"checks"' in text and '"evidence"' in text, role
+    assert '"rules"' in write.RATED_SPEC and '"checks"' in write.RATED_SPEC   # the two evaluators, scoring as the Red team
+    assert '"rules"' not in write.UNRATED_SPEC   # Velocity leadership is not a gate
+
+
+def test_the_blue_team_keeps_the_rules_it_applied_and_its_checks(ledger_db: str, tmp_path: Path) -> None:
+    reply = (f"# Blue team review\n\nPass.\n\n{FENCE}json\n" + json.dumps({
+        "verdict": "pass", "rules": "Section M, factors 1 to 3",
+        "checks": [{"name": "Each theme scores against a stated factor", "pass": True, "evidence": "3 of 3"}],
+        "themes": [{"theme": "Echo C2 offline", "factor": "Technical merit", "evidence": "Cobra Gold 2026"}], "cut": []}) + f"\n{FENCE}")
+    ctx, _ = _context(tmp_path, Model({**REPLIES, "blue team review": reply}), "alignment")
+    blue = qualify.alignment(ctx).content["blue_team"]
+    assert blue["rules"] == "Section M, factors 1 to 3"
+    assert blue["checks"] == [{"name": "Each theme scores against a stated factor", "pass": True, "evidence": "3 of 3"}]
+
+
 def test_alignment_ends_with_a_blue_team_review_of_the_win_themes(ledger_db: str, tmp_path: Path) -> None:
     """Color team gate 1 (PRO-908): the Blue team keeps each win theme an evaluator could record against a stated
     factor, with that factor and the evidence behind it, and cuts the rest, saying why; its review sits beside the

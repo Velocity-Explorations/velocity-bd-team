@@ -34,7 +34,7 @@ from drafting.dates import deadline_day
 from drafting.inputs import builds_on_text, call_facts, draft_inputs, hoverslam_bid
 from drafting.phases import Phase
 from drafting.prompts import Prompt
-from drafting.steps import (FACT_POINTER, OTHER_NOTE, PLACEHOLDER, StepContext, StepResult, bullets, count_dashes, fix_dashes,
+from drafting.steps import (FACT_POINTER, OTHER_NOTE, PLACEHOLDER, StepContext, StepResult, bullets, count_dashes, fix_dashes, gate_checks,
                             gate_reached, latest_draft, text_words,
                             placeholder_counts, placeholder_line, points, skill_part, split_reply, strings, system_prompt,
                             user_prompt)
@@ -227,7 +227,7 @@ def pink_team(ctx: StepContext, outline: str) -> tuple[dict[str, str], dict[str,
                  *[f"- {g['requirement']}: {g['section'] or 'no section named'}" for g in gaps[:5]]]
     else:
         lines = ["- Pink team: read its review; it gave no verdict the dashboard could read"]
-    return saved, {"verdict": verdict, "gaps": gaps}, "\n".join(lines)
+    return saved, {"verdict": verdict, "gaps": gaps, **gate_checks(data)}, "\n".join(lines)
 
 
 def _headings(text: str) -> int:
@@ -592,7 +592,11 @@ RATINGS_SPEC = """ "ratings": [{"criterion": "each evaluation criterion", "ratin
 CHANGES_SPEC = """ "changes": [{"section": "the section", "now": "the exact text in the draft to change, copied character for character",
               "suggested": "the text to put in its place", "why": "why, in a sentence"}]}
 Propose at most 25 changes, the ones that matter most. Each change's now must appear in the draft exactly as written."""
-RATED_SPEC = KEY_POINTS_SPEC + RATINGS_SPEC + CHANGES_SPEC   # the two evaluators, who score as the Red team (PRO-911)
+# What the Red team checked against and a check per factor (layout v2, assumption A1, David, 8 Dec 2026).
+RED_TEAM_SPEC = """ "rules": "the evaluation factors, subfactors and rating scale you scored against, in one line",
+ "checks": [{"name": "each evaluation factor", "pass": true when it has no deficiency, "evidence": "its rating and the finding that decides it, citing its page"}],
+"""
+RATED_SPEC = KEY_POINTS_SPEC + RATINGS_SPEC + RED_TEAM_SPEC + CHANGES_SPEC   # the two evaluators, who score as the Red team (PRO-911)
 UNRATED_SPEC = KEY_POINTS_SPEC + CHANGES_SPEC
 RED_TEAM_ROLE = prompts.role("red-team")   # added to the two evaluators' prompts (drafting/roles/red-team.md)
 RED_TEAM_CODES = ("evaluator_1", "evaluator_2")
@@ -682,11 +686,11 @@ def gold_team(ctx: StepContext, current: str, passes: list[dict[str, Any]],
     recommendation = said if said in GOLD_WORDS else None
     reasons, blockers = strings(data.get("reasons")), strings(data.get("blockers"))
     if recommendation is None:
-        return saved, {"recommendation": None, "reasons": reasons, "blockers": blockers}, \
+        return saved, {"recommendation": None, "reasons": reasons, "blockers": blockers, **gate_checks(data)}, \
             "Gold team: read its review; it gave no recommendation the dashboard could read"
     first = ([*blockers, *reasons] if recommendation == "fix_first" else reasons) or [""]
     line = f"Gold team: {GOLD_WORDS[recommendation]}" + (f": {first[0]}" if first[0] else "")
-    return saved, {"recommendation": recommendation, "reasons": reasons, "blockers": blockers}, line
+    return saved, {"recommendation": recommendation, "reasons": reasons, "blockers": blockers, **gate_checks(data)}, line
 
 
 def reviews(ctx: StepContext) -> StepResult:
@@ -726,6 +730,7 @@ def reviews(ctx: StepContext) -> StepResult:
         files.append(ctx.save(f"review_{n}.md", document or reply, f"Review {n}, {name}"))
         documents.append(document)
         passes.append({"pass": n, "code": code, "reviewer": name, "status": "done", "ratings": _ratings(data.get("ratings")) if rates else [],
+                       **(gate_checks(data) if rates else {}),
                        "changes": len(changes), "dropped": dropped, "points": strings(data.get("key_points"))})
     if not any(p["status"] == "done" for p in passes):
         raise llm.PhaseError("Reviews: every review pass failed")
@@ -937,7 +942,7 @@ def white_glove(ctx: StepContext, final_text: str) -> tuple[dict[str, Any], dict
                        "white_glove_review.md", f"{len(findings)} to fix")
     else:
         check = _check(name, None, f"read its review; it gave no verdict the dashboard could read{when}", "read it")
-    return check, saved, {"verdict": verdict, "findings": findings, "portal_steps": strings(data.get("portal_steps")),
+    return check, saved, {"verdict": verdict, "findings": findings, "portal_steps": strings(data.get("portal_steps")), **gate_checks(data),
                           "days_left": days}
 
 

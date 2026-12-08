@@ -34,6 +34,11 @@ proposal writer's text, so each writer keeps the reference's drafting rules and 
 | `management-writer.md` | the management volume writer: management, staffing, schedule, facilities | First draft, as above | Red team |
 | `past-performance-writer.md` | the past performance writer: relevant past work, from the facts and the past bids | First draft, as above | Red team |
 
+Each gate's json block also names the rules it checked against and one check per thing it checks, each with pass and
+its evidence (layout v2, assumption A1, David, 8 Dec 2026); the two evaluators give theirs through `RATED_SPEC` in
+`drafting/write.py`, one check per evaluation factor. `drafting/steps.py` gate_checks keeps what parses and drops the
+rest, and the workspace's review rows show them (docs/design/workspace-v2, WV15).
+
 The workspace's other steps (Discovery, Opportunity summary, Alignment, Go or no-go, Reviews and the Submit gate) build
 their system text in `drafting/steps.py` system_prompt from the proposal skills in `drafting/skills/`; they move to role
 files in a later step of the plan.

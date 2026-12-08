@@ -194,6 +194,63 @@ def test_the_outline_ends_with_a_pink_team_review_of_the_plan(ledger_db: str, tm
     assert "# Proposal outline" in user and "KEYWORDS: edge AI" in user
 
 
+RULES = {"rules": "The call's instructions and its evaluation criteria",
+         "checks": [{"name": "The first check", "pass": True, "evidence": "3 of 3"},
+                    {"name": "The second check", "pass": False, "evidence": "one short (page 4)"}]}
+
+
+def _with_rules(reply: str) -> str:
+    """A gate's reply with the rules it applied and its checks added to its json block (assumption A1)."""
+    document, data = reply.rsplit(f"{FENCE}json", 1)
+    found = json.loads(data.rsplit(FENCE, 1)[0])
+    return f"{document}{FENCE}json\n{json.dumps({**found, **RULES})}\n{FENCE}"
+
+
+class Ruled(Model):
+    """The stand-in model, its Pink team, Gold team and White glove replies naming their rules and checks (A1)."""
+
+    def __call__(self, prompt: Prompt, label: str, max_tokens: int) -> str:
+        replies = {"pink team review": PINK, "gold team review": GOLD, "white glove review": WHITE_GLOVE}
+        if label in replies:
+            self.asked.append((label, prompt, max_tokens))
+            return _with_rules(replies[label])
+        return super().__call__(prompt, label, max_tokens)
+
+
+def test_the_pink_team_keeps_the_rules_it_applied_and_its_checks(ledger_db: str, tmp_path: Path) -> None:
+    """Layout v2, assumption A1 (David, 8 Dec 2026): each gate's content holds what it checked against and each check."""
+    pink = write.outline(_context(tmp_path, Ruled(), "outline", EARLIER)).content["pink_team"]
+    assert (pink["rules"], pink["checks"]) == (RULES["rules"], RULES["checks"])
+    assert pink["verdict"] == "gaps" and len(pink["gaps"]) == 2   # the rest reads as before
+
+
+def test_the_gold_team_keeps_the_rules_it_applied_and_its_checks(ledger_db: str, tmp_path: Path) -> None:
+    draft = {**EARLIER, "draft_v2.md": "# Draft\nClaim 1. Claim 2. Claim 3."}
+    gold = write.reviews(_context(tmp_path, Ruled(), "reviews", draft)).content["gold_team"]
+    assert (gold["rules"], gold["checks"]) == (RULES["rules"], RULES["checks"])
+    assert gold["recommendation"] == "fix_first"
+
+
+def test_the_white_glove_keeps_the_rules_it_applied_and_its_checks(ledger_db: str, tmp_path: Path) -> None:
+    _, _, glove = write.white_glove(_context(tmp_path, Ruled(), "final", EARLIER), "# Final. The final version.")
+    assert glove is not None and (glove["rules"], glove["checks"]) == (RULES["rules"], RULES["checks"])
+    assert glove["verdict"] == "fixes" and len(glove["findings"]) == 2
+
+
+def test_each_evaluator_keeps_the_rules_it_scored_against_and_a_check_per_factor(ledger_db: str, tmp_path: Path) -> None:
+    """The two evaluators score as the Red team (PRO-911); since layout v2 each pass also keeps its rules and checks (A1)."""
+    class Ruled(Model):
+        def __call__(self, prompt: Prompt, label: str, max_tokens: int) -> str:
+            if label.startswith("review 1 of 3") or label.startswith("review 2 of 3"):
+                self.asked.append((label, prompt, max_tokens))
+                return _with_rules(review_reply(1 if label.startswith("review 1") else 2))
+            return super().__call__(prompt, label, max_tokens)
+
+    passes = write.reviews(_context(tmp_path, Ruled(), "reviews", {**EARLIER, "draft_v2.md": "# Draft\nClaim 1. Claim 2. Claim 3."})).content["passes"]
+    assert [(p.get("rules"), p.get("checks")) for p in passes[:2]] == [(RULES["rules"], RULES["checks"])] * 2
+    assert "rules" not in passes[2] and "checks" not in passes[2]   # leadership is not a gate
+
+
 def test_a_plan_with_no_gaps_passes_the_pink_team(ledger_db: str, tmp_path: Path) -> None:
     passing = f'# Pink team review\n\nPass.\n\n{FENCE}json\n{{"verdict": "pass", "gaps": []}}\n{FENCE}'
 

@@ -7,3 +7,5 @@ For each factor, record what an evaluator would record:
 - risks: what could disrupt the schedule, raise the cost or degrade the performance.
 
 Cite the page or section and the criterion for every finding. Where a finding can be fixed in the text, propose the change; where it needs a person, say so in its why. Score what the draft says, never what its author meant.
+
+Name the factors, subfactors and rating scale you scored against as your rules, and give one check for each factor: whether it is free of deficiencies, with its rating and the finding that decides it as the evidence.

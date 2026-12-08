@@ -142,6 +142,27 @@ def user_prompt(ctx: StepContext, *sections: tuple[str, str]) -> str:
 
 # ------------------------------------------------------------------------- the reply
 
+def gate_checks(data: Mapping[str, Any]) -> dict[str, Any]:
+    """What a color team gate checked against and each check it made (layout v2, assumption A1, David, 8 Dec 2026): the
+    rules in one line, and up to 12 checks, each its name, whether it passed and its evidence. Anything malformed is
+    dropped, and a reply that gives neither adds nothing, so reviews saved before read the same."""
+    found: dict[str, Any] = {}
+    rules = str(data.get("rules") or "").strip()
+    if rules:
+        found["rules"] = rules[:600]
+    checks = []
+    for item in data.get("checks") if isinstance(data.get("checks"), list) else []:
+        if not isinstance(item, Mapping):
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name or not isinstance(item.get("pass"), bool):
+            continue
+        checks.append({"name": name[:160], "pass": item["pass"], "evidence": str(item.get("evidence") or "").strip()[:500]})
+    if checks:
+        found["checks"] = checks[:12]
+    return found
+
+
 def split_reply(text: str) -> tuple[str, dict[str, Any]]:
     """The document and the data the model put in its last fenced json block. A reply that is only JSON
     gives no document; a block that does not parse gives no data and leaves the text alone."""
