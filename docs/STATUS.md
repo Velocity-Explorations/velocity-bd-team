@@ -328,7 +328,8 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   What Claude is doing, from PRO-927's one poll, unchanged (PRO-933). Each color team gate's review also names the rules
   it checked against and its checks, each with pass and evidence (PRO-934, the role texts David approved on 8 Dec; the
   worker reads them once restarted). A step that ran a gate shows its review as one row near the top of its card,
-  open when it found problems, with its findings, its rules and checks, and its saved review (PRO-935). Next: colors,
-  headings and the guide (PRO-936).
+  open when it found problems, with its findings, its rules and checks, and its saved review (PRO-935). Every step
+  screen follows the layout's colors (green only to move forward, no blue for working) and sentence-case headings, and
+  the guide's workspace section describes the page with four screenshots (PRO-936). Layout v2 is built.
 
 ## Known breakages

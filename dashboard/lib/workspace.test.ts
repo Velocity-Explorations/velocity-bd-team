@@ -163,8 +163,8 @@ test("Discovery's eight tasks read with their states and a progress line (PW6)",
 });
 
 test("the screens' badges and labels: alignment tags, the fit rating, the recommendation", () => {
-  assert.deepEqual(["fits", "past work", "depends", "risk", "needs", "no clash"].map(tagTone), ["good", "good", "warn", "warn", "warn", "good"]);
-  assert.deepEqual(["Strong fit", "Moderate fit", "Stretch fit", "Poor fit", "odd"].map(fitTone), ["good", "warn", "warn", "conflict", "grey"]);
+  assert.deepEqual(["fits", "past work", "depends", "risk", "needs", "no clash"].map(tagTone), ["grey", "grey", "caution", "caution", "caution", "grey"]);
+  assert.deepEqual(["Strong fit", "Moderate fit", "Stretch fit", "Poor fit", "odd"].map(fitTone), ["grey", "caution", "caution", "conflict", "grey"]);
   assert.equal(RECOMMENDATIONS.go_with_conditions, "Go with conditions");
   assert.deepEqual(REQUIREMENT_ROWS.map(([key]) => key), ["volumes", "page_limit", "evaluation", "eligibility", "keywords"]);
   assert.equal(approveLabel("summary"), "Continue to Alignment");
@@ -192,7 +192,7 @@ test("the three reviewers in order: two evaluators who rate the criteria, then l
 
 test("ratings in words read in tones; a scale of the call's own stays grey (PW25)", () => {
   assert.deepEqual(["Outstanding", "Good", "Acceptable", "Marginal", "Unacceptable", "good", "Satisfactory", ""].map(ratingTone),
-    ["good", "good", "grey", "warn", "conflict", "good", "grey", "grey"]);
+    ["grey", "grey", "grey", "caution", "conflict", "grey", "grey", "grey"]);   // layout v2: green only to move forward (WV17)
 });
 
 test("changes are counted by decision, and Reviews waits until every change is decided (PW12)", () => {
@@ -211,7 +211,7 @@ test("changes are counted by decision, and Reviews waits until every change is d
 
 test("each change's state in words and tones", () => {
   assert.deepEqual(["proposed", "accepted", "edited", "rejected"].map(changeWord), ["to decide", "accepted", "edited", "rejected"]);
-  assert.deepEqual(["proposed", "accepted", "edited", "rejected"].map(changeTone), ["warn", "good", "good", "grey"]);
+  assert.deepEqual(["proposed", "accepted", "edited", "rejected"].map(changeTone), ["accent", "grey", "grey", "grey"]);
 });
 
 

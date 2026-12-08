@@ -210,7 +210,7 @@ export function WorkspacePanels({ call, pursuit, checklist, events, step, can, p
                 ))}
               </div>
             </fieldset>
-            <button type="submit" className="btn fn-change">Save who works on it</button>
+            <button type="submit" className="btn ws-outline">Save who works on it</button>
           </form>
         ) : null}
       </section>
@@ -953,7 +953,7 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
         ) : null}
         {points.length ? (
           <section className="ws-points" aria-label="What the Writer prepared">
-            <h3 className="field-label">What the Writer prepared</h3>
+            <h3 className="ws-heading">What the Writer prepared</h3>
             <ul>
               {points.map((point, i) => <li key={i}>{point}</li>)}
             </ul>

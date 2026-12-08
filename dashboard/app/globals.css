@@ -1696,6 +1696,19 @@ th .th-filter.active {
   --tone-wash: var(--info-wash);
 }
 
+/* Layout v2 (WV17): yellow where the owner must act, and the light grey of work in progress, for the workspace's badges. */
+.tone-accent {
+  --tone: var(--accent);
+  --tone-line: var(--caution-line);
+  --tone-wash: var(--caution-wash);
+}
+
+.tone-working {
+  --tone: #DADADA;
+  --tone-line: #555555;
+  --tone-wash: #262626;
+}
+
 .tone-neutral,
 .tone-grey,
 .tone-none {
@@ -5291,7 +5304,7 @@ details[open] > summary.btn.ws-outline {
 .ws-files svg {
   width: 16px;
   height: 16px;
-  color: var(--info);
+  color: var(--ink-3);   /* grey: the icon says nothing (layout v2, WV17) */
 }
 
 .ws-points ul {

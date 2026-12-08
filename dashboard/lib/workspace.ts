@@ -348,18 +348,20 @@ export function taskLine(tasks: Record<string, string>): string {
   return parts.join(", ");
 }
 
-/** How each alignment point's tag reads (PW8): what fits in green, what depends or is at risk in amber. */
-export function tagTone(tag: string): "good" | "warn" {
-  return tag === "fits" || tag === "past work" || tag === "no clash" ? "good" : "warn";
+/** How each alignment point's tag reads (PW8; layout v2, WV17): what fits quiet in grey, what depends or is at risk in
+ *  orange. */
+export function tagTone(tag: string): "grey" | "caution" {
+  return tag === "fits" || tag === "past work" || tag === "no clash" ? "grey" : "caution";
 }
 
-export function fitTone(fit: string): "good" | "warn" | "conflict" | "grey" {
+/** A fit rating's color (WV17): strong is quiet, moderate and stretch at risk in orange, poor a problem in red. */
+export function fitTone(fit: string): "caution" | "conflict" | "grey" {
   switch (fit) {
     case "Strong fit":
-      return "good";
+      return "grey";
     case "Moderate fit":
     case "Stretch fit":
-      return "warn";
+      return "caution";
     case "Poor fit":
       return "conflict";
     default:
@@ -559,11 +561,10 @@ export const REVIEWERS: { code: string; name: string; note: string; rates: boole
     note: "Overpromises, missed strengths, strategic fit, voice and resources; it does not rate the criteria." },
 ];
 
-/** An evaluator's rating in words (PW25): Outstanding and Good in green, Marginal amber, Unacceptable red, the rest grey. */
-export function ratingTone(rating: string): "good" | "warn" | "conflict" | "grey" {
+/** An evaluator's rating in words (PW25; layout v2, WV17): Marginal at risk in orange, Unacceptable red, the rest grey. */
+export function ratingTone(rating: string): "caution" | "conflict" | "grey" {
   const word = rating.trim().toLowerCase().split(/[\s,;:(]/)[0];
-  if (word === "outstanding" || word === "good") return "good";
-  if (word === "marginal") return "warn";
+  if (word === "marginal") return "caution";
   if (word === "unacceptable") return "conflict";
   return "grey";
 }
@@ -597,8 +598,9 @@ export function changeWord(state: string): string {
   return state === "proposed" ? "to decide" : state;
 }
 
-export function changeTone(state: string): "good" | "warn" | "grey" {
-  return state === "proposed" ? "warn" : state === "rejected" ? "grey" : "good";
+/** A change's state (WV17): one still to decide waits on the owner, in yellow; a decided one is quiet. */
+export function changeTone(state: string): "accent" | "grey" {
+  return state === "proposed" ? "accent" : "grey";
 }
 
 // ------------------------------------------------------------------- the Submit gate (phase 9b)
