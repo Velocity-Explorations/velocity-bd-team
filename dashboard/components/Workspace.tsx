@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 import {
   Check,
   ChevronRight,
@@ -23,6 +23,8 @@ import {
   retryStepAction,
   setCollaboratorsAction,
 } from "@/app/actions";
+import { HeaderActions, type HeaderAction } from "@/components/HeaderActions";
+import { Notice } from "@/components/Notice";
 import { PersonName } from "@/components/PersonName";
 import { PortalLogo } from "@/components/PortalLogo";
 import {
@@ -43,18 +45,19 @@ import {
 import { formatDue, formatTime, isoNow, localDay, localInput } from "@/lib/format";
 import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
-import { GATE_PLACES, gateRowsAfter, gateStateWords, gateTags, trackGates, type GateTag } from "@/lib/stages";
+import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag } from "@/lib/stages";
 import {
   actionsFor,
   approveLabel,
   changeCounts,
   checklistProgress,
-  decisionChoices,
   driveFolderPath,
   expectedDefault,
   factsFormat,
   gateResult,
+  headerChoices,
   locked,
+  materialMenu,
   money,
   openChangesReason,
   openChecklistItems,
@@ -66,11 +69,11 @@ import {
   STAGES,
   stateTone,
   stateWord,
+  statusTag,
   stepInfo,
   STEPS,
-  stepTitle,
   type ChangeRow,
-  type DecisionChoice,
+  type GateResult,
   type StepRow,
   type Viewer,
 } from "@/lib/workspace";
@@ -82,8 +85,7 @@ export type Library = { groups: { title: string; items: { id: string; label: str
 
 const STOPPED: Record<string, string> = { no_go: "No-go", submitted: "Submitted", closed: "Closed" };
 
-/** The card's badge in the app's badge tones until the card's own header and its status tag land (PRO-932). */
-const BADGE_TONES = { accent: "warn", working: "grey", conflict: "conflict", grey: "grey" } as const;
+
 
 /**
  * The workspace header (PW1, PW19, PW24; layout v2, WV2 and WV3): the logo, the breadcrumb with the stage, the title,
@@ -521,20 +523,18 @@ function ChecklistBlock({ checklist, label, tz, today }: { checklist: ChecklistR
 }
 
 /**
- * What a ready step's decisions need: the choices this viewer has, the step's saved content, why Approve waits (Reviews
+ * What a ready step's decisions need: the step's saved content, the changes made on it, why Approve waits (Reviews
  * until every change is decided, PW12; Final checks until the final version is Ready, PW13), and the result date's default.
  */
-function decisionInputs({ call, pursuit, row, steps, changes, scan, can }: {
+function decisionInputs({ call, pursuit, row, steps, changes, scan }: {
   call: WorkspaceCall;
   pursuit: PursuitRow;
   row: StepRow;
   steps: StepRow[];
   changes: ChangeRow[];
   scan: ScanRow | null;
-  can: Can;
 }) {
   const content = parseJson<Record<string, unknown>>(row.content, {});
-  const choices = decisionChoices(actionsFor(row, { pursuitState: pursuit.state, decide: can.decide }));
   const mine = changes.filter((c) => c.step_id === row.id);
   const waiting = row.step === "reviews" ? openChangesReason(changeCounts(mine).proposed) : row.step === "final" ? finalGate(scan) : null;
   const discovery = steps.filter((s) => s.step === "discovery" && s.content).at(-1);
@@ -543,137 +543,175 @@ function decisionInputs({ call, pursuit, row, steps, changes, scan, can }: {
     discovery: parseJson<{ result_expected?: { date?: string | null; source?: string | null } }>(discovery?.content, {}).result_expected ?? null,
     due: call.due_date,
   });
-  return { content, choices, mine, waiting, expected };
+  return { content, mine, waiting, expected };
 }
 
-/** A ready step's decisions (PW4, PW10, PW14), in decisionChoices' order, in the step's card only (layout v2, WV8). */
-function StepDecisions({ call, row, content, waiting, expected, tz, choices, extra }: {
+/**
+ * The header's decisions (PW4, PW10, PW14; layout v2, WV12), in decisionChoices' order: the primary choice filled in the
+ * approve green (Approve and continue, Go, Mark submitted), then Go with conditions and Ask for changes as outline
+ * buttons that open their forms under the header, Check again where Final checks waits, and Add material or stop.
+ * Mark submitted and Alignment's Approve open their fields under the header too. The forms post as before.
+ */
+function headerActions({ call, pursuit, row, content, waiting, expected, tz, can, checking }: {
   call: WorkspaceCall;
+  pursuit: PursuitRow;
   row: StepRow;
   content: Record<string, unknown>;
   waiting: string | null;
   expected: { date: string; note: string };
   tz: string;
-  choices: DecisionChoice[];
-  extra?: ReactNode;   // the panel's Check again, after the gate's choices
-}) {
+  can: Can;
+  checking: string | null;
+}): HeaderAction[] {
+  const acts = actionsFor(row, { pursuitState: pursuit.state, decide: can.decide });
   const conditions = Array.isArray(content.conditions) ? content.conditions.map(String).join("\n") : "";
-  const submit = (
-    <form action={markSubmittedAction} className="ws-submit-form">
-      <Fields callId={call.id} row={row} />
-      <input type="hidden" name="expected_call" value={call.human_status ?? ""} />
-      <input type="hidden" name="default_result_by" value={expected.date} />
-      <input type="hidden" name="result_source" value={expected.note} />
-      <div className="ws-submit-fields">
-        <label className="field">
-          <span className="field-label">Confirmation number from {call.portal}</span>
-          <input type="text" name="confirmation" maxLength={200} />
-        </label>
-        <label className="field">
-          <span className="field-label">Submitted at</span>
-          <input type="datetime-local" name="submitted_at" required defaultValue={localInput(isoNow(), tz)} />
-        </label>
-        <label className="field">
-          <span className="field-label">Result expected by</span>
-          <input type="date" name="result_by" required defaultValue={expected.date} />
-          {expected.note ? <span className="hint">{expected.note}</span> : null}
-        </label>
-      </div>
-      <p className="hint">
-        Mark submitted ends the workflow: the proposal waits in Proposals, Submitted and waiting, until its result is
-        recorded, and the call is recorded as Submitted.
-      </p>
-      <button type="submit" className="btn-primary fn-approve"><Send aria-hidden="true" />Mark submitted</button>
+  const actions: HeaderAction[] = [];
+  for (const choice of headerChoices(acts)) {
+    if (choice === "submit") {
+      actions.push({
+        kind: "toggle", key: "submit", className: "btn ws-go", label: <><Send aria-hidden="true" />Mark submitted</>,
+        panel: (
+          <form action={markSubmittedAction} className="ws-submit-form">
+            <Fields callId={call.id} row={row} />
+            <input type="hidden" name="expected_call" value={call.human_status ?? ""} />
+            <input type="hidden" name="default_result_by" value={expected.date} />
+            <input type="hidden" name="result_source" value={expected.note} />
+            <div className="ws-submit-fields">
+              <label className="field">
+                <span className="field-label">Confirmation number from {call.portal}</span>
+                <input type="text" name="confirmation" maxLength={200} />
+              </label>
+              <label className="field">
+                <span className="field-label">Submitted at</span>
+                <input type="datetime-local" name="submitted_at" required defaultValue={localInput(isoNow(), tz)} />
+              </label>
+              <label className="field">
+                <span className="field-label">Result expected by</span>
+                <input type="date" name="result_by" required defaultValue={expected.date} />
+                {expected.note ? <span className="hint">{expected.note}</span> : null}
+              </label>
+            </div>
+            <p className="hint">
+              Mark submitted ends the workflow: the proposal waits in Proposals, Submitted and waiting, until its result is
+              recorded, and the call is recorded as Submitted.
+            </p>
+            <button type="submit" className="btn ws-go"><Send aria-hidden="true" />Mark submitted</button>
+          </form>
+        ),
+      });
+    } else if (choice === "approve" && row.step === "alignment") {
+      actions.push({
+        kind: "toggle", key: "approve", className: "btn ws-go", label: <><Check aria-hidden="true" />{approveLabel(row.step)}</>,
+        disabled: Boolean(waiting), title: waiting ?? undefined,
+        panel: (
+          <form action={approveStepAction} className="ws-approve-direction">
+            <Fields callId={call.id} row={row} />
+            <DirectionChoice content={content} />
+            <button type="submit" className="btn ws-go"><Check aria-hidden="true" />{approveLabel(row.step)}</button>
+          </form>
+        ),
+      });
+    } else if (choice === "approve" || choice === "go") {
+      actions.push({
+        kind: "node", key: choice,
+        node: (
+          <form action={approveStepAction}>
+            <Fields callId={call.id} row={row} />
+            {choice === "go" ? <input type="hidden" name="decision" value="go" /> : null}
+            <button type="submit" className="btn ws-go" disabled={Boolean(waiting)} title={waiting ?? undefined}>
+              <Check aria-hidden="true" />{choice === "go" ? "Go" : approveLabel(row.step)}
+            </button>
+          </form>
+        ),
+      });
+    } else if (choice === "go_with_conditions") {
+      actions.push({
+        kind: "toggle", key: "conditions", className: "btn ws-outline", label: "Go with conditions",
+        panel: (
+          <form action={approveStepAction} className="ws-more-form">
+            <Fields callId={call.id} row={row} />
+            <input type="hidden" name="decision" value="go_with_conditions" />
+            <label className="field">
+              <span className="field-label">Conditions, one per line. Each becomes a checklist item you own.</span>
+              <textarea name="conditions" rows={3} required maxLength={2000} defaultValue={conditions} />
+            </label>
+            <button type="submit" className="btn ws-go">Go with conditions</button>
+          </form>
+        ),
+      });
+    } else if (choice === "ask_changes") {
+      actions.push({
+        kind: "toggle", key: "ask", className: "btn ws-outline", label: <><MessageSquare aria-hidden="true" />Ask for changes</>,
+        panel: (
+          <form action={askChangesAction} className="ws-more-form">
+            <Fields callId={call.id} row={row} />
+            <label className="field">
+              <span className="field-label">What to change. The Writer redoes the step with your note.</span>
+              <textarea name="note" rows={3} required maxLength={2000} />
+            </label>
+            <button type="submit" className="btn ws-outline">Send the note</button>
+          </form>
+        ),
+      });
+    }
+  }
+  if (row.step === "final" && waiting && can.contribute && pursuit.state === "working") {
+    actions.push({
+      kind: "node", key: "check",
+      node: (
+        <form action={checkAgainAction}>
+          <Fields callId={call.id} row={row} />
+          <button type="submit" className="btn ws-outline" disabled={checking === "queued" || checking === "working"}>
+            <RefreshCw aria-hidden="true" />Check again
+          </button>
+        </form>
+      ),
+    });
+  }
+  const menu = materialMenu(acts, { contribute: can.contribute, pursuitState: pursuit.state });
+  if (menu) actions.push({ kind: "node", key: "menu", node: <MaterialMenu callId={call.id} row={row} menu={menu} /> });
+  return actions;
+}
+
+/** Add material or stop (WV12, B4): the app's menu with Add material for anyone working on the draft, and the stop the
+ *  step allows its owner (Stop here, no-go) or the gate's No-go, each a form that opens inside it. */
+function MaterialMenu({ callId, row, menu }: { callId: string; row: StepRow; menu: NonNullable<ReturnType<typeof materialMenu>> }) {
+  const material = (
+    <form action={addMaterialAction} className="ws-more-form">
+      <Fields callId={callId} row={row} />
+      <label className="field">
+        <span className="field-label">A note, or a link to a page or file</span>
+        <textarea name="material" rows={3} required maxLength={2000} />
+      </label>
+      <p className="hint">The Writer reads it from the next step on. Files go in the draft&apos;s Drive folder once Drive is set up.</p>
+      <button type="submit" className="btn ws-outline">Add material</button>
     </form>
   );
-  const approve = (
-    <form action={approveStepAction} className={row.step === "alignment" ? "ws-approve-direction" : undefined}>
-      <Fields callId={call.id} row={row} />
-      {row.step === "alignment" ? <DirectionChoice content={content} /> : null}
-      <button type="submit" className="btn-primary fn-approve" disabled={Boolean(waiting)} title={waiting ?? undefined}>
-        <Check aria-hidden="true" />{approveLabel(row.step)}
-      </button>
+  const stop = (gate: boolean) => (
+    <form action={noGoAction} className="ws-more-form">
+      <Fields callId={callId} row={row} />
+      <label className="field">
+        <span className="field-label">The reason, and what would change the answer</span>
+        <textarea name="note" rows={3} required maxLength={2000} />
+      </label>
+      <p className="hint">{gate ? "The call is marked Not relevant with your reason." : "The draft stops and the call is marked Not relevant with your reason."}</p>
+      <button type="submit" className="btn btn-destructive">{gate ? "Record the no-go" : "Stop here, no-go"}</button>
     </form>
   );
-  const parts: Record<DecisionChoice, ReactNode> = {
-    submit,
-    approve,
-    go: (
-      <form action={approveStepAction}>
-        <Fields callId={call.id} row={row} />
-        <input type="hidden" name="decision" value="go" />
-        <button type="submit" className="btn-primary fn-approve"><Check aria-hidden="true" />Go</button>
-      </form>
-    ),
-    go_with_conditions: (
-      <details className="ws-more">
-        <summary className="btn fn-approve">Go with conditions</summary>
-        <form action={approveStepAction} className="ws-more-form">
-          <Fields callId={call.id} row={row} />
-          <input type="hidden" name="decision" value="go_with_conditions" />
-          <label className="field">
-            <span className="field-label">Conditions, one per line</span>
-            <textarea name="conditions" rows={3} required maxLength={2000} defaultValue={conditions} />
-          </label>
-          <p className="hint">Each condition becomes a checklist item you own.</p>
-          <button type="submit" className="btn-primary fn-approve">Go with conditions</button>
-        </form>
-      </details>
-    ),
-    no_go: (
-      <details className="ws-more">
-        <summary className="btn btn-destructive"><CircleX aria-hidden="true" />No-go</summary>
-        <form action={noGoAction} className="ws-more-form">
-          <Fields callId={call.id} row={row} />
-          <label className="field">
-            <span className="field-label">The reason, and what would change the answer</span>
-            <textarea name="note" rows={3} required maxLength={2000} />
-          </label>
-          <p className="hint">The call is marked Not relevant with your reason.</p>
-          <button type="submit" className="btn btn-destructive">Record the no-go</button>
-        </form>
-      </details>
-    ),
-    ask_changes: (
-      <details className="ws-more">
-        <summary className="btn fn-change"><MessageSquare aria-hidden="true" />Ask for changes</summary>
-        <form action={askChangesAction} className="ws-more-form">
-          <Fields callId={call.id} row={row} />
-          <label className="field">
-            <span className="field-label">What to change</span>
-            <textarea name="note" rows={3} required maxLength={2000} />
-          </label>
-          <p className="hint">The Writer redoes the step with your note and its last version.</p>
-          <button type="submit" className="btn fn-change">Ask for changes</button>
-        </form>
-      </details>
-    ),
-    stop_no_go: (
-      <details className="ws-more ws-stop">
-        <summary className="btn btn-destructive"><CircleX aria-hidden="true" />Stop here, no-go</summary>
-        <form action={noGoAction} className="ws-more-form">
-          <Fields callId={call.id} row={row} />
-          <label className="field">
-            <span className="field-label">The reason, and what would change the answer</span>
-            <textarea name="note" rows={3} required maxLength={2000} />
-          </label>
-          <p className="hint">The draft stops and the call is marked Not relevant with your reason.</p>
-          <button type="submit" className="btn btn-destructive">Stop here, no-go</button>
-        </form>
-      </details>
-    ),
-  };
-  const leading = choices.filter((c) => c === "approve" || c === "go" || c === "go_with_conditions" || c === "no_go");
   return (
-    <>
-      {choices.includes("submit") ? parts.submit : null}
-      <div className="ws-actions">
-        {leading.map((c) => <Fragment key={c}>{parts[c]}</Fragment>)}
-        {extra}
-        {choices.includes("ask_changes") ? parts.ask_changes : null}
-        {choices.includes("stop_no_go") ? parts.stop_no_go : null}
+    <details className="menu ws-act-menu">
+      <summary className="btn ws-outline" aria-haspopup="menu"><Paperclip aria-hidden="true" />{menu.label}</summary>
+      <div className="menu-body">
+        {menu.items.length === 1 ? material : menu.items.map((item) => (
+          <details key={item} className={`reason-menu${item === "material" ? "" : " ws-stop"}`}>
+            <summary>
+              {item === "material" ? <><Paperclip aria-hidden="true" />Add material</> : <><CircleX aria-hidden="true" />{item === "no_go" ? "No-go" : "Stop here, no-go"}</>}
+            </summary>
+            {item === "material" ? material : stop(item === "no_go")}
+          </details>
+        ))}
       </div>
-    </>
+    </details>
   );
 }
 
@@ -688,44 +726,64 @@ function Fields({ callId, row }: { callId: string; row: StepRow }) {
   );
 }
 
-/** What a step's state says on its card (PW15, PW19): waiting, working, failed with Retry, budget reached with Raise the cap. */
-function StateNotice({ callId, pursuit, row, can, worker, tz, label }: {
+/** The header's second line, by state (PW15, PW19; layout v2, WV11): Your call and the question for the owner, whom it
+ *  waits on for anyone else, the worker's queue, the reason a step failed with Retry, the cap with Raise the cap, or who
+ *  approved it. */
+function HeaderLine({ callId, pursuit, row, content, waiting, can, worker, label, tz }: {
   callId: string;
   pursuit: PursuitRow;
   row: StepRow;
+  content: Record<string, unknown>;
+  waiting: string | null;
   can: Can;
   worker: { readiness: string; seenAt: string | null };
-  tz: string;
   label: Label;
+  tz: string;
 }) {
   const acts = actionsFor(row, { pursuitState: pursuit.state, decide: can.decide });
   switch (row.state) {
+    case "ready": {
+      if (!can.decide) return <p>Waiting on {label(pursuit.owner)} to decide.</p>;
+      const question = typeof content.question === "string" ? content.question : "Approve it to continue, or ask for changes.";
+      const found = gateRowsAfter(row.step)
+        .map((gate) => ({ gate, result: gateResult(gate, content) }))
+        .filter((g): g is { gate: (typeof g)["gate"]; result: NonNullable<GateResult> } => g.result !== null)
+        .map((g) => gateSentence(g.gate, g.result));
+      return (
+        <>
+          <p><span className="ws-yourcall">Your call:</span> {question}{found.length ? ` ${found.join(" ")}` : ""}</p>
+          {waiting ? <p className="ws-head-wait">{waiting}</p> : null}
+        </>
+      );
+    }
     case "queued":
       return (
-        <p className="ws-notice">
+        <p>
           Waiting for the worker since {formatTime(row.queued_at, tz)}.
           {worker.readiness === "offline" ? ` The worker was last seen ${worker.seenAt ? formatTime(worker.seenAt, tz) : "a while ago"}; the step starts when it is back.` : ""}
           {worker.readiness === "not set up" ? " Drafting is not set up yet: the worker has not run." : ""}
         </p>
       );
     case "working":
-      return <p className="ws-notice tone-info">The Writer is working on this step and asks nothing until it is saved.</p>;
+      return <p>The Writer is working on this step and asks nothing until it is saved.{row.started_at ? ` Started ${formatTime(row.started_at, tz)}.` : ""}</p>;
+    case "approved":
+      return <p>Approved{row.decided_at ? ` ${shortDay(row.decided_at, tz)}` : ""}{row.decided_by ? ` by ${decider(row.decided_by, label)}` : ""}. Read only.</p>;
     case "failed":
       return (
-        <div className="ws-notice tone-conflict">
+        <div className="ws-head-row">
           <p>This step failed: {row.error || "no reason was recorded"}</p>
           {acts.retry ? (
             <form action={retryStepAction}>
               <Fields callId={callId} row={row} />
-              <button type="submit" className="btn fn-change"><RotateCcw aria-hidden="true" />Retry</button>
+              <button type="submit" className="btn ws-outline"><RotateCcw aria-hidden="true" />Retry</button>
             </form>
           ) : row.decision === "retried" ? <p className="meta">Retried by {label(row.decided_by ?? "")}.</p> : null}
         </div>
       );
     case "blocked":
       return (
-        <div className="ws-notice tone-warn">
-          <p>Budget reached: {money(pursuit.cost_usd)} spent of the {money(pursuit.budget_usd)} cap.</p>
+        <div className="ws-head-row">
+          <p>This step would pass the {money(pursuit.budget_usd)} cap. Spent so far: {money(pursuit.cost_usd)}.</p>
           {acts.raiseCap ? (
             <form action={raiseCapAction} className="ws-inline-form">
               <Fields callId={callId} row={row} />
@@ -733,15 +791,15 @@ function StateNotice({ callId, pursuit, row, can, worker, tz, label }: {
                 <span className="field-label">New cap, in dollars</span>
                 <input type="number" name="budget" min={Math.ceil(pursuit.budget_usd) + 1} max={10000} step="1" defaultValue={Math.ceil(pursuit.budget_usd) + 100} required />
               </label>
-              <button type="submit" className="btn fn-change">Raise the cap</button>
+              <button type="submit" className="btn ws-outline">Raise the cap</button>
             </form>
           ) : null}
         </div>
       );
     case "stopped":
-      return <p className="ws-notice">{row.decision === "no_go" ? `Stopped with a no-go: ${row.decision_note ?? ""}` : "Stopped: the draft was closed."}</p>;
+      return <p>{row.decision === "no_go" ? `Stopped with a no-go: ${row.decision_note ?? ""}` : "Stopped: the draft was closed."}</p>;
     default:
-      return null;
+      return <p>{statusTag(stateWord(row, { viewerIsOwner: can.decide, ownerLabel: label(pursuit.owner) })).text}.</p>;
   }
 }
 
@@ -792,8 +850,12 @@ function StepScreen({ call, pursuit, row, steps, checklist, changes, scan, libra
   }
 }
 
-/** The open step's card (PW4): what it is for, its state, the files saved, what the Writer prepared, and Your call. */
-export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, job, library, can, worker, label, tz }: {
+/**
+ * The open step's card (PW4; layout v2, WV11 to WV12): its header, sticky, with the step's name, its state as a tag, the
+ * decisions and the line that goes with them; then what the step is for, the files saved, its own screen, what the
+ * Writer prepared and the full document. An action's error shows in the header, beside what failed.
+ */
+export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, job, library, can, worker, label, tz, error }: {
   call: WorkspaceCall;
   pursuit: PursuitRow;
   row: StepRow;
@@ -807,33 +869,46 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
   worker: { readiness: string; seenAt: string | null };
   label: Label;
   tz: string;
+  error?: string;
 }) {
-  const word = stateWord(row, { viewerIsOwner: can.decide, ownerLabel: label(pursuit.owner) });
+  const tag = statusTag(stateWord(row, { viewerIsOwner: can.decide, ownerLabel: label(pursuit.owner) }));
   // Reviews is approved once every change is decided (PW12); Final checks once the final version is Ready (PW13).
-  const { content, choices, mine, waiting, expected } = decisionInputs({ call, pursuit, row, steps, changes, scan, can });
+  const { content, mine, waiting, expected } = decisionInputs({ call, pursuit, row, steps, changes, scan });
   const shown = row.content !== null || (row.step === "discovery" && row.task_states !== null);
   const files = parseJson<{ name: string; local?: string; word?: string; link?: string }[]>(row.files, []);
   const points = (row.summary ?? "").split("\n").map((line) => line.replace(/^\s*-\s*/, "").trim()).filter(Boolean);
   const document = typeof content.document === "string" ? content.document : "";
-  const question = typeof content.question === "string" ? content.question : "Approve it to continue, or ask for changes.";
-  const working = pursuit.state === "working";
   const checking = jobState(job, scan?.scanned_at ?? null);
   return (
     <section className="ws-card" aria-labelledby="ws-step-title">
-      <div className="ws-band">
+      <div className="ws-step-head">
         <h2 id="ws-step-title">
-          {stepTitle(row.step)}
-          {row.attempt > 1 ? <span className="ws-attempt"> · attempt {row.attempt}</span> : null}
+          {stepInfo(row.step)?.label ?? row.step}
+          {row.attempt > 1 ? <span className="ws-attempt">attempt {row.attempt}</span> : null}
+          <span className={`ws-tag tone-${tag.tone}`}>{tag.text}</span>
         </h2>
-        <span className={`badge tone-${BADGE_TONES[stateTone(word)]}`}>{word}</span>
+        <HeaderActions actions={row.state === "ready" || can.contribute ? headerActions({ call, pursuit, row, content, waiting, expected, tz, can, checking }) : []} />
+        {error ? <div className="ws-head-error"><Notice key={error} tone="conflict">{error}</Notice></div> : null}
+        <div className="ws-head-line">
+          <HeaderLine callId={call.id} pursuit={pursuit} row={row} content={content} waiting={waiting} can={can} worker={worker} label={label} tz={tz} />
+        </div>
       </div>
       <div className="ws-card-body">
-        <p className="ws-purpose">
-          {stepInfo(row.step)?.purpose}
-          {row.state === "working" && row.started_at ? ` Started ${formatTime(row.started_at, tz)}.` : ""}
-        </p>
+        <p className="ws-purpose">{stepInfo(row.step)?.purpose}</p>
         {row.request_note ? <p className="ws-redo">Redone after {label(row.requested_by)} asked: {row.request_note}</p> : null}
-        <StateNotice callId={call.id} pursuit={pursuit} row={row} can={can} worker={worker} tz={tz} label={label} />
+        {row.state === "ready" && row.step === "reviews" ? (
+          <p className="hint">
+            Approving queues Final checks, which puts the changes you accepted or edited into Draft v3; the AI slop check then
+            runs on the final version on its own.
+          </p>
+        ) : null}
+        {row.state === "ready" && row.step === "final" && waiting ? (
+          <p className="hint">
+            Until Drive is set up, the final version is on the scan PC. Check again scans it once more; the result here updates
+            when the worker has run it.
+            {checking === "queued" || checking === "working" ? " A check is waiting for the worker now." : ""}
+          </p>
+        ) : null}
         {files.length ? (
           <ul className="ws-files">
             {files.map((file) => (
@@ -866,58 +941,6 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
           <details className="ws-document">
             <summary>The full document</summary>
             <div className="ws-doc">{document}</div>
-          </details>
-        ) : null}
-        {row.state === "approved" && row.decided_by ? (
-          <p className="meta">
-            Approved by {row.decided_by === "worker (key gates only)" ? "the worker (key gates only)" : label(row.decided_by)}
-            {row.decided_at ? ` on ${formatTime(row.decided_at, tz)}` : ""}
-            {row.decision_note ? `: ${row.decision_note}` : ""}
-          </p>
-        ) : null}
-        {row.state === "ready" ? (
-          <div className="ws-call">
-            <p className="ws-call-label">Your call</p>
-            <p className="ws-question">{question}</p>
-            {!can.decide ? <p className="hint">Waiting on {label(pursuit.owner)}, the owner, to decide this step.</p> : null}
-            {can.decide && waiting ? <p className="hint ws-waiting">{waiting}</p> : null}
-            {row.step === "reviews" ? (
-              <p className="hint">
-                Approving queues Final checks, which puts the changes you accepted or edited into Draft v3; the AI slop check
-                then runs on the final version on its own.
-              </p>
-            ) : null}
-            {row.step === "final" && waiting ? (
-              <p className="hint">
-                Until Drive is set up, the final version is on the scan PC. Check again scans it once more; the result here
-                updates when the worker has run it.
-                {checking === "queued" || checking === "working" ? " A check is waiting for the worker now." : ""}
-              </p>
-            ) : null}
-            <StepDecisions call={call} row={row} content={content} waiting={waiting} expected={expected} tz={tz}
-              choices={choices}
-              extra={row.step === "final" && waiting && can.contribute && working ? (
-                <form action={checkAgainAction}>
-                  <Fields callId={call.id} row={row} />
-                  <button type="submit" className="btn fn-change" disabled={checking === "queued" || checking === "working"}>
-                    <RefreshCw aria-hidden="true" />Check again
-                  </button>
-                </form>
-              ) : null} />
-          </div>
-        ) : null}
-        {can.contribute && working ? (
-          <details className="ws-more ws-material">
-            <summary className="btn fn-change"><Paperclip aria-hidden="true" />Add material</summary>
-            <form action={addMaterialAction} className="ws-more-form">
-              <Fields callId={call.id} row={row} />
-              <label className="field">
-                <span className="field-label">A note, or a link to a page or file</span>
-                <textarea name="material" rows={3} required maxLength={2000} />
-              </label>
-              <p className="hint">The Writer reads it from the next step on. Files go in the draft&apos;s Drive folder once Drive is set up.</p>
-              <button type="submit" className="btn fn-change">Add material</button>
-            </form>
           </details>
         ) : null}
       </div>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  BLOCKER_MAX, GATE_PLACES, gateRowsAfter, gatesOfStage, gateTags, isStage, nextStage, nextStageLabel, REVIEW_STAGES, stageCounts, stageLabel,
+  BLOCKER_MAX, GATE_PLACES, gateRowsAfter, gateSentence, gatesOfStage, gateTags, isStage, nextStage, nextStageLabel, REVIEW_STAGES, stageCounts, stageLabel,
   stageTrack, trackGates,
 } from "./stages.ts";
 
@@ -86,4 +86,14 @@ test("Home counts the drafts at each stage, in the gates' order, Not started fir
     { key: "white_glove", label: "White glove", count: 1 },
   ]);
   assert.deepEqual(stageCounts([]), []);
+});
+
+test("Your call adds what the step's gate found, in one sentence (WV11)", () => {
+  assert.equal(gateSentence("pink", { word: "passed", unread: false }), "The Pink team passed it.");
+  assert.equal(gateSentence("pink", { word: "3 gaps", unread: false }), "The Pink team found 3 gaps.");
+  assert.equal(gateSentence("blue", { word: "1 theme cut", unread: false }), "The Blue team found 1 theme cut.");
+  assert.equal(gateSentence("gold", { word: "fix first", unread: false }), "The Gold team recommends fix first.");
+  assert.equal(gateSentence("gold", { word: "submit", unread: false }), "The Gold team recommends submit.");
+  assert.equal(gateSentence("white_glove", { word: "2 to fix", unread: false }), "The White glove found 2 to fix.");
+  assert.equal(gateSentence("red", { word: "read the review", unread: true }), "Read the Red team's review.");
 });
