@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="../../handoff/design/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<title>Proposal workspace, layout v2</title>
+<style>
+@font-face { font-family: 'Inter Tight'; src: url('fonts/InterTight-400.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Inter Tight'; src: url('fonts/InterTight-600.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: 'Inter Tight'; src: url('fonts/InterTight-700.woff2') format('woff2'); font-weight: 700; }
+@font-face { font-family: 'Chakra Petch'; src: url('fonts/ChakraPetch-500.woff2') format('woff2'); font-weight: 500; }
+@font-face { font-family: 'Chakra Petch'; src: url('fonts/ChakraPetch-600.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: 'Chakra Petch'; src: url('fonts/ChakraPetch-700.woff2') format('woff2'); font-weight: 700; }
+html, body { margin: 0; background: #1E1E1E; }
+a { color: #F5F5F5; } a:hover { color: #FFCB03; }
+button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 2px solid #FFCB03; outline-offset: 2px; }
+.h { font-family: 'Inter Tight', sans-serif; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.lbl { font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+.rail summary { list-style: none; cursor: pointer; }
+.rail summary::-webkit-details-marker { display: none; }
+.rail details[open] .chev { transform: rotate(90deg); }
+.chev { transition: transform 120ms ease-out; }
+.row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 34px; padding: 0 10px; border-radius: 4px; font-size: 14px; color: #F5F5F5; text-decoration: none; }
+.row:hover { background: #2E2E2E; color: #F5F5F5; }
+.row.dim { color: #959595; }
+.row.open { background: #2E2E2E; box-shadow: inset 2px 0 0 #FFCB03; }
+.row2 { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 1px; align-items: center; padding: 7px 10px; border-radius: 4px; font-size: 14px; color: #F5F5F5; text-decoration: none; }
+.row2:hover { background: #2E2E2E; color: #F5F5F5; }
+.row2.dim > span:nth-child(2) { color: #BEBEBE; }
+.row2.open { background: #2E2E2E; box-shadow: inset 2px 0 0 #FFCB03; }
+.meta { grid-column: 2 / 4; font-size: 12px; line-height: 1.4; color: #959595; display: none; }
+.row2:hover .meta, .row2:focus-visible .meta, .row2.open .meta, .row2.live .meta { display: block; }
+.gates { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.g { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: #BEBEBE; white-space: nowrap; }
+.review summary { list-style: none; }
+.review summary::-webkit-details-marker { display: none; }
+.review summary:hover .rv-toggle { color: #FFCB03; }
+.review .rv-hide { display: none; }
+.review[open] .rv-show { display: none; }
+.review[open] .rv-hide { display: inline; }
+.review[open] .rv-toggle svg { transform: rotate(-90deg) !important; }
+.review summary:focus-visible { outline: 2px solid #FFCB03; outline-offset: 2px; }
+.num { font-family: 'Chakra Petch', sans-serif; font-size: 12px; color: #959595; text-align: right; }
+.word { font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #959595; }
+.dia { display: inline-block; width: 8px; height: 8px; transform: rotate(45deg); flex-shrink: 0; }
+.dia.o { width: 7px; height: 7px; background: transparent !important; border: 1px solid currentColor; }
+@keyframes slide { from { background-position: 0 0; } to { background-position: 40px 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; display: flex; flex-direction: column; background: #1E1E1E; color: #F5F5F5; font-family: 'Inter Tight', Arial, sans-serif;">
+
+<!-- TOP BAR (unchanged app chrome) -->
+<nav aria-label="Main" style="display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 28px; border-bottom: 2px solid #333333; background: #1A1A1A; flex-wrap: wrap;">
+<span style="display: inline-flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 15px;"><img src="assets/velocity-mark-white.png" alt="" style="height: 20px; width: auto;">BD Team</span>
+<a href="#" style="font-size: 14px; color: #BEBEBE; text-decoration: none;">Home</a>
+<a href="#" style="font-size: 14px; color: #BEBEBE; text-decoration: none;">Calls <span style="font-family: 'Chakra Petch', sans-serif; font-size: 11px; padding: 1px 5px; background: #FFCB03; color: #1E1E1E; border-radius: 3px;">56</span></a>
+<a href="#" aria-current="page" style="font-size: 14px; font-weight: 600; text-decoration: none; padding: 17px 0; border-bottom: 2px solid #FFCB03;">Proposals <span style="font-family: 'Chakra Petch', sans-serif; font-size: 11px; padding: 1px 5px; background: #FFCB03; color: #1E1E1E; border-radius: 3px;">3</span></a>
+<a href="#" style="font-size: 14px; color: #BEBEBE; text-decoration: none;">Automation</a>
+<span style="flex: 1;"></span>
+<span style="font-size: 14px; color: #BEBEBE;">David Wood</span>
+</nav>
+
+<main style="flex: 1; width: 100%; max-width: 2200px; margin: 0 auto; padding: 20px 28px 40px; box-sizing: border-box;">
+
+<!-- HEADER: what the proposal is. No progress here: the step list owns progress -->
+<header style="display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid #333333;">
+<div style="flex: 1 1 640px; min-width: 0; max-width: 1400px;">
+<nav aria-label="Breadcrumb" style="font-size: 13px; color: #BEBEBE;"><a href="#" style="color: #BEBEBE;">Proposals</a> <span aria-hidden="true">/</span> {{ crumb }}</nav>
+<h1 style="margin: 6px 0 0; font-size: 24px; font-weight: 700; line-height: 1.2;">SAMPLE-001 An Example Topic Title, Long Enough to Show How a Two-Line Heading Wraps in the Header</h1>
+<p style="margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: #BEBEBE;">
+<span>DSIP / SBIR or STTR technical volume</span>
+<span>Due <strong style="color: #F5F5F5;">Jan 6, 2027</strong>, 29 days left</span>
+<span>Owner: David Wood</span>
+<a href="#" title="Open the proposal's folder in Google Drive" style="display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: #BEBEBE; text-decoration: none;"><img src="assets/logos/google-drive.png" alt="" style="width: 16px; height: auto; flex-shrink: 0;"><span style="color: #959595;">Google Drive</span><span aria-hidden="true" style="color: #757575;">/</span><span style="color: #959595;">02 Submissions</span><span aria-hidden="true" style="color: #757575;">/</span><span style="color: #F5F5F5; text-decoration: underline; text-underline-offset: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">2026-11-10_dsip_sample-001-example-topic</span></a>
+</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px;">
+<button type="button" style="height: 32px; padding: 0 12px; background: #262626; border: 1px solid #434343; border-radius: 4px; color: #F5F5F5; font: inherit; font-size: 13px; cursor: pointer;">People</button>
+<button type="button" style="height: 32px; padding: 0 12px; background: #262626; border: 1px solid #434343; border-radius: 4px; color: #F5F5F5; font: inherit; font-size: 13px; cursor: pointer;">History</button>
+</div>
+</header>
+
+<!-- BODY: progress rail + open step -->
+<div style="display: flex; flex-wrap: wrap; gap: 20px; margin-top: 20px; align-items: flex-start;">
+
+<!-- RAIL: the ONE place for progress and navigation. Sticky, so it never scrolls away -->
+<nav class="rail" aria-label="Progress and steps" style="position: sticky; top: 16px; flex: 0 0 480px; max-width: 100%; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 16px 10px 12px; background: linear-gradient(135deg, #2C2C2C 0%, #262626 45%, #212121 100%); border: 1px solid #333333; border-radius: 6px;">
+
+<!-- Progress summary: one track. Each stage is a column: its name, a bar that fills as its steps finish, and its color team gates under it -->
+<div style="padding: 0 10px 16px; border-bottom: 1px solid #333333; margin-bottom: 6px;">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;"><span class="lbl" style="color: #BEBEBE;">Progress</span><span style="font-size: 13px;">{{ stepCount }}</span></div>
+<ol aria-label="Stages. Diamonds are the color team gates: filled passed, hollow still to come. Black hat and Green team are not built yet." title="Diamonds: color team gates. Filled passed, hollow still to come. Black hat and Green team are not built yet." style="list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1.25fr 0.8fr; column-gap: 6px;">
+<li>
+<span style="display: block; font-size: 12px; color: #BEBEBE;">Qualify</span>
+<span aria-hidden="true" style="display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: #BEBEBE;"></span>
+<span class="gates"><span class="g"><span class="dia" style="background: #7ECCFF;"></span>Blue</span><span class="g"><span class="dia" style="background: #F5F5F5;"></span>Go</span></span>
+</li>
+<li>
+<span style="{{ planLabel }}">Plan</span>
+<span aria-hidden="true" style="display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: #434343; overflow: hidden;"><span style="{{ planBar }}"></span></span>
+<span class="gates"><span class="g"><span class="{{ pinkDiaClass }}" style="background: #F49AC2; color: #F49AC2;"></span>Pink</span></span>
+</li>
+<li>
+<span style="{{ draftLabel }}">Draft</span>
+<span aria-hidden="true" style="display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: #434343; overflow: hidden;"><span style="{{ draftBar }}"></span></span>
+</li>
+<li>
+<span style="display: block; font-size: 12px; color: #BEBEBE;">Review</span>
+<span aria-hidden="true" style="display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: #434343;"></span>
+<span class="gates"><span class="g"><span class="dia o" style="color: #FF7B72;"></span>Red</span><span class="g"><span class="dia o" style="color: #FFCB03;"></span>Gold</span></span>
+</li>
+<li>
+<span style="display: block; font-size: 12px; color: #BEBEBE;">Finalize</span>
+<span aria-hidden="true" style="display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: #434343;"></span>
+<span class="gates"><span class="g"><span class="dia o" style="color: #F5F5F5;"></span>White glove</span></span>
+</li>
+<li>
+<span style="display: block; font-size: 12px; color: #BEBEBE;">Submit</span>
+<span aria-hidden="true" style="display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: #434343;"></span>
+<span class="gates"><span class="g">Jan 6</span></span>
+</li>
+</ol>
+</div>
+
+<!-- Steps: each row has its state and one line of detail (who, when, or the target date) -->
+<details>
+<summary style="display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 40px; padding: 0 10px; border-radius: 4px;">
+<svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#BEBEBE" stroke-width="1.5" aria-hidden="true"><path d="M3 1.5L6.5 5 3 8.5"></path></svg>
+<span><span class="lbl" style="color: #BEBEBE;">Qualify</span></span>
+<span style="font-size: 12.5px; color: #959595;">done Nov 10</span>
+</summary>
+<div style="padding: 2px 0 8px;">
+<a class="row2 dim" href="#"><span class="num">1</span><span>Discovery</span><span class="word">done</span><span class="meta">Approved Nov 9 by David Wood. 6 files found</span></a>
+<a class="row2 dim" href="#"><span class="num">2</span><span>Opportunity summary</span><span class="word">done</span><span class="meta">Approved Nov 9 by David Wood</span></a>
+<a class="row2 dim" href="#"><span class="num">3</span><span>Alignment</span><span class="word">done</span><span class="meta">Approved Nov 10. Direction: lead with the sample product</span></a>
+<a class="row2 dim" href="#"><span class="dia" aria-hidden="true" style="justify-self: end; background: #7ECCFF;"></span><span>Blue team review</span><span class="word">passed</span><span class="meta">Kept 3 win themes, cut 1</span></a>
+<a class="row2 dim" href="#"><span class="num">4</span><span>Requirements and checklist</span><span class="word">done</span><span class="meta">38 requirements, 45 checklist items</span></a>
+<a class="row2 dim" href="#"><span class="dia" aria-hidden="true" style="justify-self: end; background: #F5F5F5;"></span><span>Go or no-go</span><span class="word">passed</span><span class="meta">Go, Nov 10. Moderate fit, with one condition</span></a>
+</div>
+</details>
+
+<details open="open">
+<summary style="display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 40px; padding: 0 10px; border-radius: 4px;">
+<svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#BEBEBE" stroke-width="1.5" aria-hidden="true"><path d="M3 1.5L6.5 5 3 8.5"></path></svg>
+<span><span class="lbl" style="{{ planHeadColor }}">Plan</span></span>
+<span style="{{ planWhenStyle }}">{{ planWhen }}</span>
+</summary>
+<div style="padding: 2px 0 8px;">
+<a class="{{ outlineRowClass }}" href="#" onClick="{{ openOutline }}"><span class="num" style="color: #F5F5F5;">5</span><span style="font-weight: 600;">Outline</span><span class="word" style="{{ outlineWordStyle }}">{{ outlineWord }}</span><span class="meta" style="color: #BEBEBE;">{{ outlineMeta }}</span></a>
+<span class="row2" style="{{ pinkRowStyle }}"><span class="{{ pinkDiaClass }}" aria-hidden="true" style="justify-self: end; background: #F49AC2; color: #F49AC2;"></span><span>Pink team review</span><span class="word">{{ pinkRailWord }}</span><span class="meta">{{ pinkMeta }}</span></span>
+</div>
+</details>
+
+<details open="{{ draftOpen }}">
+<summary style="display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 40px; padding: 0 10px; border-radius: 4px;">
+<svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#959595" stroke-width="1.5" aria-hidden="true"><path d="M3 1.5L6.5 5 3 8.5"></path></svg>
+<span><span class="lbl" style="{{ draftHeadColor }}">Draft</span></span>
+<span style="font-size: 12.5px; color: #959595;">target Dec 18</span>
+</summary>
+<div style="padding: 2px 0 8px;">
+<sc-if value="{{ building }}" hint-placeholder-val="{{ false }}">
+<a class="{{ draftRowClass }} live" href="#" onClick="{{ openDraft }}"><span class="num" style="color: #F5F5F5;">6</span><span style="font-weight: 600;">First draft</span><span class="word" style="color: #DADADA;">working</span><span class="meta" style="color: #BEBEBE;">{{ draftMeta }}</span></a>
+<div aria-hidden="true" style="margin: 0 10px 6px 40px; height: 4px; background: #3A3A3A; border-radius: 2px; overflow: hidden;"><span style="{{ pctBar }}"></span></div>
+</sc-if>
+<sc-if value="{{ notBuilding }}" hint-placeholder-val="{{ true }}">
+<span class="row2 dim"><span class="num">6</span><span>First draft</span><span class="word">not started</span><span class="meta">Target Dec 15. Three volume writers</span></span>
+</sc-if>
+<span class="row2 dim"><span class="num">7</span><span>Compliance check</span><span class="word">not started</span><span class="meta">Target Dec 18</span></span>
+</div>
+</details>
+
+<details>
+<summary style="display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 40px; padding: 0 10px; border-radius: 4px;">
+<svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#959595" stroke-width="1.5" aria-hidden="true"><path d="M3 1.5L6.5 5 3 8.5"></path></svg>
+<span><span class="lbl" style="color: #BEBEBE;">Review</span></span>
+<span style="font-size: 12.5px; color: #959595;">target Dec 28</span>
+</summary>
+<div style="padding: 2px 0 8px;">
+<span class="row2 dim"><span class="num">8</span><span>Reviews</span><span class="word">not started</span><span class="meta">Target Dec 28. Evaluators, then leadership</span></span>
+<span class="row2 dim"><span class="dia o" aria-hidden="true" style="justify-self: end; color: #FF7B72;"></span><span>Red team scoring</span><span class="word"></span><span class="meta">Scores the draft on the solicitation's own factors</span></span>
+<span class="row2 dim"><span class="dia o" aria-hidden="true" style="justify-self: end; color: #FFCB03;"></span><span>Gold team decision</span><span class="word"></span><span class="meta">Submit, fix first or no-bid</span></span>
+</div>
+</details>
+
+<details>
+<summary style="display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 40px; padding: 0 10px; border-radius: 4px;">
+<svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#959595" stroke-width="1.5" aria-hidden="true"><path d="M3 1.5L6.5 5 3 8.5"></path></svg>
+<span><span class="lbl" style="color: #BEBEBE;">Finalize</span></span>
+<span style="font-size: 12.5px; color: #959595;">target Jan 2</span>
+</summary>
+<div style="padding: 2px 0 8px;">
+<span class="row2 dim"><span class="num">9</span><span>Final checks</span><span class="word">not started</span><span class="meta">Target Jan 2. Format, page count, every checklist item</span></span>
+<span class="row2 dim"><span class="dia o" aria-hidden="true" style="justify-self: end; color: #F5F5F5;"></span><span>White glove review</span><span class="word"></span><span class="meta">Last read before submission</span></span>
+</div>
+</details>
+
+<details>
+<summary style="display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 40px; padding: 0 10px; border-radius: 4px;">
+<svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#959595" stroke-width="1.5" aria-hidden="true"><path d="M3 1.5L6.5 5 3 8.5"></path></svg>
+<span><span class="lbl" style="color: #BEBEBE;">Submit</span></span>
+<span style="font-size: 12.5px; color: #BEBEBE;">due Jan 6</span>
+</summary>
+<div style="padding: 2px 0 8px;">
+<span class="row2 dim"><span class="dia o" aria-hidden="true" style="justify-self: end; color: #959595;"></span><span>Mark submitted</span><span class="word">not started</span><span class="meta">With the DSIP confirmation number</span></span>
+</div>
+</details>
+
+<!-- Submission checklist: what people still owe, always in view -->
+<div style="margin-top: 8px; padding: 14px 10px 4px; border-top: 1px solid #333333;">
+<div style="display: flex; justify-content: space-between; align-items: baseline;"><span class="lbl" style="color: #BEBEBE;">Submission checklist</span><span style="font-size: 13px;">1 of 45</span></div>
+<div aria-hidden="true" style="height: 4px; margin-top: 8px; background: #434343; border-radius: 2px;"><span style="display: block; width: 2.2%; height: 100%; background: #BEBEBE;"></span></div>
+<ul style="list-style: none; margin: 10px 0 0; padding: 0;">
+<li style="display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #333333; font-size: 13px;"><span>Letter of support</span><span style="color: #FAB36D; white-space: nowrap;">due Nov 24, late</span></li>
+<li style="display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #333333; font-size: 13px;"><span>Cost volume worksheet</span><span style="color: #FAB36D; white-space: nowrap;">due Nov 24, late</span></li>
+<li style="display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 13px;"><span>Key personnel bios</span><span style="color: #959595; white-space: nowrap;">David Wood</span></li>
+</ul>
+<a href="#" style="display: inline-flex; align-items: center; min-height: 32px; font-size: 13px;">All 45 items</a>
+</div>
+</nav>
+
+<!-- OPEN STEP: its header is the action bar. It sticks to the top while the content scrolls -->
+<section aria-labelledby="step-title" style="flex: 999 1 640px; min-width: 0; background: linear-gradient(135deg, #2C2C2C 0%, #262626 45%, #212121 100%); border: 1px solid #333333; border-radius: 6px; box-shadow: 4px 6px 14px rgba(0,0,0,0.45);">
+
+<div style="{{ barStyle }}">
+<div style="display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between;">
+<div style="min-width: 0;">
+<h2 id="step-title" style="margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 20px; font-weight: 600;">{{ stepTitle }} <span class="lbl" style="{{ pillStyle }}">{{ pillWord }}</span></h2>
+</div>
+<sc-if value="{{ isReady }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+<button type="button" onClick="{{ approve }}" style="height: 36px; padding: 0 16px; background: #80DBA2; color: #1E1E1E; border: 0; border-radius: 4px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;">Approve and continue</button>
+<button type="button" onClick="{{ toggleAsk }}" aria-expanded="{{ askingStr }}" style="height: 36px; padding: 0 14px; background: transparent; color: #DADADA; border: 1px solid #555555; border-radius: 4px; font: inherit; font-size: 14px; cursor: pointer;">Ask for changes</button>
+<button type="button" aria-haspopup="menu" style="height: 36px; padding: 0 12px; background: transparent; color: #F5F5F5; border: 1px solid #434343; border-radius: 4px; font: inherit; font-size: 14px; cursor: pointer;">Add material or stop</button>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{ isReady }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 10px 0 0; font-size: 14px; color: #DADADA;"><span style="color: #FFCB03; font-weight: 600;">Your call:</span> does the outline cover every requirement where an evaluator will look for it? The Pink team passed it.</p>
+</sc-if>
+<sc-if value="{{ asking }}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 12px;">
+<label for="ask-note" style="display: block; font-size: 13px; color: #BEBEBE;">What to change. The Writer redoes the outline with your note.</label>
+<textarea id="ask-note" rows="3" style="display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px 10px; background: #1A1A1A; color: #F5F5F5; border: 1px solid #434343; border-radius: 4px; font: inherit; font-size: 14px;"></textarea>
+<button type="button" onClick="{{ toggleAsk }}" style="margin-top: 8px; height: 32px; padding: 0 14px; background: transparent; color: #DADADA; border: 1px solid #555555; border-radius: 4px; font: inherit; font-size: 13px; cursor: pointer;">Send the note</button>
+</div>
+</sc-if>
+<sc-if value="{{ isWorking }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px;">
+<span style="font-size: 14px; color: #DADADA;">Building the outline, phase 2 of 4. 1 min 23 s so far, usually about 5 min.</span>
+<span style="flex: 1 1 180px; min-width: 140px; height: 4px; background: #3A3A3A; border-radius: 2px; overflow: hidden;"><span style="display: block; width: 45%; height: 100%; background: repeating-linear-gradient(90deg, #DADADA 0 20px, #A8A8A8 20px 40px); animation: slide 1s linear infinite;"></span></span>
+</div>
+</sc-if>
+<sc-if value="{{ isApproved }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 10px 0 0; font-size: 14px; color: #DADADA;">Approved. <strong>First draft</strong> is queued for the worker; the step list moves on when it starts.</p>
+</sc-if>
+<sc-if value="{{ bOut }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 10px 0 0; font-size: 14px; color: #DADADA;">Approved today by David Wood. Read only.</p>
+<div role="status" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; padding: 8px 12px; background: #262626; border: 1px solid #555555; border-radius: 4px;">
+<span class="lbl" style="color: #DADADA;">Working</span>
+<span style="font-size: 13.5px;"><strong>First draft</strong>: volume writers, phase 3 of 5, {{ pct }}%</span>
+<span aria-hidden="true" style="flex: 1 1 120px; min-width: 100px; height: 4px; background: #3A3A3A; border-radius: 2px; overflow: hidden;"><span style="{{ pctBar }}"></span></span>
+<a href="#" onClick="{{ openDraft }}" style="font-size: 13px; font-weight: 600;">Open</a>
+</div>
+</sc-if>
+<sc-if value="{{ bDraft }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 10px 0 0; font-size: 14px; color: #DADADA;">Working: volume writers, phase 3 of 5. {{ elapsed }} so far, usually about 14 min. $0.42 spent so far.</p>
+<div style="display: flex; align-items: center; gap: 12px; margin-top: 8px;">
+<span role="progressbar" aria-label="First draft, share done" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}" style="flex: 1; height: 8px; background: #3A3A3A; border-radius: 4px; overflow: hidden;"><span style="{{ pctBar }}"></span></span>
+<span style="font-family: 'Chakra Petch', sans-serif; font-size: 15px; font-weight: 600; color: #DADADA; min-width: 40px; text-align: right;">{{ pct }}%</span>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{ isWorking }}" hint-placeholder-val="{{ true }}">
+<div style="padding: 20px 24px 28px;">
+<h3 class="h" style="margin: 0; color: #BEBEBE;">What Claude is doing</h3>
+<ol style="list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px;">
+<li style="display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid #333333; font-size: 14px;"><span class="word" style="color: #959595;">done</span><span>Read the requirements matrix from step 4 (38 items)</span></li>
+<li style="display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid #333333; font-size: 14px;"><span class="word" style="color: #DADADA;">working</span><span>Map the evaluation criteria and past work to sections</span></li>
+<li style="display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid #333333; font-size: 14px; color: #959595;"><span class="word">next</span><span>Set the page budget</span></li>
+<li style="display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; padding: 10px 0; font-size: 14px; color: #959595;"><span class="word">next</span><span>Pink team review of the outline</span></li>
+</ol>
+<p style="margin: 20px 0 0; font-size: 13px; color: #BEBEBE;">Nothing to decide until it is saved. You can leave this page; Slack posts in the call's thread when the outline is ready.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ bDraft }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 20px 24px 28px;">
+<h3 class="h" style="margin: 0; color: #BEBEBE;">What Claude is doing</h3>
+<ol style="list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px;">
+<li style="display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 12px; padding: 10px 0; border-bottom: 1px solid #333333; font-size: 14px;"><span class="word" style="color: #959595;">done</span><span>Read the approved outline and the requirements matrix</span><span style="font-size: 12.5px; color: #959595;">1 min</span></li>
+<li style="display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 12px; padding: 10px 0; border-bottom: 1px solid #333333; font-size: 14px;"><span class="word" style="color: #959595;">done</span><span>Split the six sections across three volume writers</span><span style="font-size: 12.5px; color: #959595;">40 s</span></li>
+<li style="display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 12px; padding: 10px 0; border-bottom: 1px solid #333333; font-size: 14px;"><span class="word" style="color: #DADADA;">working</span><span>Volume writers draft their sections<span style="display: block; margin-top: 4px; font-size: 12.5px; color: #BEBEBE;">Technical approach done. Work plan done. Team and transition writing.</span></span><span style="font-size: 12.5px; color: #959595;">usually 7 min</span></li>
+<li style="display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 12px; padding: 10px 0; border-bottom: 1px solid #333333; font-size: 14px; color: #959595;"><span class="word">next</span><span>Assemble, fit to the 15-page limit, highlight placeholders</span><span style="font-size: 12.5px;">usually 3 min</span></li>
+<li style="display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 12px; padding: 10px 0; font-size: 14px; color: #959595;"><span class="word">next</span><span>AI slop check, then save Draft v1 to Drive</span><span style="font-size: 12.5px;">usually 2 min</span></li>
+</ol>
+<p style="margin: 20px 0 0; font-size: 13px; color: #BEBEBE;">Nothing to decide until it is saved. You can open other steps or leave this page; the step list keeps showing progress, and Slack posts in the call's thread when Draft v1 is ready.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ showContent }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 20px 24px 24px;">
+<div style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between;">
+<p style="margin: 0; font-size: 14px; color: #BEBEBE;">Section structure, evaluation criteria and past work mapped to sections, and the page budget.</p>
+<a href="#" style="font-size: 13px;">Outline v1 in Drive</a>
+</div>
+<!-- Color team review: the same expandable row for every gate (Blue, Pink, Red, Gold, White glove) -->
+<details class="review" style="margin-top: 16px; background: #1A1A1A; border: 1px solid #333333; border-left: 3px solid #F49AC2; border-radius: 4px;">
+<summary style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px 14px; cursor: pointer;">
+<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600;"><span class="dia" aria-hidden="true" style="background: #F49AC2;"></span>Pink team: passed</span>
+<span style="flex: 1 1 300px; font-size: 13px; color: #BEBEBE;">38 of 38 requirements have a home. Every section fits its page budget. No gaps.</span>
+<span class="rv-toggle" style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #F5F5F5;"><span class="rv-show">Show review</span><span class="rv-hide">Hide review</span><svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="transform: rotate(90deg);"><path d="M3 1.5L6.5 5 3 8.5"></path></svg></span>
+</summary>
+<div style="padding: 4px 14px 14px; border-top: 1px solid #333333;">
+<p style="margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; color: #DADADA;"><span class="h" style="color: #959595; margin-right: 8px;">Rules applied</span>The topic's instructions for the technical volume and its evaluation criteria A to D.</p>
+
+<h4 class="h" style="margin: 16px 0 0; color: #959595;">Checks</h4>
+<ul style="list-style: none; margin: 6px 0 0; padding: 0;">
+<li style="display: grid; grid-template-columns: 70px 200px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid #2A2A2A; font-size: 13.5px;"><span class="word" style="color: #BEBEBE;">pass</span><span style="font-weight: 600;">Every requirement has a home</span><span style="color: #BEBEBE;">38 of 38. Requirement R-14 is answered in section 5.</span></li>
+<li style="display: grid; grid-template-columns: 70px 200px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid #2A2A2A; font-size: 13.5px;"><span class="word" style="color: #BEBEBE;">pass</span><span style="font-weight: 600;">Every section fits its budget</span><span style="color: #BEBEBE;">14.0 of 15 pages. The largest share is section 2, 4.5 pages.</span></li>
+<li style="display: grid; grid-template-columns: 70px 200px minmax(0, 1fr); gap: 12px; padding: 9px 0; font-size: 13.5px;"><span class="word" style="color: #BEBEBE;">pass</span><span style="font-weight: 600;">Win themes sit where scored</span><span style="color: #BEBEBE;">3 of 3: the first theme in section 2 (criterion A), the second in section 4 (C), the third in section 6 (D).</span></li>
+</ul>
+
+<h4 class="h" style="margin: 16px 0 0; color: #959595;">Gaps</h4>
+<p style="margin: 6px 0 0; font-size: 13.5px; color: #BEBEBE;">None.</p>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #333333;">
+<span style="font-size: 12.5px; color: #959595;">Reviewed Dec 8, 12:40, by the Pink team agent. 48 s, $0.06.</span>
+<a href="#" style="display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 1px solid #434343; border-radius: 4px; font-size: 13px; text-decoration: none;"><img src="assets/logos/google-drive.png" alt="" style="width: 14px; height: auto;">Read the full review in Drive</a>
+</div>
+</div>
+</details>
+
+<h3 class="h" style="margin: 24px 0 0; color: #BEBEBE;">Sections</h3>
+<div style="overflow-x: auto; margin-top: 8px;">
+<table style="width: 100%; min-width: 620px; border-collapse: collapse; font-size: 14px;">
+<thead><tr class="lbl" style="text-align: left; color: #959595;"><th style="padding: 8px 10px 8px 0; font-weight: 600; border-bottom: 2px solid #333333;">Section</th><th style="padding: 8px 10px; font-weight: 600; border-bottom: 2px solid #333333;">Criteria</th><th style="padding: 8px 10px; font-weight: 600; border-bottom: 2px solid #333333;">Past work</th><th style="padding: 8px 0 8px 10px; font-weight: 600; border-bottom: 2px solid #333333; text-align: right;">Pages</th></tr></thead>
+<tbody>
+<tr><td style="padding: 10px 10px 10px 0; border-bottom: 1px solid #333333;">1 Identification and significance</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">A</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">None</td><td style="padding: 10px 0 10px 10px; border-bottom: 1px solid #333333; text-align: right;">2.0</td></tr>
+<tr><td style="padding: 10px 10px 10px 0; border-bottom: 1px solid #333333;">2 Technical approach</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">A, B</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">Sample past project A</td><td style="padding: 10px 0 10px 10px; border-bottom: 1px solid #333333; text-align: right;">4.5</td></tr>
+<tr><td style="padding: 10px 10px 10px 0; border-bottom: 1px solid #333333;">3 Phase I work plan</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">B</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">None</td><td style="padding: 10px 0 10px 10px; border-bottom: 1px solid #333333; text-align: right;">3.0</td></tr>
+<tr><td style="padding: 10px 10px 10px 0; border-bottom: 1px solid #333333;">4 Related work</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">C</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">Sample past projects B and C</td><td style="padding: 10px 0 10px 10px; border-bottom: 1px solid #333333; text-align: right;">1.5</td></tr>
+<tr><td style="padding: 10px 10px 10px 0; border-bottom: 1px solid #333333;">5 Team and key personnel</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">C</td><td style="padding: 10px; border-bottom: 1px solid #333333;"><span style="padding: 1px 6px; background: #322314; border: 1px solid #99642A; border-radius: 3px; font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #FAB36D;">NEEDS FACT</span> <span style="color: #BEBEBE;">Key personnel bio</span></td><td style="padding: 10px 0 10px 10px; border-bottom: 1px solid #333333; text-align: right;">1.5</td></tr>
+<tr><td style="padding: 10px 10px 10px 0; border-bottom: 1px solid #333333;">6 Phase II and transition</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">D</td><td style="padding: 10px; border-bottom: 1px solid #333333; color: #BEBEBE;">Sample transition path</td><td style="padding: 10px 0 10px 10px; border-bottom: 1px solid #333333; text-align: right;">1.5</td></tr>
+<tr><td colspan="3" style="padding: 10px 10px 10px 0; font-weight: 600;">Page budget</td><td style="padding: 10px 0 10px 10px; text-align: right; font-weight: 600;">14.0 of 15</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</sc-if>
+</section>
+</div>
+</main>
+
+<!-- The one-off confirmation is a toast, not a banner -->
+<sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: fixed; right: 24px; bottom: 24px; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; background: linear-gradient(135deg, #2C2C2C 0%, #262626 45%, #212121 100%); border: 1px solid #3A8357; border-radius: 6px; box-shadow: 4px 6px 14px rgba(0,0,0,0.45); font-size: 14px;">
+<span class="lbl" style="color: #80DBA2;">Done</span>
+<span>Go recorded. The outline is queued.</span>
+<button type="button" onClick="{{ closeToast }}" aria-label="Dismiss" style="width: 28px; height: 28px; background: transparent; border: 0; color: #BEBEBE; font: inherit; font-size: 16px; cursor: pointer;">×</button>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scenario":{"editor":"enum","options":["Claude working","Ready for you","First draft building"],"default":"Ready for you","tsType":"string"}}'>
+class Component extends DCLogic {
+  state = { approved: false, asking: false, toast: true, view: 'outline', sec: 372 };
+  componentDidMount() { this.t = setInterval(() => this.setState((st) => ({ sec: st.sec + 1 })), 1000); }
+  componentWillUnmount() { clearInterval(this.t); }
+  renderVals() {
+    const S = this.state;
+    const scenario = this.props.scenario ?? 'Ready for you';
+    const working = scenario === 'Claude working';
+    const building = scenario === 'First draft building';
+    const ready = !working && !building && !S.approved;
+    const approved = !working && !building && S.approved;
+    const outlineDone = approved || building;
+    const view = building ? S.view : 'outline';
+    const bOut = building && view === 'outline';
+    const bDraft = building && view === 'draft';
+    const pinkPassed = !working;
+    const pct = Math.min(94, 40 + Math.floor((S.sec - 372) / 4));
+    const m = Math.floor(S.sec / 60), sx = S.sec % 60;
+    const elapsed = m + ' min ' + sx + ' s';
+    const go = (v) => (e) => { if (e && e.preventDefault) e.preventDefault(); this.setState({ view: v }); };
+    const tone = (working || bDraft) ? ['#DADADA', '#555555', '#262626', 'Working']
+      : (approved || bOut) ? ['#BEBEBE', '#555555', '#2A2A2A', 'Done']
+      : ['#FFCB03', '#99642A', '#322314', 'Your turn'];
+    const label = (c, w) => 'display: block; font-size: 12px; font-weight: ' + w + '; color: ' + c + ';';
+    return {
+      isWorking: working, isReady: ready, isApproved: approved,
+      showContent: !working && !bDraft,
+      building, notBuilding: !building, bOut, bDraft, pct, elapsed,
+      crumb: building ? 'Drafting' : 'Planning',
+      eyebrow: bDraft ? 'Draft / Step 6 of 9' : 'Plan / Step 5 of 9',
+      stepTitle: bDraft ? 'First draft' : 'Outline',
+      planLabel: building ? label('#BEBEBE', 400) : label('#F5F5F5', 700),
+      draftLabel: building ? label('#F5F5F5', 700) : label('#BEBEBE', 400),
+      draftBar: 'display: block; height: 100%; background: #DADADA; width: ' + (building ? Math.round(pct / 2) : 0) + '%;',
+      pctBar: 'display: block; height: 100%; background: repeating-linear-gradient(90deg, #DADADA 0 20px, #A8A8A8 20px 40px); background-size: 40px 100%; animation: slide 1s linear infinite; width: ' + pct + '%; transition: width 400ms ease-out;',
+      planWhen: building ? 'done today' : 'target Dec 10',
+      planWhenStyle: 'font-size: 12.5px; color: ' + (building ? '#959595' : '#BEBEBE') + ';',
+      outlineRowClass: view === 'outline' ? 'row2 open' : 'row2 dim',
+      draftRowClass: bDraft ? 'row2 open' : 'row2',
+      draftOpen: building,
+      planHeadColor: 'color: ' + (building ? '#BEBEBE' : '#F5F5F5') + ';',
+      draftHeadColor: 'color: ' + (building ? '#F5F5F5' : '#BEBEBE') + ';',
+      draftCount: building ? '0 of 2 steps, 1 working' : '0 of 2 steps',
+      draftMeta: 'Phase 3 of 5, ' + pct + '%. Volume writers, ' + elapsed + ' so far',
+      openDraft: go('draft'), openOutline: go('outline'),
+      toast: working && S.toast,
+      asking: ready && S.asking, askingStr: S.asking ? 'true' : 'false',
+      barStyle: 'position: sticky; top: 0; z-index: 3; padding: 16px 24px; background: #2A2A2A; border-bottom: 1px solid #333333; border-radius: 6px 6px 0 0; box-shadow: 0 6px 12px rgba(0,0,0,0.35);',
+      pillStyle: 'padding: 3px 8px; border: 1px solid ' + tone[1] + '; background: ' + tone[2] + '; color: ' + tone[0] + '; border-radius: 3px;',
+      pillWord: tone[3],
+      stepCount: building ? 'Step 6 of 9' : approved ? '5 of 9 done' : 'Step 5 of 9',
+      seg5: 'height: 4px; background: ' + (approved ? '#80DBA2' : working ? '#DADADA' : '#FFCB03') + ';',
+      pinkDiaClass: pinkPassed ? 'dia' : 'dia o',
+      pinkTitle: pinkPassed ? 'Pink team: passed' : 'Pink team: next',
+      colorSummary: pinkPassed ? '2 of 5 passed' : '1 of 5 passed',
+      redWord: '',
+      planBar: 'display: block; height: 100%; width: ' + (outlineDone ? '100%; background: #BEBEBE;' : working ? '25%; background: #DADADA;' : '50%; background: #FFCB03;'),
+      nextGate: pinkPassed ? 'Red team is next, in Reviews.' : 'Pink team is next, when the outline is saved.',
+      planCount: outlineDone ? '1 of 1 step, 1 gate' : '0 of 1 step, 1 gate',
+      outlineMeta: outlineDone ? 'Approved today by David Wood' : working ? 'Started 12:39. Phase 2 of 4' : 'Prepared 12:41. Waiting on you, target Dec 10',
+      pinkMeta: pinkPassed ? 'Passed: 38 of 38 requirements placed' : 'Runs when the outline is saved',
+      pinkChip: 'display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid ' + (pinkPassed ? '#A45A80' : '#434343') + '; border-radius: 3px; font-size: 12.5px;',
+      pinkRailWord: pinkPassed ? 'passed' : '',
+      pinkRowStyle: pinkPassed ? 'color: #F5F5F5;' : 'color: #959595;',
+      outlineWord: outlineDone ? 'done' : working ? 'working' : 'your turn',
+      outlineWordStyle: outlineDone ? 'color: #959595;' : working ? 'color: #DADADA;' : 'color: #FFCB03;',
+      approve: () => this.setState({ approved: true, asking: false }),
+      toggleAsk: () => this.setState({ asking: !S.asking }),
+      closeToast: () => this.setState({ toast: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

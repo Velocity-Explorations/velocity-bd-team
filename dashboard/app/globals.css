@@ -4100,12 +4100,30 @@ dialog.start-draft {
 
 /* ------------------------------------------------------------------ the proposal workspace (PW1 to PW4) */
 
+/* Layout v2 (docs/design/workspace-v2, WV1): the workspace takes the screen, up to 2,200 px, with 28 px each side. */
+main:has(> .ws-page) {
+  padding: 20px 28px 40px;
+}
+
+.ws-page {
+  max-width: 2200px;
+  margin: 0 auto;
+}
+
 .ws-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: 14px;
-  margin: 4px 0 12px;
+  margin: 0 0 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+/* A long title stays readable (WV1). */
+.ws-head-text {
+  min-width: 0;
+  max-width: 1400px;
 }
 
 .ws-head .logo-tile {
@@ -4131,16 +4149,18 @@ dialog.start-draft {
 }
 
 .ws-title {
-  margin: 2px 0 4px;
-  font: 700 22px/1.2 'Inter Tight', sans-serif;
+  margin: 6px 0 0;
+  font: 700 24px/1.2 'Inter Tight', sans-serif;
 }
 
+/* The facts (WV2): portal and format, the deadline, the owner, who works with them, and the Drive folder. */
 .ws-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0;
-  font: var(--type-detail);
+  align-items: center;
+  gap: 4px 18px;
+  margin: 8px 0 0;
+  font: var(--type-small);
   color: var(--ink-2);
 }
 
@@ -4149,14 +4169,48 @@ dialog.start-draft {
 }
 
 .ws-folder {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  color: var(--ink-3);
 }
 
-.ws-folder svg {
-  width: 13px;
-  height: 13px;
+/* The Drive folder's path (WV3): one link, the icon at 16 px, Google Drive and the parents grey, the proposal's own
+   folder underlined and cut short with an ellipsis, so a long name never pushes the facts onto another line. */
+.ws-drive {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 160px;
+  min-width: 0;
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+.ws-drive img {
+  flex-shrink: 0;
+  width: 16px;
+  height: auto;
+}
+
+.ws-drive-part {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.ws-drive-sep {
+  color: var(--ink-4);
+}
+
+.ws-drive-folder {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ws-drive:hover .ws-drive-folder {
+  color: var(--accent);
 }
 
 .ws-tools {
@@ -4351,11 +4405,30 @@ dialog.start-draft {
   transition: width 600ms ease-out;
 }
 
+/* Two cards side by side (WV5): the step list at 480 px, kept in view while the card scrolls and scrolling itself when
+   taller than the window; the open step's card takes the rest. Below 1,100 px they stack (B9). The list's height leaves
+   16 px above it and the page's 40 px below, so it stays whole even at the foot of the page. */
 .ws-body {
-  display: grid;
-  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
-  align-items: start;
-  gap: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.ws-body > * {
+  flex: 999 1 640px;
+  min-width: 0;
+}
+
+.ws-body > .ws-steps {
+  position: sticky;
+  top: 16px;
+  flex: 0 0 480px;
+  max-height: calc(100vh - 56px);
+  overflow-y: auto;
+  padding: 16px 10px 12px;
+  background: var(--card-fill);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-panel);
 }
 
 .ws-steps h2.ws-steps-stage {
@@ -4444,9 +4517,10 @@ dialog.start-draft {
 
 /* The open step: a 2px ink border, a band with the step's title and state, then its body. */
 .ws-card {
-  border: 2px solid var(--ink);
+  background: var(--card-fill);
+  border: 1px solid var(--line-subtle);
   border-radius: var(--radius-panel);
-  background: var(--surface);
+  box-shadow: var(--card-shadow);
   overflow: hidden;
 }
 
@@ -4697,7 +4771,19 @@ dialog.start-draft {
 
 @media (max-width: 1100px) {
   .ws-body {
-    grid-template-columns: minmax(0, 1fr);
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ws-body > *,
+  .ws-body > .ws-steps {
+    flex: none;
+  }
+
+  .ws-body > .ws-steps {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 
   .ws-head {
@@ -4707,6 +4793,53 @@ dialog.start-draft {
   .ws-tools {
     grid-column: 1 / -1;
     justify-content: flex-start;
+  }
+}
+
+/* A one-off confirmation (WV4): fixed at the bottom right until dismissed, clear of Ask Grok when it is open. */
+.ws-toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(560px, calc(100vw - 48px));
+  padding: 10px 12px 10px 14px;
+  background: var(--card-fill);
+  border: 1px solid var(--good-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--card-shadow);
+  font: var(--type-body);
+}
+
+.ws-toast-word {
+  color: var(--approve);
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ws-toast .ws-toast-close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+}
+
+.ws-toast .ws-toast-close:hover {
+  background: var(--surface-raised);
+  border-color: var(--line-hover);
+  color: var(--ink);
+}
+
+@media (min-width: 960px) {
+  body:has(> .ask-panel:not([hidden])):not(:has(> main.login)) .ws-toast {
+    right: calc(var(--ask-width) + 24px);
   }
 }
 
