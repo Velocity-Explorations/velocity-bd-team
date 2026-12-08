@@ -1004,6 +1004,50 @@ def test_a_gate_row_in_the_step_list_opens_its_review_on_the_card(page: Any, sit
     page.locator("#review-pink[open]").wait_for(timeout=5_000)   # opened on arrival, though a pass starts closed
 
 
+GREEN, BLUE = "rgb(128, 219, 162)", "rgb(126, 204, 255)"   # --approve, and --info (also the Blue team's own color)
+COLORED = """([green, blue]) => [...document.querySelectorAll('.ws-page *')].filter((e) => !e.closest('.dia')).flatMap((e) => {
+  const c = getComputedStyle(e);
+  return [c.color, c.backgroundColor].flatMap((v) => v === green ? [['green', e.textContent.trim().slice(0, 40)]]
+    : v === blue ? [['blue', e.textContent.trim().slice(0, 40)]] : []);
+})"""
+
+
+def test_green_only_moves_a_proposal_forward_and_working_is_never_blue(page: Any, site: dict[str, int]) -> None:
+    """Layout v2 (WV17): grey by default; green only on Approve, Go and Mark submitted (and the toast's Done); no blue
+    for a state, a check, a rating or a button. The gates' diamonds keep their own colors."""
+    log_in(page, "David Wood")
+    for call, step in (("ws-discovery", ""), ("ws-summary", ""), ("ws-align", ""), ("ws-brief", ""), ("ws-outline", ""),
+                       ("ws-rev-view", "reviews"), ("ws-fin-gate", "final"), ("ws-live-run", "")):
+        open_workspace(page, call, step)
+        classes = page.locator(".ws-page .tone-good, .ws-page .tone-info, .ws-page .fn-approve, .ws-page .fn-change")
+        assert classes.count() == 0, (call, classes.first.evaluate("e => e.outerHTML.slice(0, 160)"))
+        found = page.evaluate(COLORED, [GREEN, BLUE])
+        assert all(kind == "green" and text in ("Approve and continue", "Continue to Alignment", "Go", "Mark submitted")
+                   for kind, text in found), (call, found)
+
+
+def test_the_workspace_reads_for_screen_readers_and_keeps_still_when_asked(page: Any, site: dict[str, int]) -> None:
+    """Layout v2 (WV21): every control named, the open row and the current stage marked, a value on each bar that shows
+    one, the toast a status and an error an alert, and no motion under prefers-reduced-motion."""
+    page.emulate_media(reduced_motion="reduce")
+    open_workspace(page, "ws-live-two", "summary")   # its summary is still running
+    unnamed = page.evaluate("""() => [...document.querySelectorAll('.ws-page button, .ws-page a[href], .ws-page summary')]
+      .filter((e) => !(e.getAttribute('aria-label') || e.textContent.trim() || e.getAttribute('title')))
+      .map((e) => e.outerHTML.slice(0, 120))""")
+    assert unnamed == [], unnamed
+    assert page.locator(".ws-steps [aria-current=page]").count() == 1 and page.locator(".ws-track [aria-current=step]").count() == 1
+    bars = page.locator(".ws-page [role=progressbar]").all()
+    assert bars and all(bar.get_attribute("aria-valuenow") for bar in bars)
+    assert page.locator(".ws-row-bar").get_attribute("aria-hidden") == "true" and page.locator(".ws-track").count() == 1
+    still = page.evaluate("""() => [...document.querySelectorAll('.ws-working-fill, .fill-working')]
+      .map((e) => getComputedStyle(e).animationName)""")
+    assert still and all(name == "none" for name in still), still
+    page.goto(f"{WEB}/proposals/ws-approve?notice=Saved%20for%20the%20test.&error=Refused%20for%20the%20test.",
+              wait_until="load", timeout=120_000)
+    assert page.locator(".ws-toast").get_attribute("role") == "status"
+    assert page.locator(".ws-step-head .notice").get_attribute("role") == "alert"
+
+
 def test_a_call_without_a_draft_says_so_and_an_unknown_call_is_not_found(page: Any, site: dict[str, int]) -> None:
     open_workspace(page, "ws-undrafted")
     assert "This call has no draft yet." in page.locator("main").inner_text()
@@ -1312,13 +1356,13 @@ def test_check_again_queues_a_scan_and_shows_its_state(page: Any, site: dict[str
         queued = lq.queue_job("slop_scan", site["rev-check"], None, "David Wood")
     act(page, page.locator(".ws-card").get_by_role("button", name="Check again"))
     assert "Check again is already waiting for the worker." in page.locator(".notice").first.inner_text()
-    assert "queued" in page.locator(".ws-card .ws-notice.tone-info").inner_text()
+    assert "queued" in page.locator(".ws-card .ws-notice").inner_text()   # grey, no longer blue (WV17)
     assert page.locator(".ws-card").get_by_role("button", name="Check again").is_disabled()
     with ledger():
         job = lq.claim_next_job()
         assert job is not None and job["id"] == queued
     page.goto(SLOP_CHECK, wait_until="load", timeout=120_000)
-    assert "Checking the newest draft." in page.locator(".ws-card .ws-notice.tone-info").inner_text()
+    assert "Checking the newest draft." in page.locator(".ws-card .ws-notice").inner_text()
     assert VERDICT in page.locator(".ws-verdict-box").inner_text()   # the last result stays shown (PW22)
     with ledger():
         assert lq.finish_job(queued, "failed", "There is no draft to check yet.")

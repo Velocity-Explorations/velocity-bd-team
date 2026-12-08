@@ -81,7 +81,7 @@ export function Checklist({ callId, step, items, editable, label }: {
         if (mine.length === 0) return null;
         return (
           <div key={part} className="ws-check-part">
-            <h3 className="field-label">{title}</h3>
+            <h3 className="ws-heading">{title}</h3>
             <ul>
               {mine.map((item) => (
                 <li key={item.id} className={item.done ? "done" : undefined}>
@@ -105,7 +105,7 @@ export function Checklist({ callId, step, items, editable, label }: {
                   </span>
                   <span className="ws-check-owner">{item.owner ? label(item.owner) : ""}</span>
                   <span className="when">{item.due_date ?? ""}</span>
-                  <span className={`badge tone-${item.done ? "good" : "grey"}`}>{item.done ? "done" : "to do"}</span>
+                  <span className="badge tone-grey">{item.done ? "done" : "to do"}</span>
                 </li>
               ))}
             </ul>
@@ -116,7 +116,8 @@ export function Checklist({ callId, step, items, editable, label }: {
   );
 }
 
-const TASK_TONES: Record<string, string> = { done: "good", working: "info", "for you": "warn", waiting: "grey" };
+/** Discovery's task words (layout v2, WV17): yellow where the owner must act, the working grey while working, quiet grey for the rest. */
+const TASK_TONES: Record<string, string> = { done: "grey", working: "working", "for you": "accent", waiting: "grey" };
 
 /** Step 1 (PW6): the eight tasks with their states, what is left for the owner, and when the result is expected. */
 export function DiscoveryView({ row, content }: { row: StepRow; content: Content }) {
@@ -143,7 +144,7 @@ export function DiscoveryView({ row, content }: { row: StepRow; content: Content
       </ol>
       {fetch.length ? (
         <div className="ws-subsection">
-          <h3 className="field-label">For you to fetch</h3>
+          <h3 className="ws-heading">For you to fetch</h3>
           <ul>
             {fetch.map((item, i) => <li key={i}>{item}</li>)}
           </ul>
@@ -183,7 +184,7 @@ export function AlignmentView({ pursuit, content, label, tz }: { pursuit: Pursui
   return (
     <section className="ws-screen" aria-label="How it aligns for Velocity">
       <div className="ws-subsection">
-        <h3 className="field-label">How it aligns for Velocity</h3>
+        <h3 className="ws-heading">How it aligns for Velocity</h3>
         {text(content.verdict) ? <p className="ws-verdict">{text(content.verdict)}</p> : null}
         {points.length ? (
           <ul className="ws-tagged">
@@ -199,12 +200,12 @@ export function AlignmentView({ pursuit, content, label, tz }: { pursuit: Pursui
       </div>
       <div className="ws-pair">
         <div className="ws-box">
-          <h3 className="field-label">Your direction, from Start the draft</h3>
+          <h3 className="ws-heading">Your direction, from Start the draft</h3>
           <p>{text(content.direction) || "You gave no direction at Start the draft."}</p>
           <p className="meta">{label(pursuit.owner)}, {formatTime(pursuit.created_at, tz)}</p>
         </div>
         <div className="ws-box">
-          <h3 className="field-label">The Writer&apos;s proposed angle</h3>
+          <h3 className="ws-heading">The Writer&apos;s proposed angle</h3>
           <p>{text(content.angle) || "No angle was given."}</p>
           {text(content.comparison) ? <p className="meta">{text(content.comparison)}</p> : null}
         </div>
@@ -259,7 +260,7 @@ export function RequirementsView({ callId, content, checklist, editable, label }
       {text(content.submit_by) ? <p className="meta">Internal submit-by date: {text(content.submit_by)}</p> : null}
       {checklist.length ? (
         <div className="ws-subsection">
-          <h3 className="field-label">Submission checklist, {done} of {checklist.length} done</h3>
+          <h3 className="ws-heading">Submission checklist, {done} of {checklist.length} done</h3>
           <p className="hint">Each item is specific to this call and says where it comes from. Items already met start ticked.</p>
           <Checklist callId={callId} step="requirements" items={checklist} editable={editable} label={label} />
         </div>
@@ -283,13 +284,13 @@ export function GateBrief({ content }: { content: Content }) {
   }
   if (text(content.effort)) rows.push(["Effort and timing", text(content.effort)]);
   if (recommendation || text(content.recommendation_text)) {
-    rows.push(["Recommendation", <>{recommendation ? <span className={`badge tone-${recommendation === "no_go" ? "conflict" : "good"}`}>{RECOMMENDATIONS[recommendation] ?? recommendation}</span> : null} {text(content.recommendation_text)}</>]);
+    rows.push(["Recommendation", <>{recommendation ? <span className={`badge tone-${recommendation === "no_go" ? "conflict" : "grey"}`}>{RECOMMENDATIONS[recommendation] ?? recommendation}</span> : null} {text(content.recommendation_text)}</>]);
   }
   return (
     <section className="ws-screen" aria-label="Decision brief">
       {rows.length ? (
         <div className="ws-subsection">
-          <h3 className="field-label">Decision brief</h3>
+          <h3 className="ws-heading">Decision brief</h3>
           <Rows rows={rows} />
         </div>
       ) : null}
@@ -328,7 +329,7 @@ export function OutlineView({ call, pursuit, content, row, canDecide, canContrib
   return (
     <section className="ws-screen" aria-label="Outline">
       <div className="ws-box">
-        <h3 className="field-label">{open ? "Direction, last chance to change" : "Direction"}</h3>
+        <h3 className="ws-heading">{open ? "Direction, last chance to change" : "Direction"}</h3>
         <p>{pursuit.direction?.trim() || "No direction was set."}</p>
         {open && canDecide ? (
           <details className="ws-more">
@@ -339,13 +340,13 @@ export function OutlineView({ call, pursuit, content, row, canDecide, canContrib
                 <span className="field-label">The direction</span>
                 <textarea name="direction" rows={3} maxLength={2000} defaultValue={pursuit.direction ?? ""} required />
               </label>
-              <button type="submit" className="btn fn-change">Save the direction</button>
+              <button type="submit" className="btn ws-outline">Save the direction</button>
             </form>
           </details>
         ) : null}
       </div>
       <div className="ws-box">
-        <h3 className="field-label">{open ? "Past work, last chance to change" : "Past work"}</h3>
+        <h3 className="ws-heading">{open ? "Past work, last chance to change" : "Past work"}</h3>
         {pastWork.length ? (
           <ul className="ws-chips">
             {pastWork.map((item) => (
@@ -378,7 +379,7 @@ export function OutlineView({ call, pursuit, content, row, canDecide, canContrib
                 ))}
               </select>
             </label>
-            <button type="submit" className="btn fn-change">Add</button>
+            <button type="submit" className="btn ws-outline">Add</button>
           </form>
         ) : null}
         {open && canContribute ? (
@@ -388,7 +389,7 @@ export function OutlineView({ call, pursuit, content, row, canDecide, canContrib
               <span className="field-label">Or name past work: a proposal, a project or a link</span>
               <input type="text" name="add" maxLength={300} required />
             </label>
-            <button type="submit" className="btn fn-change">Add</button>
+            <button type="submit" className="btn ws-outline">Add</button>
           </form>
         ) : null}
         {open && canContribute ? (
@@ -403,7 +404,7 @@ export function OutlineView({ call, pursuit, content, row, canDecide, canContrib
       </div>
       {sections.length ? (
         <div className="ws-subsection">
-          <h3 className="field-label">Sections{text(content.page_limit) ? `, ${text(content.page_limit)}` : ""}</h3>
+          <h3 className="ws-heading">Sections{text(content.page_limit) ? `, ${text(content.page_limit)}` : ""}</h3>
           <div className="table-wrap">
             <table className="ws-sections">
               <thead>
@@ -519,7 +520,7 @@ function ChangeItem({ callId, row, change, decidable, label, tz }: {
               <>
                 <form action={decideChangeAction} className="ws-change-buttons">
                   {hidden}
-                  <button type="submit" name="decision" value="accepted" className="btn fn-approve"><Check aria-hidden="true" />Accept</button>
+                  <button type="submit" name="decision" value="accepted" className="btn ws-outline"><Check aria-hidden="true" />Accept</button>
                   <button type="submit" name="decision" value="rejected" className="btn"><X aria-hidden="true" />Reject</button>
                 </form>
                 <details className="ws-more">
@@ -531,7 +532,7 @@ function ChangeItem({ callId, row, change, decidable, label, tz }: {
                       <span className="field-label">Your version</span>
                       <textarea name="edited_text" rows={4} maxLength={8000} defaultValue={change.after_text ?? ""} required />
                     </label>
-                    <button type="submit" className="btn fn-approve">Save your version</button>
+                    <button type="submit" className="btn ws-outline">Save your version</button>
                   </form>
                 </details>
               </>
@@ -591,8 +592,8 @@ export function ReviewsView({ callId, row, content, changes, scan, decidable, la
           const counts = changeCounts(mine);
           const ratings = Array.isArray(pass?.ratings) ? pass.ratings.filter((r) => r && r.criterion && r.rating) : [];
           const failed = pass?.status === "failed";
-          const [word, tone] = failed ? ["failed", "conflict"] : !pass ? ["not run", "grey"] : counts.proposed ? ["to decide", "warn"]
-            : counts.total ? ["decided", "good"] : ["no changes", "grey"];
+          const [word, tone] = failed ? ["failed", "conflict"] : !pass ? ["not run", "grey"] : counts.proposed ? ["to decide", "accent"]
+            : counts.total ? ["decided", "grey"] : ["no changes", "grey"];
           return (
             <li key={reviewer.code}>
               <span className="ws-step-num">{i + 2}</span>
@@ -638,7 +639,7 @@ export function ReviewsView({ callId, row, content, changes, scan, decidable, la
         return (
           <div key={reviewer.code} id={`changes-${reviewer.code}`} className="ws-subsection ws-changes">
             <div className="ws-changes-head">
-              <h3 className="field-label">
+              <h3 className="ws-heading">
                 Suggested changes, {reviewer.name}, {counts.proposed ? `${counts.proposed} to decide` : "all decided"}
               </h3>
               {decidable && counts.proposed ? (
@@ -647,7 +648,7 @@ export function ReviewsView({ callId, row, content, changes, scan, decidable, la
                   <input type="hidden" name="step" value={row.step} />
                   <input type="hidden" name="step_id" value={row.id} />
                   <input type="hidden" name="reviewer" value={reviewer.code} />
-                  <button type="submit" className="btn fn-approve"><CheckCheck aria-hidden="true" />Accept all</button>
+                  <button type="submit" className="btn ws-outline"><CheckCheck aria-hidden="true" />Accept all</button>
                 </form>
               ) : null}
             </div>
@@ -664,8 +665,9 @@ export function ReviewsView({ callId, row, content, changes, scan, decidable, la
 }
 
 
-function checkTone(ok: boolean | null): "good" | "warn" | "grey" {
-  return ok ? "good" : ok === false ? "warn" : "grey";
+/** A check's result (layout v2, WV17): a pass is quiet, one to fix is a problem in red. */
+function checkTone(ok: boolean | null): "conflict" | "grey" {
+  return ok === false ? "conflict" : "grey";
 }
 
 /** A list of checks with their result in words (PW13, PW14). */
@@ -711,13 +713,13 @@ export function FinalView({ callId, row, content, scan, checklist, editable, own
     <section className="ws-screen" aria-label="Final checks">
       {checks.length ? (
         <div className="ws-subsection">
-          <h3 className="field-label">Final checks, {checks.filter((c) => c.ok).length} of {checks.length} passed</h3>
+          <h3 className="ws-heading">Final checks, {checks.filter((c) => c.ok).length} of {checks.length} passed</h3>
           <Checks checks={checks} />
         </div>
       ) : null}
       {stillOpen.length ? (
         <div className="ws-subsection">
-          <h3 className="field-label">Still open in the final version, {stillOpen.length}</h3>
+          <h3 className="ws-heading">Still open in the final version, {stillOpen.length}</h3>
           <ul className="ws-spots">
             {stillOpen.map((item) => (
               <li key={`${item.line}-${item.text}`}>
@@ -732,7 +734,7 @@ export function FinalView({ callId, row, content, scan, checklist, editable, own
       ) : null}
       {checklist.length ? (
         <div className="ws-subsection">
-          <h3 className="field-label">Submission checklist, {done} of {checklist.length} done</h3>
+          <h3 className="ws-heading">Submission checklist, {done} of {checklist.length} done</h3>
           <Checklist callId={callId} step={row.step} items={checklist} editable={editable} label={label} />
         </div>
       ) : null}
@@ -767,13 +769,13 @@ export function SubmitView({ call, content, checklist, tz }: { call: WorkspaceCa
       ]} />
       {checks.length ? (
         <div className="ws-subsection">
-          <h3 className="field-label">Before you submit</h3>
+          <h3 className="ws-heading">Before you submit</h3>
           <Checks checks={checks} />
         </div>
       ) : null}
       {steps.length ? (
         <div className="ws-subsection">
-          <h3 className="field-label">On the portal</h3>
+          <h3 className="ws-heading">On the portal</h3>
           <ol className="ws-portal-steps">{steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
         </div>
       ) : null}

@@ -28,6 +28,11 @@ function amount(n: number, one: string, many = `${one}s`): string {
   return `${Number.isInteger(n) ? n : n.toFixed(1)} ${n === 1 ? one : many}`;
 }
 
+/** Green moves a proposal forward and nothing else on the workspace (layout v2, WV17): a good band reads quiet grey. */
+function quiet(tone: string): string {
+  return tone === "good" ? "grey" : tone;
+}
+
 /** A family of findings with its fix and where each one is (PW20, parts 4 and 5). */
 function Family({ step, family, prefix }: { step: string; family: FamilyView; prefix: string }) {
   const rate = `${family.per1k.toFixed(1)} per 1,000 words`;
@@ -109,7 +114,7 @@ export function SlopResult({ call, pursuit, row, scan, job, hasDraft, canCheck, 
     <section className="ws-card" aria-labelledby="ws-step-title">
       <div className="ws-band">
         <h2 id="ws-step-title">{stepTitle(step)} · AI slop check</h2>
-        {view ? <span className={`badge tone-${view.ready ? "good" : "warn"}`}>{view.ready ? "ready" : "not ready"}</span> : null}
+        {view ? <span className={`badge tone-${view.ready ? "grey" : "caution"}`}>{view.ready ? "ready" : "not ready"}</span> : null}
       </div>
       <div className="ws-card-body">
         <nav className="ws-subcrumb" aria-label="Back to the step">
@@ -121,14 +126,14 @@ export function SlopResult({ call, pursuit, row, scan, job, hasDraft, canCheck, 
           writing patterns and how to fix them; it never judges who or what wrote the text.
         </p>
         {state === "queued" && job ? (
-          <p className="ws-notice tone-info">
-            <span className="badge tone-info">queued</span> Check again is waiting for the worker since {formatTime(job.requested_at, tz)}.
+          <p className="ws-notice">
+            <span className="badge tone-working">queued</span> Check again is waiting for the worker since {formatTime(job.requested_at, tz)}.
             The last result stays shown until the new one is saved.
           </p>
         ) : null}
         {state === "working" && job ? (
-          <p className="ws-notice tone-info">
-            <span className="badge tone-info">working</span> Checking the newest draft.
+          <p className="ws-notice">
+            <span className="badge tone-working">working</span> Checking the newest draft.
             {job.started_at ? ` Started ${formatTime(job.started_at, tz)}.` : ""} The last result stays shown until the new one is saved.
           </p>
         ) : null}
@@ -139,13 +144,13 @@ export function SlopResult({ call, pursuit, row, scan, job, hasDraft, canCheck, 
           </p>
         ) : (
           <>
-            <div className={`ws-verdict-box tone-${view.ready ? "good" : "warn"}`}>
+            <div className={`ws-verdict-box tone-${view.ready ? "grey" : "caution"}`}>
               <p className="ws-verdict-line">
-                <span className={`badge tone-${view.ready ? "good" : "warn"}`}>{view.ready ? "ready" : "not ready"}</span>
+                <span className={`badge tone-${view.ready ? "grey" : "caution"}`}>{view.ready ? "ready" : "not ready"}</span>
                 <strong>{view.verdict}</strong>
               </p>
               <p className="ws-verdict-facts">
-                <span>Band <span className={`badge tone-${bandTone(view.band)}`}>{view.band ?? "none"}</span></span>
+                <span>Band <span className={`badge tone-${quiet(bandTone(view.band))}`}>{view.band ?? "none"}</span></span>
                 {view.band && view.points !== null ? <span>{amount(view.points, "point")}</span> : null}
                 <span>{view.band ? `Confidence: ${view.confidence}, ` : ""}{view.words.toLocaleString("en-US")} words</span>
                 <span>Last scan <strong>{formatTime(view.scannedAt, tz)}</strong>, on {view.draft}</span>
@@ -244,7 +249,7 @@ export function SlopResult({ call, pursuit, row, scan, job, hasDraft, canCheck, 
                   <input type="hidden" name="call_id" value={call.id} />
                   <input type="hidden" name="step" value={step} />
                   <input type="hidden" name="view" value="slop" />
-                  <button type="submit" className="btn fn-change"><RefreshCw aria-hidden="true" />Check again</button>
+                  <button type="submit" className="btn ws-outline"><RefreshCw aria-hidden="true" />Check again</button>
                 </form>
               )}
             </div>
