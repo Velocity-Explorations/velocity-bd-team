@@ -27,7 +27,7 @@ from drafting.dates import business_day_before, deadline_day
 from drafting.inputs import call_facts, clashes_text, draft_inputs
 from drafting.pipeline import MAX_TOKENS as PIPELINE_MAX_TOKENS
 from drafting.prompts import Prompt
-from drafting.steps import (StepContext, StepResult, choice, gate_reached, iso_date, points, skill_part, split_reply,
+from drafting.steps import (StepContext, StepResult, choice, gate_checks, gate_reached, iso_date, points, skill_part, split_reply,
                             strings, system_prompt, user_prompt)
 from ledger import queries as lq
 
@@ -254,7 +254,7 @@ def blue_team(ctx: StepContext, alignment: str) -> tuple[dict[str, str], dict[st
                  *[f"- Cut: {c['theme']}: {c['why'] or 'no reason given'}" for c in cut[:5]]]
     else:
         lines = ["- Blue team: read its review; it gave no verdict the dashboard could read"]
-    return saved, {"verdict": verdict, "themes": themes, "cut": cut}, "\n".join(lines)
+    return saved, {"verdict": verdict, "themes": themes, "cut": cut, **gate_checks(data)}, "\n".join(lines)
 
 
 def alignment(ctx: StepContext) -> StepResult:

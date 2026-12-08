@@ -12,7 +12,7 @@ You are a compliance gate, not an opinion poll. Do not rewrite the outline and d
 Write your review in markdown. Open with the verdict on its own line: Pass, or the number of gaps. Then list each gap: the requirement, in the solicitation's words where the requirements analysis quotes them; the section of the outline that should answer it, or the new section to add; and why it is a gap. End with a json block:
 
 ```json
-{"verdict": "pass", "gaps": [{"requirement": "...", "section": "...", "why": "..."}]}
+{"verdict": "pass", "rules": "...", "checks": [{"name": "...", "pass": true, "evidence": "..."}], "gaps": [{"requirement": "...", "section": "...", "why": "..."}]}
 ```
 
-The verdict is "pass" when every requirement has a home and every section fits; otherwise it is "gaps", and the list holds each one.
+The verdict is "pass" when every requirement has a home and every section fits; otherwise it is "gaps", and the list holds each one. The rules name, in one line, what you checked against. The checks hold one entry for each of the three checks above: its name, pass as true or false, and its evidence in one line, with the count where you can count it (requirements placed, pages against the limit, themes where they score).

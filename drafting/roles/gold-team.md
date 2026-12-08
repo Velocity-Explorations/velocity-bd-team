@@ -12,7 +12,7 @@ Recommend submit when it is ready and compliant, fix first when a deficiency or 
 Write your review in markdown. Open with the recommendation on its own line: Submit, Fix first, or No-bid. Then the reasons, each cited, and the hard blockers, if any. End with a json block:
 
 ```json
-{"recommendation": "submit", "reasons": ["..."], "blockers": ["..."]}
+{"recommendation": "submit", "rules": "...", "checks": [{"name": "...", "pass": true, "evidence": "..."}], "reasons": ["..."], "blockers": ["..."]}
 ```
 
-The recommendation is "submit", "fix_first" or "no_bid".
+The recommendation is "submit", "fix_first" or "no_bid". The rules name, in one line, what governs this submission and its hard blockers. The checks hold one entry for each of the three questions above (ready, compliant, worth the risk): its name, pass as true or false, and its evidence in one line, citing the review, the rating or the line behind it.
