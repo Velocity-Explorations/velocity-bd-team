@@ -167,7 +167,25 @@ def seed() -> dict[str, int]:
         {"part": "inputs", "text": "Key personnel bios", "owner": "Shaun Jones", "done": False},
         {"part": "inputs", "text": "Company profile figures", "owner": "David Wood", "due_date": "2099-01-20", "done": False},
     ], "requirements")
+    found["live-two"] = _pursuit("ws-live-two", "Workspace live two")      # WV14: Discovery done while the summary runs
+    _done_first(found["live-two"])
+    found["live-two-step"] = _running(found["live-two"], "drafting the summary", 1, 2, 0.04)
     return found
+
+
+def _done_first(pursuit_id: int) -> None:
+    """The pursuit's queued Discovery saved and approved straight away, without taking the worker's queue in turn."""
+    from datetime import datetime, timezone
+
+    from ledger.db import q, tx
+
+    step = lq.pursuit_steps(pursuit_id)[-1]
+    with tx() as conn:
+        q(conn, "UPDATE pursuit_steps SET state = 'working', started_at = ? WHERE id = ?",
+          (datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), step["id"]))
+    assert lq.finish_step(step["id"], summary="- Found the notice", cost_usd=0.05, files=[],
+                          content={"document": "# discovery. The full text.", "question": "Is the discovery right?"})
+    assert lq.approve_step(step["id"], "David Wood")
 
 
 def _running(pursuit_id: int, phase: str, index: int, count: int, spent: float) -> int:
@@ -676,21 +694,55 @@ def test_budget_reached_offers_raise_the_cap_and_requeues_the_step(page: Any, si
     assert steps_of(site["blocked"]) == [("discovery", 1, "blocked"), ("discovery", 2, "queued")]
 
 
-def test_a_queued_step_shows_its_place_and_a_running_one_its_phase_live(page: Any, site: dict[str, int]) -> None:
-    """PRO-927 (David, 7 Dec 2026): where the worker is, asked again every 10 seconds, and the result without a reload."""
+def test_a_queued_step_shows_its_place_and_a_running_one_its_phase_in_place(page: Any, site: dict[str, int]) -> None:
+    """PRO-927's live view, in place since layout v2 (WV9, WV13, WV20): the row, the track and the card's header read the
+    one poll, every 10 seconds, and the page shows the result without a reload."""
+    from playwright.sync_api import expect
+
+    queued = re.compile(r"Queued, \d+(st|nd|rd|th) in line, after the step the worker is on now\. Likely starts about .+ \(in .+\)\.")
     open_workspace(page, "ws-live-wait")
-    line = page.locator(".ws-live .ws-live-line").inner_text()
-    assert re.fullmatch(r"Discovery Queued, \d+(st|nd|rd|th) in line, after the step the worker is on now\. "
-                        r"Likely starts about .+ \(in .+\)\.", line.strip()), line
+    assert page.locator(".ws-live").count() == 0   # no band
+    row = step_list_row(page, "Discovery")
+    assert word_of(row) == "queued"
+    expect(row.locator(".ws-row-meta")).to_have_text(queued)
+    expect(page.locator(".ws-head-line")).to_have_text(queued)
+    assert page.locator(".ws-row-bar").count() == 0   # no bar while it waits
     open_workspace(page, "ws-live-run")
-    live = page.locator(".ws-live")
-    text = live.inner_text()
+    row = step_list_row(page, "Discovery")
+    assert word_of(row) == "working"
+    expect(row.locator(".ws-row-meta")).to_have_text(re.compile(r"Phase 2 of 4, \d+%\. Building outline, .+ so far"))
+    assert page.locator(".ws-row-bar .ws-working-fill").count() == 1
+    assert page.locator(".ws-track > li").first.locator(".fill-working").count() == 1   # the stage's bar moves with it
+    head = page.locator(".ws-step-head")
+    text = head.locator(".ws-head-line").inner_text()
     assert "Working: building outline, phase 2 of 4." in text and "$0.21 spent so far." in text, text
-    assert 1 <= int(live.locator("[role=progressbar]").get_attribute("aria-valuenow")) <= 95
+    bar = head.locator("[role=progressbar]")
+    share = bar.get_attribute("aria-valuenow") or "0"
+    assert 1 <= int(share) <= 95 and head.locator(".ws-head-percent").inner_text().strip() == f"{share}%"
+    phases = [" ".join(t.split()) for t in page.locator(".ws-phases li").all_inner_texts()]
+    assert "Discovery" in phases[0] and "40 s" in phases[0], phases   # finished, with its time (WV13)
+    assert "Building outline" in phases[1] and "2 more phases" in phases[2], phases
+    assert "the step list keeps showing progress" in page.locator(".ws-phases").inner_text()
     with ledger():
         assert lq.finish_step(site["live-run-step"], summary="- Found the notice", cost_usd=0.21)
-    live.wait_for(state="detached", timeout=40_000)   # the step was saved: the page reloaded its data on its own
-    assert (page.locator(".ws-card .ws-tag").text_content() or "").strip() == "Waiting on David Wood"
+    page.locator(".ws-card .ws-tag", has_text="Waiting on David Wood").wait_for(timeout=40_000)   # reloaded on its own
+    assert page.locator(".ws-row-bar").count() == 0
+
+
+def test_a_done_step_open_while_a_later_one_runs_shows_it_in_one_line(page: Any, site: dict[str, int]) -> None:
+    """WV14: the done step's header says so and read only, with the running step's phase, its share and Open."""
+    from playwright.sync_api import expect
+
+    open_workspace(page, "ws-live-two", "discovery")
+    head = page.locator(".ws-step-head")
+    assert (head.locator(".ws-tag").text_content() or "").strip() == "Done"
+    assert head.locator(".ws-head-line p").first.inner_text().strip().endswith("Read only.")
+    compact = head.locator(".ws-head-compact")
+    expect(compact).to_contain_text(re.compile(r"Opportunity summary: drafting the summary, phase 1 of 2, \d+%"))
+    assert word_of(step_list_row(page, "Opportunity summary")) == "working" and page.locator(".ws-row-bar").count() == 1
+    compact.get_by_role("link", name="Open").click()
+    page.wait_for_url(re.compile(r"\?step=summary$"))
+    assert (page.locator(".ws-step-head .ws-tag").text_content() or "").strip() == "Working"
 
 
 def test_a_working_step_says_so_and_asks_nothing(page: Any, site: dict[str, int]) -> None:
@@ -698,7 +750,10 @@ def test_a_working_step_says_so_and_asks_nothing(page: Any, site: dict[str, int]
     open_workspace(page, "ws-working")
     card = page.locator(".ws-card")
     assert (card.locator(".ws-tag").text_content() or "").strip() == "Working"
-    assert "The Writer is working on this step and asks nothing until it is saved." in card.locator(".ws-head-line").inner_text()
+    from playwright.sync_api import expect
+
+    expect(card.locator(".ws-head-line p").first).to_have_text(re.compile(r"Working\. .+ so far"))   # live (WV13)
+    assert "Nothing to decide until it is saved." in card.locator(".ws-phases").inner_text()
     assert card.get_by_role("button", name="Approve and continue").count() == 0   # no decisions while it works (WV13)
     assert card.locator(".ws-act-menu > summary").inner_text().strip() == "Add material"   # holds nothing else
 

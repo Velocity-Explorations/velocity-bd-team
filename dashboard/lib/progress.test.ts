@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  compactLine,
   duration,
   liveStepOf,
+  phaseList,
+  rowLine,
   ordinal,
   placeInLine,
   queuedLine,
@@ -84,4 +87,28 @@ test("the lines say the place, the start, the phase, the time and the spend in w
 test("the live step is the newest queued or working attempt of the draft (PRO-927)", () => {
   assert.equal(liveStepOf([live({ id: 4, state: "approved" }), live({ id: 7, state: "queued" })])?.id, 7);
   assert.equal(liveStepOf([live({ id: 4, state: "approved" })]), null);
+});
+
+test("a running step's row says its phase, its share done and its time so far (layout v2, WV9)", () => {
+  assert.equal(rowLine(live(), { percent: 50, elapsed: 120 }), "Phase 2 of 4, 50%. Building outline, 2 min so far");
+  assert.equal(rowLine(live({ phase: null, phase_index: null, phase_count: null }), { percent: 41, elapsed: 45 }), "41%. 45 s so far");
+});
+
+test("a done step open while another works shows that step's phase and share in one line (WV14)", () => {
+  assert.equal(compactLine("Outline", live(), 50), "Outline: building outline, phase 2 of 4, 50%");
+  assert.equal(compactLine("First draft", live({ phase: null, phase_index: null, phase_count: null }), 12), "First draft: 12%");
+});
+
+test("What Claude is doing lists the finished phases with their times, the current one, and how many are left (WV13, A2)", () => {
+  const typical = { steps: {}, phases: { "building outline": 80 } };
+  const step = live({ phases: JSON.stringify([{ label: "reading the record", seconds: 9.6, cost: 0 }, { label: "discovery", seconds: 40, cost: 0.2 }, { label: 3 }]) });
+  assert.deepEqual(phaseList(step, typical), {
+    done: [{ label: "Reading the record", seconds: 9.6 }, { label: "Discovery", seconds: 40 }],
+    current: { label: "Building outline", usual: 80 },
+    more: 2,
+  });
+  assert.deepEqual(phaseList(live({ phases: "not json", phase: null, phase_index: null, phase_count: null }), typical),
+    { done: [], current: null, more: 0 });
+  assert.deepEqual(phaseList(live({ phases: null, phase_index: 4 }), { steps: {}, phases: {} }),
+    { done: [], current: { label: "Building outline", usual: null }, more: 0 });
 });

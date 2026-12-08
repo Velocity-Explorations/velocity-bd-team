@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { preloadShell, Shell } from "@/components/Shell";
 import { SlopResult } from "@/components/SlopResult";
 import { Toast } from "@/components/Toast";
 import { StepCard, StepList, WorkspaceHeader, WorkspacePanels } from "@/components/Workspace";
-import { WorkspaceLive } from "@/components/WorkspaceLive";
+import { WorkspaceLiveProvider } from "@/components/WorkspaceLive";
 import { Flash } from "@/components/bits";
 import { drafting, labeler, timeZone } from "@/lib/me";
 import { pastWorkGroups, pastWorkLabel } from "@/lib/pastwork";
@@ -80,25 +81,35 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
         {row && !slop ? null : <Flash error={error} />}
         <WorkspacePanels call={call} pursuit={pursuit} checklist={found.checklist} events={found.events} step={open} can={can}
           people={(await team()).map((person) => ({ name: person.name, label: label(person.name) }))} label={name} tz={tz} />
-        {live ? (
-          <WorkspaceLive callId={call.id} initial={live} labels={Object.fromEntries(STEPS.map((s) => [s.name, s.label]))} open={open} tz={tz} />
-        ) : null}
-        <div className="ws-body">
-          <StepList latest={latest} open={open} call={call} pursuit={pursuit} checklist={found.checklist} can={can} label={name}
-            tz={tz} percent={percent} />
-          {row && slop ? (
-            <SlopResult call={call} pursuit={pursuit} row={row} scan={found.scan} job={found.job} canCheck={can.contribute}
-              hasDraft={found.steps.some((s) => s.step === "draft" && (s.state === "ready" || s.state === "approved"))}
-              linesParam={firstParam(sp.lines, 20) || undefined} tz={tz} />
-          ) : row ? (
-            <StepCard call={call} pursuit={pursuit} row={row} steps={found.steps} checklist={found.checklist} changes={found.changes}
-              scan={found.scan} job={found.job} library={library} can={can} worker={worker} label={name} tz={tz} error={error || undefined} />
-          ) : (
-            <p className="muted">Nothing has been queued for this pursuit yet.</p>
-          )}
-        </div>
+        <LiveBody live={live} callId={call.id} tz={tz}>
+          <div className="ws-body">
+            <StepList latest={latest} open={open} call={call} pursuit={pursuit} checklist={found.checklist} can={can} label={name}
+              tz={tz} percent={percent} />
+            {row && slop ? (
+              <SlopResult call={call} pursuit={pursuit} row={row} scan={found.scan} job={found.job} canCheck={can.contribute}
+                hasDraft={found.steps.some((s) => s.step === "draft" && (s.state === "ready" || s.state === "approved"))}
+                linesParam={firstParam(sp.lines, 20) || undefined} tz={tz} />
+            ) : row ? (
+              <StepCard call={call} pursuit={pursuit} row={row} steps={found.steps} checklist={found.checklist} changes={found.changes}
+                scan={found.scan} job={found.job} library={library} can={can} worker={worker} label={name} tz={tz} error={error || undefined} />
+            ) : (
+              <p className="muted">Nothing has been queued for this pursuit yet.</p>
+            )}
+          </div>
+        </LiveBody>
         {notice ? <Toast key={notice} text={notice} /> : null}
       </div>
     </Shell>
+  );
+}
+
+/** While a step waits for the worker or runs, the step list and the card read one live poll (PRO-927; layout v2, WV9,
+ *  WV13, WV14); otherwise the body stands alone. */
+function LiveBody({ live, callId, tz, children }: { live: Awaited<ReturnType<typeof liveWorkspace>>; callId: string; tz: string; children: ReactNode }) {
+  if (!live) return <>{children}</>;
+  return (
+    <WorkspaceLiveProvider callId={callId} initial={live} labels={Object.fromEntries(STEPS.map((s) => [s.name, s.label]))} tz={tz}>
+      {children}
+    </WorkspaceLiveProvider>
   );
 }

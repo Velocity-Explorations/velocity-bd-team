@@ -14,6 +14,7 @@ export type LiveStep = {
   phase_count: number | null;
   phase_at: string | null;
   spent_usd: number | null;
+  phases?: string | null;   // the finished phases, JSON: label, seconds, cost (layout v2, WV13)
 };
 
 /** A step waiting for the worker or being worked, in any draft being worked. */
@@ -135,6 +136,43 @@ export function workingLine(s: LiveStep, p: { elapsed: number; usual: number | n
   const usual = p.usual ? `, usually about ${duration(p.usual, true)}` : "";
   const spent = s.spent_usd !== null && s.spent_usd !== undefined ? ` $${s.spent_usd.toFixed(2)} spent so far.` : "";
   return `Working${phase}. ${duration(p.elapsed)} so far${usual}.${spent}`;
+}
+
+function capital(text: string): string {
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+/** A running step's line in the step list (layout v2, WV9): "Phase 2 of 4, 50%. Building outline, 2 min so far". */
+export function rowLine(s: LiveStep, p: { percent: number; elapsed: number }): string {
+  const phase = s.phase && s.phase_index && s.phase_count ? `Phase ${s.phase_index} of ${s.phase_count}, ${p.percent}%. ${capital(s.phase)}, ` : `${p.percent}%. `;
+  return `${phase}${duration(p.elapsed)} so far`;
+}
+
+/** The compact line on a done step's card while another step works (WV14): "Outline: building outline, phase 2 of 4, 50%". */
+export function compactLine(name: string, s: LiveStep, percent: number): string {
+  const phase = s.phase && s.phase_index && s.phase_count ? `${s.phase}, phase ${s.phase_index} of ${s.phase_count}, ` : "";
+  return `${name}: ${phase}${percent}%`;
+}
+
+/** What Claude is doing (WV13, assumption A2): the phases already finished with their seconds, the one running with its
+ *  usual time, and how many are still to come; their names are not recorded until they run. */
+export function phaseList(s: LiveStep, typical: Typical): {
+  done: { label: string; seconds: number }[];
+  current: { label: string; usual: number | null } | null;
+  more: number;
+} {
+  let found: unknown = [];
+  try {
+    found = JSON.parse(s.phases ?? "[]");
+  } catch {
+    found = [];
+  }
+  const done = (Array.isArray(found) ? found : [])
+    .filter((p): p is { label: string; seconds: number } => Boolean(p) && typeof p === "object" && typeof p.label === "string" && typeof p.seconds === "number")
+    .map((p) => ({ label: capital(p.label), seconds: p.seconds }));
+  const current = s.phase ? { label: capital(s.phase), usual: typical.phases[s.phase] ?? null } : null;
+  const more = s.phase_index && s.phase_count ? Math.max(0, s.phase_count - s.phase_index) : 0;
+  return { done, current, more };
 }
 
 /** The draft's step the live view follows: its newest attempt waiting for the worker or being worked, if any. */

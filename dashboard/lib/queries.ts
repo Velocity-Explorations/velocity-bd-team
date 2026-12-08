@@ -1412,9 +1412,11 @@ export async function liveWorkspace(callId: string): Promise<LiveWorkspace | nul
   const [pursuit] = await db<{ id: number }[]>`SELECT id FROM pursuits WHERE call_id = ${callId}`;
   if (!pursuit) return null;
   const progress = await hasColumn(db, "pursuit_steps", "phase");   // migration 024
+  // The finished phases ride along too, so What Claude is doing stays current between reloads (layout v2, WV13); the
+  // polling itself is PRO-927's, unchanged.
   const columns = progress
-    ? db`phase, phase_index, phase_count, phase_at, spent_usd`
-    : db`NULL::text AS phase, NULL::int AS phase_index, NULL::int AS phase_count, NULL::text AS phase_at, NULL::real AS spent_usd`;
+    ? db`phase, phase_index, phase_count, phase_at, spent_usd, phases`
+    : db`NULL::text AS phase, NULL::int AS phase_index, NULL::int AS phase_count, NULL::text AS phase_at, NULL::real AS spent_usd, NULL::text AS phases`;
   const [steps, queue, finished, worker] = await Promise.all([
     db<LiveStep[]>`SELECT id, step, state, queued_at, started_at, ${columns} FROM pursuit_steps WHERE pursuit_id = ${pursuit.id} ORDER BY id`,
     db<QueueItem[]>`

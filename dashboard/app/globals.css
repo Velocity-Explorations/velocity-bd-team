@@ -4267,37 +4267,6 @@ main:has(> .ws-page) {
 .gate-gold { --gate: #FFCB03; }
 .gate-white-glove { --gate: #F5F5F5; }
 
-/* The draft's step waiting for the worker or being worked, live (PRO-927): one line in words, and a bar while it runs. */
-.ws-live {
-  display: grid;
-  gap: 6px;
-  margin: 0 0 16px;
-  padding: 10px 12px;
-  border: 1px solid var(--info-line);
-  border-radius: var(--radius-card);
-  background: var(--info-wash);
-}
-
-.ws-live-line {
-  margin: 0;
-  font: var(--type-small);
-  color: var(--ink);
-}
-
-.ws-live-bar {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--line);
-  overflow: hidden;
-}
-
-.ws-live-bar > span {
-  display: block;
-  height: 100%;
-  background: var(--info);
-  transition: width 600ms ease-out;
-}
-
 /* Two cards side by side (WV5): the step list at 480 px, kept in view while the card scrolls and scrolling itself when
    taller than the window; the open step's card takes the rest. Below 1,100 px they stack (B9). The list's height leaves
    16 px above it and the page's 40 px below, so it stays whole even at the foot of the page. */
@@ -4597,6 +4566,32 @@ a.ws-row:hover {
   display: block;
 }
 
+/* A running step's bar under its row (WV9), from the same poll as the card's. */
+.ws-row-bar {
+  display: block;
+  height: 4px;
+  margin: 0 10px 6px 40px;
+  border-radius: 2px;
+  background: #3A3A3A;
+  overflow: hidden;
+}
+
+.ws-row-bar > span,
+.ws-head-bar > span,
+.ws-compact-bar > span {
+  display: block;
+  height: 100%;
+  transition: width 400ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-row-bar > span,
+  .ws-head-bar > span,
+  .ws-compact-bar > span {
+    transition: none;
+  }
+}
+
 /* The submission checklist at the foot of the list (WV10): done of total, a bar, up to three open items, and the link
    to all of them. */
 .ws-check-block {
@@ -4850,6 +4845,108 @@ details[open] > summary.btn.ws-outline {
   letter-spacing: 0;
   text-transform: none;
   color: var(--ink-2);
+}
+
+/* A running step in the card's header (WV13): the working line, then a full-width bar with its share done beside it. */
+.ws-head-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.ws-head-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: #3A3A3A;
+  overflow: hidden;
+}
+
+.ws-head-percent {
+  min-width: 40px;
+  text-align: right;
+  font: 600 15px/1 'Chakra Petch', sans-serif;
+  color: #DADADA;
+}
+
+/* A done step open while another runs (WV14): one compact line with that step, its phase and share, and Open. */
+.ws-head-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: #262626;
+  border: 1px solid #555555;
+  border-radius: var(--radius-card);
+  font: var(--type-small);
+}
+
+.ws-head-compact .ws-label {
+  color: #DADADA;
+}
+
+.ws-compact-bar {
+  flex: 1 1 120px;
+  min-width: 100px;
+  height: 4px;
+  border-radius: 2px;
+  background: #3A3A3A;
+  overflow: hidden;
+}
+
+.ws-head-compact a {
+  font-weight: 600;
+}
+
+/* Headings inside the step card read as sentences in the body face (WV18). */
+.ws-heading {
+  margin: 0;
+  font: 600 13px/1.4 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-2);
+}
+
+/* What Claude is doing (WV13): each phase with a word and a time. */
+.ws-phases ol {
+  display: flex;
+  flex-direction: column;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-phases li {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-subtle);
+  font: var(--type-body);
+}
+
+.ws-phases li:last-child {
+  border-bottom: 0;
+}
+
+.ws-phases li .ws-word {
+  text-align: left;
+}
+
+.ws-phases li.later {
+  color: var(--ink-3);
+}
+
+.ws-phases .when {
+  font: var(--type-detail);
+  color: var(--ink-3);
+}
+
+.ws-phases .hint {
+  margin: 12px 0 0;
 }
 
 /* Add material or stop (WV12): the app's menu, opening under its button at the right edge. */
