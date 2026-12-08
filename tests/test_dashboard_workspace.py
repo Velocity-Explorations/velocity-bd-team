@@ -159,6 +159,14 @@ def seed() -> dict[str, int]:
     found["live-wait"] = _pursuit("ws-live-wait", "Workspace live wait")  # its Discovery waits in line
     found["drive"] = _pursuit("ws-drive", "Workspace drive")              # layout v2: a folder in Drive (WV3), last in line
     assert lq.set_drive_folder(found["drive"], "folder-123", "02 Submissions/2026-11-10_sam_workspace-drive")
+    found["list"] = _pursuit("ws-list", "Workspace checklist")             # layout v2: the step list's checklist (WV10)
+    lq.save_checklist(found["list"], [
+        {"part": "inputs", "text": "Done already", "owner": "David Wood", "done": True},
+        {"part": "inputs", "text": "Letter of support", "owner": "Shaun Jones", "due_date": "2025-01-05", "done": False},
+        {"part": "inputs", "text": "Cost volume worksheet", "owner": "David Wood", "due_date": "2099-02-01", "done": False},
+        {"part": "inputs", "text": "Key personnel bios", "owner": "Shaun Jones", "done": False},
+        {"part": "inputs", "text": "Company profile figures", "owner": "David Wood", "due_date": "2099-01-20", "done": False},
+    ], "requirements")
     return found
 
 
@@ -482,7 +490,7 @@ def act(page: Any, button: Any) -> None:
 
 # ------------------------------------------------------------------------------ the tests
 
-def test_the_page_shows_the_header_the_strip_the_steps_and_the_open_card(page: Any, site: dict[str, int]) -> None:
+def test_the_page_shows_the_header_the_track_the_steps_and_the_open_card(page: Any, site: dict[str, int]) -> None:
     open_workspace(page, "ws-approve")
     assert page.locator("h1.ws-title").inner_text() == "Workspace approve"
     facts = page.locator(".ws-facts").inner_text()
@@ -494,12 +502,15 @@ def test_the_page_shows_the_header_the_strip_the_steps_and_the_open_card(page: A
     page.get_by_role("button", name="People").click()
     assert "User approval required: every step" in page.locator("#ws-people").inner_text()
     assert "Qualifying" in page.locator(".ws-crumb").inner_text()
-    stages = [t.split("\n") for t in page.locator(".ws-strip li").all_inner_texts()]
-    assert [s[0].strip().lower() for s in stages] == ["qualify", "plan", "draft", "review", "finalize", "submit"]
-    assert page.locator(".ws-stage.now .ws-stage-name").inner_text().lower() == "qualify"
-    steps = page.locator(".ws-steps li:not(.ws-step-planned)")   # the nine steps and two gates; Black hat is planned (PRO-926)
-    assert steps.count() == 11
-    assert "ready" in steps.first.inner_text() and "waiting" in steps.nth(1).inner_text()
+    assert page.locator(".ws-strip").count() == 0   # layout v2: progress lives in the step list (WV6)
+    names = [t.strip().lower() for t in page.locator(".ws-track > li .ws-track-name").all_inner_texts()]
+    assert names == ["qualify", "plan", "draft", "review", "finalize", "submit"]
+    assert page.locator(".ws-track > li[aria-current=step] .ws-track-name").inner_text().strip().lower() == "qualify"
+    assert page.locator(".ws-progress-head").first.inner_text().split("\n")[-1].strip() == "Step 1 of 9"
+    rows = page.locator(".ws-steps .ws-row")   # nine steps, Go or no-go, Mark submitted and the five built gates (WV8)
+    assert rows.count() == 16
+    assert word_of(rows.first) == "waiting on david wood"   # nobody logged in: whom it waits on (WV16)
+    assert word_of(rows.nth(1)) == "not started"
     card = page.locator(".ws-card")
     assert "STEP 1 OF 9 · DISCOVERY" in card.locator(".ws-band").inner_text().upper()
     assert "Found the notice" in card.locator(".ws-points").inner_text()
@@ -516,77 +527,92 @@ def test_the_owner_approves_and_the_next_step_waits_for_the_worker(page: Any, si
     act(page, page.locator(".ws-card").get_by_role("button", name="Approve and continue"))
     assert "Approved. Opportunity summary is queued for the worker." in notice(page)
     assert steps_of(site["approve"]) == [("discovery", 1, "approved"), ("summary", 1, "queued")]
-    assert "done" in page.locator(".ws-steps li").first.inner_text()
+    assert word_of(page.locator(".ws-steps .ws-row").first) == "done"
 
 
 def step_list_row(page: Any, label: str) -> Any:
-    return page.locator(".ws-steps li").filter(has=page.locator(".ws-step-name", has_text=re.compile(rf"^{re.escape(label)}$")))
+    return page.locator(".ws-steps .ws-row").filter(has=page.locator(".ws-row-name", has_text=re.compile(rf"^{re.escape(label)}$")))
 
 
-def test_the_owner_decides_a_waiting_step_from_its_row_in_the_step_list(page: Any, site: dict[str, int]) -> None:
-    """PRO-925 (David, 7 Dec 2026): every choice of the panel, in the waiting step's row, for the owner only."""
-    open_workspace(page, "ws-row")
-    assert page.locator(".ws-steps .ws-step-decide").count() == 0   # nobody logged in: no decisions in the list
-    log_in(page, "Shaun Jones")
-    open_workspace(page, "ws-row")
-    assert page.locator(".ws-steps .ws-step-decide").count() == 0   # working with the owner, not deciding
-    log_in(page, "David Wood")
-    open_workspace(page, "ws-row")
-    row = step_list_row(page, "Discovery").locator(".ws-step-decide")
-    assert row.get_by_role("button", name="Approve and continue").count() == 1
-    asks = row.locator("details.ws-more", has=page.locator("summary", has_text="Ask for changes"))
-    asks.locator("summary").click()
-    assert asks.locator("textarea[name=note]").get_attribute("required") is not None   # an empty note is refused
-    assert row.locator("summary", has_text="Stop here, no-go").count() == 1
-    assert page.locator(".ws-steps .ws-step-decide").count() == 1   # only the waiting step's row
-    act(page, row.get_by_role("button", name="Approve and continue"))
+def word_of(row: Any) -> str:
+    """A step list row's state in words, as written (the label is uppercased on screen)."""
+    return (row.locator(".ws-word").text_content() or "").strip().lower()
+
+
+def test_no_row_of_the_step_list_decides_for_anyone(page: Any, site: dict[str, int]) -> None:
+    """Layout v2 (WV8, B1, David, 8 Dec 2026): the step list moves between steps; only the card decides."""
+    for who in (None, "Shaun Jones", "David Wood"):
+        if who:
+            log_in(page, who)
+        open_workspace(page, "ws-row")
+        steps = page.locator(".ws-steps")
+        assert steps.locator("form, details.ws-more").count() == 0, who
+        assert steps.get_by_role("button", name="Approve and continue").count() == 0, who
+    assert word_of(step_list_row(page, "Discovery")) == "your turn"   # David, the owner (WV16)
+    act(page, page.locator(".ws-card").get_by_role("button", name="Approve and continue"))
     assert "Approved. Opportunity summary is queued for the worker." in notice(page)
     assert steps_of(site["row"]) == [("discovery", 1, "approved"), ("summary", 1, "queued")]
 
 
-def test_the_gate_is_decided_from_its_row_with_go(page: Any, site: dict[str, int]) -> None:
+def test_the_gate_is_decided_from_the_card_with_go(page: Any, site: dict[str, int]) -> None:
     log_in(page, "David Wood")
     open_workspace(page, "ws-row-gate")
-    row = step_list_row(page, "Go or no-go").locator(".ws-step-decide")
-    assert [t.strip() for t in row.locator(":scope > form > button, :scope > details > summary").all_inner_texts()] == [
-        "Go", "Go with conditions", "No-go", "Ask for changes"]
-    act(page, row.get_by_role("button", name="Go", exact=True))
+    act(page, page.locator(".ws-card").get_by_role("button", name="Go", exact=True))
     assert "Go recorded. Outline is queued for the worker." in notice(page)
 
 
-def test_reviews_row_waits_until_every_change_is_decided(page: Any, site: dict[str, int]) -> None:
+def test_reviews_approve_waits_until_every_change_is_decided(page: Any, site: dict[str, int]) -> None:
     log_in(page, "David Wood")
     open_workspace(page, "ws-rev-view", "reviews")
-    approve = step_list_row(page, "Reviews").locator(".ws-step-decide button.btn-primary")
+    approve = page.locator(".ws-card").get_by_role("button", name="Approve and continue")
     assert approve.is_disabled()
     assert (approve.get_attribute("title") or "").startswith("Decide every change first:")
 
 
-def test_the_bar_and_the_step_list_show_where_each_color_team_gate_sits(page: Any, site: dict[str, int]) -> None:
-    """PRO-926 (David, 7 Dec 2026): each stage's gates as tags, passed up to the review stage, two not built yet."""
+def test_the_track_and_the_step_list_show_where_each_color_team_gate_sits(page: Any, site: dict[str, int]) -> None:
+    """Layout v2 (WV6, WV7, WV8): diamonds under each stage, filled once passed; a row after the step that runs each
+    built gate; Black hat and Green team not drawn until built."""
     open_workspace(page, "ws-gates")
-    gates = {}
-    for stage in page.locator(".ws-strip > li").all():
-        name = stage.locator(".ws-stage-name").inner_text().strip()
-        gates[name] = [(g.locator(".ws-gate-name").inner_text().strip(), g.get_attribute("data-state"))
-                       for g in stage.locator(".ws-gate").all()]
-    assert gates == {
-        "Qualify": [("Blue team", "passed"), ("Black hat", "not built")],
-        "Plan": [("Pink team", "passed")],
-        "Draft": [],
-        "Review": [("Red team", "next"), ("Green team", "not built"), ("Gold team", "later")],
-        "Finalize": [("White glove", "later")],
-        "Submit": [],
+    track = {}
+    for stage in page.locator(".ws-track > li").all():
+        gates = [(g.inner_text().split(":")[0].strip(), "o" not in (g.locator(".dia").get_attribute("class") or "").split())
+                 for g in stage.locator(".ws-track-gate:has(.dia)").all()]
+        track[stage.locator(".ws-track-name").inner_text().strip()] = gates
+    assert track == {"Qualify": [("Blue", True), ("Go", True)], "Plan": [("Pink", True)], "Draft": [],
+                     "Review": [("Red", False), ("Gold", False)], "Finalize": [("White glove", False)], "Submit": []}
+    assert page.locator(".ws-track > li").last.locator(".ws-track-gate").inner_text().strip() == "15 Jan"   # the deadline
+    assert "Black hat and Green team are not built yet." in (page.locator(".ws-track").get_attribute("aria-label") or "")
+    groups = {(g.locator("summary .ws-group-name").text_content() or "").strip(): [(n or "").strip() for n in g.locator(".ws-row-name").all_text_contents()]
+              for g in page.locator("details.ws-group").all()}
+    assert groups == {
+        "Qualify": ["Discovery", "Opportunity summary", "Alignment", "Blue team review", "Requirements and checklist", "Go or no-go"],
+        "Plan": ["Outline", "Pink team review"], "Draft": ["First draft", "Compliance check"],
+        "Review": ["Reviews", "Red team scoring", "Gold team decision"], "Finalize": ["Final checks", "White glove review"],
+        "Submit": ["Mark submitted"],
     }
-    assert page.locator(".ws-strip .ws-gate", has_text="Black hat").get_attribute("title").startswith("Black hat: not built yet")
-    assert "passed" in page.locator(".ws-strip .ws-gate", has_text="Pink team").inner_text()   # the state in words too
-    tagged = {name: page.locator(".ws-steps li").filter(has=page.locator(".ws-step-name", has_text=re.compile(rf"^{name}$")))
-              .locator(".ws-gate-name").all_inner_texts() for name in ("Alignment", "Outline", "Reviews", "Final checks")}
-    assert tagged == {"Alignment": ["Blue team"], "Outline": ["Pink team"], "Reviews": ["Red team", "Green team", "Gold team"],
-                      "Final checks": ["White glove"]}
-    names = [n.strip() for n in page.locator(".ws-steps li .ws-step-name").all_inner_texts()]
-    assert names.index("Black hat") == names.index("Go or no-go") - 1   # a greyed row before the gate
-    assert "not built yet" in page.locator(".ws-steps li.ws-step-planned").inner_text()
+    opened = [(g.locator("summary .ws-group-name").text_content() or "").strip() for g in page.locator("details.ws-group[open]").all()]
+    assert opened == ["Plan"]   # the current step's stage (WV7)
+    assert (page.locator("details.ws-group").first.locator(".ws-group-date").text_content() or "").startswith("done ")
+    assert (page.locator("details.ws-group").last.locator(".ws-group-date").text_content() or "").strip() == "due 15 Jan"
+    pink = step_list_row(page, "Pink team review")
+    assert (pink.get_attribute("href") or "").endswith("?step=outline#review-pink") and word_of(pink) == "passed"
+    assert word_of(step_list_row(page, "Go or no-go")) == "passed"
+    red = step_list_row(page, "Red team scoring")
+    assert red.get_attribute("href") is None and word_of(red) == "next"   # read out only: the hollow diamond shows it
+    assert step_list_row(page, "Outline").get_attribute("aria-current") == "page"
+
+
+def test_the_step_list_ends_with_the_checklist_late_items_first(page: Any, site: dict[str, int]) -> None:
+    open_workspace(page, "ws-list")
+    block = page.locator(".ws-steps .ws-check-block")
+    assert block.locator(".ws-progress-head").inner_text().split("\n")[-1].strip() == "1 of 5"
+    items = [[c.strip() for c in li.locator(":scope > span").all_inner_texts()] for li in block.locator("li").all()]
+    assert items == [["Letter of support", "due 5 Jan, late"], ["Company profile figures", "due 20 Jan"],
+                     ["Cost volume worksheet", "due 1 Feb"]], items   # WV10: late first, then by date, three at most
+    assert block.locator("li span.late").count() == 1
+    assert page.locator(".ws-tools").get_by_role("button", name=re.compile("Checklist")).count() == 0
+    block.get_by_role("button", name="All 5 items").click()
+    assert page.locator("#ws-checklist").is_visible()
 
 
 def test_a_page_left_open_while_the_step_changed_saves_nothing(page: Any, site: dict[str, int]) -> None:
@@ -651,7 +677,7 @@ def test_a_queued_step_shows_its_place_and_a_running_one_its_phase_live(page: An
     with ledger():
         assert lq.finish_step(site["live-run-step"], summary="- Found the notice", cost_usd=0.21)
     live.wait_for(state="detached", timeout=40_000)   # the step was saved: the page reloaded its data on its own
-    assert "ready" in page.locator(".ws-card .ws-band").inner_text()
+    assert "waiting on david wood" in page.locator(".ws-card .ws-band").inner_text().lower()
 
 
 def test_a_working_step_says_so_and_asks_nothing(page: Any, site: dict[str, int]) -> None:
@@ -677,7 +703,8 @@ def test_people_working_with_the_owner_add_material_and_tick_items_but_do_not_de
     assert (events[-1]["kind"], events[-1]["who"], events[-1]["text"]) == ("material", "Shaun Jones",
                                                                            "The parent BAA: https://example.invalid/baa.pdf")
     open_workspace(page, "ws-gate")
-    page.get_by_role("button", name="Checklist, 1 of 2 done").click()
+    assert word_of(step_list_row(page, "Go or no-go")) == "waiting on david wood"   # WV16, for Shaun
+    page.locator(".ws-steps").get_by_role("button", name="All 2 items").click()
     act(page, page.locator("#ws-checklist").get_by_role("button", name="Tick: Key personnel bios"))
     with ledger():
         items = lq.checklist(site["gate"])

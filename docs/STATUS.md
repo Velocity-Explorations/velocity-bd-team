@@ -319,9 +319,10 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   contract, WV1 to WV21). Built in six pull requests plus the A1 role change, which David approved. Live so far: the
   page takes up to 2,200 px with the step list as a sticky 480 px card beside the step card, stacking below 1,100 px;
   the header's facts read portal and format, deadline, owner, who works with them and the Drive folder's path; the
-  approval mode is in People, the spend is off the header, and a success notice is a toast (PRO-930). Next: the stage
-  track and step list (PRO-931), the card's sticky header with every decision (PRO-932), live progress in place
-  (PRO-933), the roles' rules and checks (PRO-934), the gates' review rows (PRO-935), colors, headings and the guide
-  (PRO-936).
+  approval mode is in People, the spend is off the header, and a success notice is a toast (PRO-930). The step list
+  holds progress: the stage track with each stage's bar and its gates as diamonds, a group per stage with its steps and
+  gate rows in words, and the submission checklist; the stage strip and the row decisions are gone (PRO-931). Next: the
+  card's sticky header with every decision (PRO-932), live progress in place (PRO-933), the roles' rules and checks
+  (PRO-934), the gates' review rows (PRO-935), colors, headings and the guide (PRO-936).
 
 ## Known breakages

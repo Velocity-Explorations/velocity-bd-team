@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  BLOCKER_MAX, gatesOfStage, gatesOfStep, gateTags, isStage, nextStage, nextStageLabel, REVIEW_STAGES, stageCounts, stageLabel, stageTrack,
+  BLOCKER_MAX, GATE_PLACES, gateRowsAfter, gatesOfStage, gateTags, isStage, nextStage, nextStageLabel, REVIEW_STAGES, stageCounts, stageLabel,
+  stageTrack, trackGates,
 } from "./stages.ts";
 
 test("each gate sits in a stage of the workspace bar and, once built, in the step that runs it (PRO-926)", () => {
@@ -13,12 +14,25 @@ test("each gate sits in a stage of the workspace bar and, once built, in the ste
   assert.deepEqual(names("review"), ["Red team", "Green team", "Gold team"]);
   assert.deepEqual(names("finalize"), ["White glove"]);
   assert.deepEqual(names("submit"), []);
-  const steps = (step: string) => gatesOfStep(tags, step).map((t) => t.label);
-  assert.deepEqual(steps("alignment"), ["Blue team"]);
-  assert.deepEqual(steps("outline"), ["Pink team"]);
-  assert.deepEqual(steps("reviews"), ["Red team", "Green team", "Gold team"]);   // Green team is planned between the two
-  assert.deepEqual(steps("final"), ["White glove"]);
-  assert.deepEqual(steps("go_no_go"), []);
+});
+
+test("the step list's track draws the built gates of each stage, short-named; Black hat and Green team wait (WV6)", () => {
+  const short = (stage: string) => trackGates(gateTags("pink"), stage).map((t) => [t.short, t.state]);
+  assert.deepEqual(short("qualify"), [["Blue", "passed"]]);
+  assert.deepEqual(short("plan"), [["Pink", "passed"]]);
+  assert.deepEqual(short("review"), [["Red", "next"], ["Gold", "later"]]);
+  assert.deepEqual(short("finalize"), [["White glove", "later"]]);
+  assert.deepEqual(short("draft"), []);
+});
+
+test("each built gate has a row after the step that runs it, named for what it does (WV8)", () => {
+  const rows = (step: string) => gateRowsAfter(step).map((key) => GATE_PLACES[key].row);
+  assert.deepEqual(rows("alignment"), ["Blue team review"]);
+  assert.deepEqual(rows("outline"), ["Pink team review"]);
+  assert.deepEqual(rows("reviews"), ["Red team scoring", "Gold team decision"]);   // Green team, planned between, is not drawn
+  assert.deepEqual(rows("final"), ["White glove review"]);
+  assert.deepEqual(rows("go_no_go"), []);
+  assert.deepEqual(rows("discovery"), []);
 });
 
 test("a gate is passed up to the review stage, the next built gate is next, and two are not built yet (PRO-926)", () => {

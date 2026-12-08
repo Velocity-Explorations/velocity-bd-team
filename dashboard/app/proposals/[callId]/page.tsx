@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { preloadShell, Shell } from "@/components/Shell";
 import { SlopResult } from "@/components/SlopResult";
 import { Toast } from "@/components/Toast";
-import { StageStrip, StepCard, StepList, WorkspaceHeader, WorkspacePanels } from "@/components/Workspace";
+import { StepCard, StepList, WorkspaceHeader, WorkspacePanels } from "@/components/Workspace";
 import { WorkspaceLive } from "@/components/WorkspaceLive";
 import { Flash } from "@/components/bits";
 import { drafting, labeler, timeZone } from "@/lib/me";
 import { pastWorkGroups, pastWorkLabel } from "@/lib/pastwork";
 import { liveWorkspace, pastWork, workspace } from "@/lib/queries";
 import { formatTime } from "@/lib/format";
+import { liveStepOf, stepProgress } from "@/lib/progress";
 import { firstParam } from "@/lib/text";
 import { allowlist, currentViewer, team } from "@/lib/viewer";
 import { displayPerson } from "@/lib/people";
@@ -26,8 +27,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 }
 
 /**
- * The proposal workspace (PW1 to PW25, PRO-580): one pursuit followed step by step. The header, the stage
- * strip, the step list and the open step's card, with People, Checklist and History under the header.
+ * The proposal workspace (PW1 to PW25, PRO-580): one pursuit followed step by step. The header, the step list with
+ * its stage track and checklist, and the open step's card, with People, Checklist and History under the header.
  * `?step=` opens a step the pursuit has reached; a done step opens read only. `&view=slop` opens the AI slop
  * check's result in the card (PW20), and `&lines=` the scanned text beside it at those lines.
  * Layout v2 (docs/design/workspace-v2, David, 8 Dec 2026): the page takes up to 2,200 px, and a success notice shows
@@ -67,21 +68,22 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
   const can = permissions(viewer, pursuit.owner, parseJson<string[]>(pursuit.collaborators, []));
   // A step waiting for the worker or being worked shows live, asked again every 10 seconds (PRO-927).
   const live = found.steps.some((s) => s.state === "queued" || s.state === "working") ? await liveWorkspace(call.id) : null;
+  const running = live ? liveStepOf(live.steps) : null;
+  const percent = live && running?.state === "working" ? stepProgress(new Date(live.now), running, live.typical).percent : null;
   const notice = firstParam(sp.notice, 300);
   return (
     <Shell section="proposals">
       <div className="ws-page">
-        <WorkspaceHeader call={call} pursuit={pursuit} checklist={found.checklist} label={name} tz={tz} />
+        <WorkspaceHeader call={call} pursuit={pursuit} label={name} tz={tz} />
         <Flash error={firstParam(sp.error, 300)} />
         <WorkspacePanels call={call} pursuit={pursuit} checklist={found.checklist} events={found.events} step={open} can={can}
           people={(await team()).map((person) => ({ name: person.name, label: label(person.name) }))} label={name} tz={tz} />
-        <StageStrip current={pursuit.current_step} pursuitState={pursuit.state} reviewStage={pursuit.review_stage ?? null} />
         {live ? (
           <WorkspaceLive callId={call.id} initial={live} labels={Object.fromEntries(STEPS.map((s) => [s.name, s.label]))} open={open} tz={tz} />
         ) : null}
         <div className="ws-body">
-          <StepList latest={latest} open={open} call={call} pursuit={pursuit} steps={found.steps} changes={found.changes}
-            scan={found.scan} can={can} tz={tz} reviewStage={pursuit.review_stage ?? null} />
+          <StepList latest={latest} open={open} call={call} pursuit={pursuit} checklist={found.checklist} can={can} label={name}
+            tz={tz} percent={percent} />
           {row && firstParam(sp.view, 10) === "slop" ? (
             <SlopResult call={call} pursuit={pursuit} row={row} scan={found.scan} job={found.job} canCheck={can.contribute}
               hasDraft={found.steps.some((s) => s.step === "draft" && (s.state === "ready" || s.state === "approved"))}

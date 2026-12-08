@@ -25,6 +25,11 @@ import {
   deficiencyList,
   driveFolderPath,
   factsFormat,
+  gateResult,
+  openChecklistItems,
+  shortDay,
+  stageDate,
+  stageFill,
   reviewLine,
   REVIEWERS,
   sectionWriters,
@@ -67,11 +72,22 @@ test("the newest attempt at each step is the one shown", () => {
   assert.equal(latest.get("summary")?.state, "queued");
 });
 
-test("each state reads in words with its tone (PW2, PW15, PW19)", () => {
-  const words = ["queued", "working", "ready", "approved", "failed", "blocked", "stopped", "skipped"].map((state) => stateWord(row("draft", { state })));
-  assert.deepEqual(words, ["waiting", "working", "ready", "done", "failed", "budget reached", "stopped", "skipped"]);
-  assert.equal(stateWord(undefined), "waiting");
-  assert.deepEqual(["waiting", "working", "ready", "done", "failed", "budget reached"].map(stateTone), ["grey", "info", "warn", "good", "conflict", "warn"]);
+test("each state reads in one small set of words, your turn for the owner and waiting on them for anyone else (WV16)", () => {
+  const states = ["queued", "working", "ready", "approved", "failed", "blocked", "stopped", "skipped"];
+  const owner = { viewerIsOwner: true, ownerLabel: "David Wood" };
+  const other = { viewerIsOwner: false, ownerLabel: "David Wood" };
+  assert.deepEqual(states.map((state) => stateWord(row("draft", { state }), owner)),
+    ["queued", "working", "your turn", "done", "failed", "budget reached", "stopped", "skipped"]);
+  assert.deepEqual(states.map((state) => stateWord(row("draft", { state }), other)),
+    ["queued", "working", "waiting on David Wood", "done", "failed", "budget reached", "stopped", "skipped"]);
+  assert.equal(stateWord(undefined, owner), "not started");
+  assert.equal(stateWord(row("draft", { state: "changes_asked" }), other), "not started");
+});
+
+test("a state's color says something only where it needs saying: yellow for the owner, red for a failure (WV17)", () => {
+  const words = ["not started", "queued", "working", "your turn", "waiting on David Wood", "done", "failed", "budget reached",
+    "stopped", "skipped"];
+  assert.deepEqual(words.map(stateTone), ["grey", "working", "working", "accent", "grey", "grey", "conflict", "accent", "grey", "grey"]);
 });
 
 test("the stage strip marks done, now and next (PW1)", () => {
@@ -236,4 +252,93 @@ test("the header's first fact is the portal and the format, joined with a slash 
   assert.equal(factsFormat("DSIP", "SBIR or STTR technical volume"), "DSIP / SBIR or STTR technical volume");
   assert.equal(factsFormat("SAM.gov", null), "SAM.gov");
   assert.equal(factsFormat("SAM.gov", "  "), "SAM.gov");
+});
+
+test("a stage's bar fills each done step's share in grey, a waiting step's in yellow, a working step's by its percent (WV6)", () => {
+  const latest = (states: Record<string, string>) => new Map(Object.entries(states).map(([step, state], i) => [step, row(step, { id: i + 1, state })]));
+  const working = { pursuitState: "working" };
+  assert.deepEqual(stageFill("qualify", latest({ discovery: "approved", summary: "approved", alignment: "ready" }), working),
+    [{ kind: "done", share: 0.25 }, { kind: "done", share: 0.25 }, { kind: "ready", share: 0.25 }]);
+  assert.deepEqual(stageFill("qualify", latest({ discovery: "approved", summary: "skipped", alignment: "approved", requirements: "approved",
+    go_no_go: "ready" }), working).map((p) => p.kind), ["done", "done", "done", "done"]);   // the gate has no share
+  assert.deepEqual(stageFill("plan", latest({ outline: "ready" }), working), [{ kind: "ready", share: 1 }]);
+  assert.deepEqual(stageFill("draft", latest({ draft: "working" }), { ...working, percent: 50 }), [{ kind: "working", share: 0.25 }]);
+  assert.deepEqual(stageFill("draft", latest({ draft: "approved", compliance: "queued" }), working), [{ kind: "done", share: 0.5 }]);
+  assert.deepEqual(stageFill("review", latest({}), working), []);
+  assert.deepEqual(stageFill("finalize", latest({ final: "failed" }), working), []);
+  assert.deepEqual(stageFill("submit", latest({ submit: "ready" }), working), []);
+  assert.deepEqual(stageFill("submit", latest({ submit: "approved" }), { pursuitState: "submitted" }), [{ kind: "done", share: 1 }]);
+});
+
+test("a stage's date is when it was done, its last step's target, or for Submit the deadline (WV7, assumption A4)", () => {
+  const latest = new Map([
+    ["discovery", row("discovery", { id: 1, state: "approved", decided_at: "2026-11-09T15:00:00Z" })],
+    ["go_no_go", row("go_no_go", { id: 2, state: "approved", decided_at: "2026-11-10T16:00:00Z" })],
+    ["alignment", row("alignment", { id: 3, state: "approved", decided_at: "2026-11-10T09:00:00Z" })],
+  ]);
+  const targets = { submit_by: "2027-01-05", outline: "2026-12-10", draft: "2026-12-15", compliance: "2026-12-18", reviews: "2026-12-28", final: "2027-01-02" };
+  const input = (state: "done" | "now" | "next") => ({ state, latest, targets, due: "2027-01-06" });
+  assert.deepEqual(stageDate("qualify", input("done")), { word: "done", date: "2026-11-10T16:00:00Z" });
+  assert.equal(stageDate("qualify", input("now")), null);
+  assert.deepEqual(stageDate("plan", input("now")), { word: "target", date: "2026-12-10" });
+  assert.deepEqual(stageDate("draft", input("next")), { word: "target", date: "2026-12-18" });
+  assert.deepEqual(stageDate("draft", { ...input("next"), targets: { draft: "2026-12-15" } }), { word: "target", date: "2026-12-15" });
+  assert.deepEqual(stageDate("review", input("next")), { word: "target", date: "2026-12-28" });
+  assert.deepEqual(stageDate("finalize", input("next")), { word: "target", date: "2027-01-02" });
+  assert.deepEqual(stageDate("submit", input("next")), { word: "due", date: "2027-01-06" });
+  assert.equal(stageDate("review", { ...input("next"), targets: {} }), null);
+  assert.equal(stageDate("submit", { ...input("next"), due: null }), null);
+});
+
+test("a short day reads as Home's cards write it, a bare date as that day and a time in the viewer's zone", () => {
+  assert.equal(shortDay("2026-12-10", "America/Denver"), "10 Dec");
+  assert.equal(shortDay("2026-11-10T03:00:00Z", "America/Denver"), "9 Nov");
+  assert.equal(shortDay("2026-11-10T03:00:00Z", "UTC"), "10 Nov");
+  assert.equal(shortDay("30 OCT 2026 : 21:59 MDT", "UTC"), "30 OCT 2026 : 21:59 MDT");   // a portal's own words stay
+  assert.equal(shortDay(null, "UTC"), "");
+});
+
+test("the step list's checklist shows up to three open items, late ones first, then by due date (WV10, assumption A6)", () => {
+  const item = (id: number, due: string | null, done = 0) => ({ id, text: `Item ${id}`, owner: "David Wood", due_date: due, done });
+  const items = [item(1, null), item(2, "2027-02-01"), item(3, "2026-12-01", 1), item(4, "2026-12-07"), item(5, "2027-01-20"),
+    item(6, "2026-11-24")];
+  assert.deepEqual(openChecklistItems(items, "2026-12-08").map((i) => [i.id, i.late]), [[6, true], [4, true], [5, false]]);
+  assert.deepEqual(openChecklistItems([item(1, null), item(2, null)], "2026-12-08").map((i) => i.id), [1, 2]);
+  assert.deepEqual(openChecklistItems([item(1, "2026-12-08")], "2026-12-08").map((i) => i.late), [false]);   // due today is not late
+  assert.deepEqual(openChecklistItems([item(1, "2026-11-01", 1)], "2026-12-08"), []);
+});
+
+test("each color team gate's result reads as a word, a line and its problems, from the content of the step that runs it", () => {
+  assert.deepEqual(gateResult("blue", { blue_team: { verdict: "cuts", themes: [{}, {}, {}], cut: [{}] } }),
+    { word: "1 theme cut", line: "Kept 3 win themes, cut 1", problems: 1, unread: false });
+  assert.deepEqual(gateResult("blue", { blue_team: { verdict: "pass", themes: [{}, {}], cut: [] } }),
+    { word: "passed", line: "Kept 2 win themes", problems: 0, unread: false });
+  assert.deepEqual(gateResult("pink", { pink_team: { verdict: "pass", gaps: [] } }),
+    { word: "passed", line: "Passed: every requirement has a home in the outline", problems: 0, unread: false });
+  assert.deepEqual(gateResult("pink", { pink_team: { verdict: "gaps", gaps: [{}, {}, {}] } }),
+    { word: "3 gaps", line: "3 gaps in the outline", problems: 3, unread: false });
+  assert.deepEqual(gateResult("pink", { pink_team: { verdict: "unread", gaps: [] } }),
+    { word: "read the review", line: "It gave no verdict the dashboard could read", problems: 0, unread: true });
+  const passes = [{ code: "evaluator_1", status: "done", ratings: [{ criterion: "A", rating: "Good", deficiencies: ["No baseline", "No PI"] }] },
+    { code: "evaluator_2", status: "done", ratings: [{ criterion: "A", rating: "Good", deficiencies: [] }] },
+    { code: "leadership", status: "done", ratings: [] }];
+  assert.deepEqual(gateResult("red", { passes }),
+    { word: "2 deficiencies", line: "2 deficiencies, disqualifying until fixed", problems: 2, unread: false });
+  assert.deepEqual(gateResult("red", { passes: passes.slice(1) }),
+    { word: "passed", line: "No deficiencies recorded", problems: 0, unread: false });
+  assert.deepEqual(gateResult("gold", { gold_team: { recommendation: "fix_first", reasons: ["Two deficiencies"], blockers: ["No PI letter"] } }),
+    { word: "fix first", line: "Fix first: No PI letter", problems: 1, unread: false });
+  assert.deepEqual(gateResult("gold", { gold_team: { recommendation: "submit", reasons: ["Every criterion answered"], blockers: [] } }),
+    { word: "submit", line: "Submit: Every criterion answered", problems: 0, unread: false });
+  assert.deepEqual(gateResult("gold", { gold_team: { recommendation: "no_bid", reasons: ["Out of scope"], blockers: [] } }),
+    { word: "no-bid", line: "No-bid: Out of scope", problems: 1, unread: false });
+  assert.deepEqual(gateResult("gold", { gold_team: { recommendation: null, reasons: [], blockers: [] } }),
+    { word: "read the review", line: "It gave no recommendation the dashboard could read", problems: 0, unread: true });
+  assert.deepEqual(gateResult("white_glove", { white_glove: { verdict: "fixes", findings: [{}, {}] } }),
+    { word: "2 to fix", line: "2 to fix before submitting", problems: 2, unread: false });
+  assert.deepEqual(gateResult("white_glove", { white_glove: { verdict: "ready", findings: [] } }),
+    { word: "passed", line: "Ready: nothing to fix before submitting", problems: 0, unread: false });
+  assert.equal(gateResult("pink", {}), null);
+  assert.equal(gateResult("red", { passes: [] }), null);
+  assert.equal(gateResult("black_hat", {}), null);
 });
