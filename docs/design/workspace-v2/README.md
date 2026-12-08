@@ -69,6 +69,8 @@ Each item has an ID (WV1 to WV21) for commits, tests and the spec in docs/DASHBO
 - The workspace body uses the screen: `max-width: 2200px`, centred, 28 px side padding (today `main` has
   `padding: 16px 24px 32px` and the content stops well short of a wide screen).
 - The title's block is capped at 1400 px so a long title stays readable.
+- Changed on 8 Dec 2026, when David observed PRO-930: the workspace keeps the app's page rule instead, as Home does, with
+  the whole window and 24 px each side, like every other page; there is no 2,200 px cap.
 
 ### WV2. Header
 

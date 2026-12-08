@@ -4113,15 +4113,8 @@ dialog.start-draft {
 
 /* ------------------------------------------------------------------ the proposal workspace (PW1 to PW4) */
 
-/* Layout v2 (docs/design/workspace-v2, WV1): the workspace takes the screen, up to 2,200 px, with 28 px each side. */
-main:has(> .ws-page) {
-  padding: 20px 28px 40px;
-}
-
-.ws-page {
-  max-width: 2200px;
-  margin: 0 auto;
-}
+/* The workspace keeps the app's page rule, as Home does: main's padding, the whole window, 24 px each side (David,
+   8 Dec 2026, overruling layout v2's 2,200 px cap in WV1). */
 
 .ws-head {
   display: grid;
@@ -4282,7 +4275,7 @@ main:has(> .ws-page) {
 
 /* Two cards side by side (WV5): the step list at 480 px, kept in view while the card scrolls and scrolling itself when
    taller than the window; the open step's card takes the rest. Below 1,100 px they stack (B9). The list's height leaves
-   16 px above it and the page's 40 px below, so it stays whole even at the foot of the page. */
+   16 px above it and main's 32 px below, so it stays whole even at the foot of the page. */
 .ws-body {
   display: flex;
   align-items: flex-start;
@@ -4298,7 +4291,7 @@ main:has(> .ws-page) {
   position: sticky;
   top: 16px;
   flex: 0 0 480px;
-  max-height: calc(100vh - 56px);
+  max-height: calc(100vh - 48px);
   overflow-y: auto;
   padding: 16px 10px 12px;
   background: var(--card-fill);

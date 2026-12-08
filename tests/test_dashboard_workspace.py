@@ -876,11 +876,10 @@ LAYOUT = """() => {
 
 def test_the_workspace_uses_the_screen_and_stacks_below_1100_px(page: Any, site: dict[str, int]) -> None:
     open_workspace(page, "ws-approve")
-    for width in (1280, 1440, 1920, 2560):   # WV1, WV5: up to 2,200 px, centred, 28 px sides; a 480 px list, 20 px, the card
-        page.set_viewport_size({"width": width, "height": 900})
+    for width in (1280, 1440, 1920, 2560):   # the app's page rule, as on Home: the whole window, 24 px each side (David,
+        page.set_viewport_size({"width": width, "height": 900})   # 8 Dec 2026, overruling WV1's 2,200 px); a 480 px list
         m = page.evaluate(LAYOUT)
-        assert abs(m["page"]["width"] - min(2200, m["width"] - 56)) < 1, (width, m)
-        assert abs(m["page"]["left"] - (m["width"] - m["page"]["width"]) / 2) < 1, (width, m)
+        assert abs(m["page"]["left"] - 24) < 1 and abs(m["page"]["right"] - (m["width"] - 24)) < 1, (width, m)
         assert abs(m["steps"]["width"] - 480) < 1 and abs(m["steps"]["left"] - m["page"]["left"]) < 1, (width, m)
         assert abs(m["card"]["left"] - (m["steps"]["right"] + 20)) < 1 and abs(m["card"]["right"] - m["page"]["right"]) < 1, (width, m)
         assert m["title"]["width"] <= 1400.5 and m["position"] == "sticky", (width, m)
@@ -898,7 +897,7 @@ def test_the_step_list_stays_in_view_and_scrolls_itself_when_taller_than_the_win
     m = page.evaluate("""() => { const e = document.querySelector('.ws-steps'); const s = getComputedStyle(e);
                                  return {top: e.getBoundingClientRect().top, max: s.maxHeight, overflow: s.overflowY, y: window.scrollY}; }""")
     assert m["y"] > 0 and abs(m["top"] - 16) < 1, m   # the card scrolled; the list stayed 16 px from the top (WV5)
-    assert m["max"] == "544px" and m["overflow"] == "auto", m   # 600 less 16 above and the page's 40 below
+    assert m["max"] == "552px" and m["overflow"] == "auto", m   # 600 less 16 above and the page's 32 below
 
 
 def test_the_header_reads_portal_and_format_due_owner_and_the_drive_path(page: Any, site: dict[str, int]) -> None:
