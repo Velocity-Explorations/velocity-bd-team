@@ -542,6 +542,8 @@ def act(page: Any, button: Any) -> None:
 def test_the_page_shows_the_header_the_track_the_steps_and_the_open_card(page: Any, site: dict[str, int]) -> None:
     open_workspace(page, "ws-approve")
     assert page.locator("h1.ws-title").inner_text() == "Workspace approve"
+    portal = page.locator(".ws-head a.ws-portal-link")   # PRO-955: the call's page on its portal, from the workspace
+    assert portal.get_attribute("href", timeout=5_000).startswith("https://example.invalid/") and portal.get_attribute("target") == "_blank"
     facts = page.locator(".ws-facts").inner_text()
     for expected in ("SAM.gov / White paper", "Owner: David Wood", "Working with: Shaun Jones", "On the scan PC until Drive is set up"):
         assert expected in facts, expected

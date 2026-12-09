@@ -161,12 +161,14 @@ def test_drafting_shows_where_each_draft_stands_and_its_gates(page: Any) -> None
     heads = [t.strip() for t in page.locator("table.proposals-table thead th").all_inner_texts()]
     assert heads == ["Call", "Due", "Where it stands", "Color team", "Blocker", "Owner"]
     mine = row(page, "st-mine")
-    assert mine.locator("a.call-title").first.get_attribute("href") == "/proposals/st-mine"   # the title opens the workspace
+    title = mine.locator("a.call-title").first   # PRO-955: the title opens the portal page, as on every table
+    assert (title.get_attribute("href"), title.get_attribute("target")) == ("https://example.invalid/st-mine", "_blank")
+    assert title.locator("svg").count() == 1
+    assert mine.locator("td.stands a.btn", has_text="Open workspace").get_attribute("href") == "/proposals/st-mine"
     assert mine.locator(".ws-tag").count() == 1
     assert mine.locator("td.gates .dia").count() == 5 and "0 of 5 passed" in mine.locator("td.gates").inner_text()
     assert "3 of 5 passed" in row(page, "st-theirs").locator("td.gates").inner_text()   # at the Red team
-    for gone in ("Open workspace", "Open Drive folder"):
-        assert page.locator("table.proposals-table a", has_text=gone).count() == 0
+    assert page.locator("table.proposals-table a", has_text="Open Drive folder").count() == 0   # the Drive folder tag does it
     assert page.locator("table.proposals-table button", has_text="Move to").count() == 0
     assert page.locator("table.proposals-table summary", has_text="Stop").count() == 0
 

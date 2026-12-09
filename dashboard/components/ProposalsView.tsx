@@ -460,7 +460,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                     return (
                       <tr key={r.id} id={rowAnchor(r.id)} data-call-id={r.id}>
                         <CallCell row={r} tags={[]} details reason={null} draft={draft ? <DraftBadge draft={draft} nameOf={nameOf} /> : null}
-                          href={`/proposals/${encodeURIComponent(r.id)}`} drive={drive} />
+                          drive={drive} />
                         <DueCell due={r.due_date} daysLeft={r.days_left} extra={r.extra} tz={tz} />
                         <td className="stands">
                           <div className="home-draft-state">
@@ -473,9 +473,13 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                             ) : null}
                           </div>
                           <div className="meta">{stepLine(r, stepStateWords(r.step_state))}</div>
-                          {mine && !nextStage(r.review_stage) ? (
-                            <a className="btn stage-move fn-approve" href={`/proposals/${encodeURIComponent(r.id)}?step=submit`}>Mark submitted</a>
-                          ) : null}
+                          <div className="stands-actions">
+                            {/* The title opens the portal page; this opens the draft's workspace (PRO-955). */}
+                            <a className="btn ws-outline" href={`/proposals/${encodeURIComponent(r.id)}`}>Open workspace</a>
+                            {mine && !nextStage(r.review_stage) ? (
+                              <a className="btn stage-move fn-approve" href={`/proposals/${encodeURIComponent(r.id)}?step=submit`}>Mark submitted</a>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="gates">
                           <span className="home-gates" role="img" aria-label={`Color team gates: ${passed} of ${gates.length} passed`}>

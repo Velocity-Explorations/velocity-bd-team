@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Check, ChevronRight, CircleX, FileText, History, MessageSquare, Paperclip, RefreshCw, RotateCcw, Send, Users, ArrowRight } from "lucide-react";
+import { Check, ChevronRight, CircleX, ExternalLink, FileText, History, MessageSquare, Paperclip, RefreshCw, RotateCcw, Send, Users, ArrowRight } from "lucide-react";
 import { addMaterialAction, approveStepAction, askChangesAction, checkAgainAction, markSubmittedAction, noGoAction, raiseCapAction, retryStepAction, setCollaboratorsAction, moveStageAction, stopDraftAction } from "@/app/actions";
 import { GateReviews } from "@/components/GateReview";
 import { Diamond } from "@/components/bits";
@@ -75,6 +75,12 @@ export function WorkspaceHeader({ call, pursuit, label, tz }: {
           <span>Owner: <PersonName by={pursuit.owner}>{label(pursuit.owner)}</PersonName></span>
           {collaborators.length ? <span>Working with: <PersonList names={collaborators} label={label} /></span> : null}
           <DriveFolder id={pursuit.drive_folder_id} name={pursuit.drive_folder_name} />
+          {call.url ? (   // the call's page on its portal (PRO-955), as every table's title opens it
+            <a className="ws-portal-link" href={call.url} target="_blank" rel="noreferrer">
+              On {call.portal}
+              <ExternalLink aria-hidden="true" />
+            </a>
+          ) : null}
         </p>
       </div>
       <div className="ws-tools">
