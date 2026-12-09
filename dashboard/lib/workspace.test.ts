@@ -11,6 +11,7 @@ import {
   decidedLine,
   expectedDefault,
   DISCOVERY_TASKS,
+  knownAttachments,
   fitTone,
   latestSteps,
   locked,
@@ -415,4 +416,22 @@ test("the owner moves a draft past a gate and stops it from the workspace's menu
   assert.deepEqual(draftMoves({ owner: true, pursuitState: "working", nextGate: null }), ["stop_draft"]);   // past the last gate
   assert.deepEqual(draftMoves({ owner: false, pursuitState: "working", nextGate: "blue" }), []);
   assert.deepEqual(draftMoves({ owner: true, pursuitState: "submitted", nextGate: "blue" }), []);
+});
+
+test("Discovery's tasks name what it reads and what it leaves to you (PRO-957)", () => {
+  assert.deepEqual(DISCOVERY_TASKS.slice(0, 3).map((t) => t.label),
+    ["Read the call's saved page", "List the attachments to fetch", "Name the parent instructions"]);
+  assert.match(STEPS[0].purpose, /cannot open the portal or download files yet/);
+});
+
+test("a call's attachments as the scan kept them: SAM.gov's links, Vulcan SOF's names, Space Florida's names and links (PRO-957)", () => {
+  assert.deepEqual(knownAttachments({ samgov_attachments: ["https://sam.gov/a/download", "https://sam.gov/b/download"] }),
+    [{ name: "Attachment 1", url: "https://sam.gov/a/download" }, { name: "Attachment 2", url: "https://sam.gov/b/download" }]);
+  assert.deepEqual(knownAttachments({ vulcan_documents: ["Solicitation", "Pricing template"] }),
+    [{ name: "Solicitation", url: null }, { name: "Pricing template", url: null }]);
+  assert.deepEqual(knownAttachments({ spacefl_document_links: [{ name: "RFP", url: "https://cdn.example/rfp.pdf" }] }),
+    [{ name: "RFP", url: "https://cdn.example/rfp.pdf" }]);
+  assert.deepEqual(knownAttachments('{"samgov_attachments": ["https://sam.gov/x"]}'), [{ name: "Attachment 1", url: "https://sam.gov/x" }]);
+  assert.deepEqual(knownAttachments(null), []);
+  assert.deepEqual(knownAttachments("not json"), []);
 });

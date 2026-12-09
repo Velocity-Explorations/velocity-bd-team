@@ -823,7 +823,7 @@ function StepScreen({ call, pursuit, row, steps, checklist, changes, scan, libra
 }) {
   switch (row.step) {
     case "discovery":
-      return <DiscoveryView row={row} content={content} />;
+      return <DiscoveryView row={row} content={content} call={call} />;
     case "summary":
       return <SummaryView call={call} content={content} tz={tz} />;
     case "alignment":

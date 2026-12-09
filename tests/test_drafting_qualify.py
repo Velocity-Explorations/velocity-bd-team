@@ -366,3 +366,10 @@ def test_alignment_reads_what_earlier_results_taught(ledger_db: str, tmp_path: P
     user = model.prompt("alignment").user
     assert "LESSONS FROM EARLIER RESULTS" in user
     assert "Earlier C2 call (lost): Name the research partner before the outline. Debrief: Weak teaming" in user
+
+
+def test_discoverys_tasks_name_what_it_does_with_what_it_has() -> None:
+    """PRO-957 (9 Dec 2026): the worker cannot open the portal or download files; the tasks no longer read as if it does."""
+    assert qualify.TASKS["call_page"] == "Read the call's saved page"
+    assert qualify.TASKS["attachments"] == "List the attachments to fetch"
+    assert qualify.TASKS["parent_instructions"] == "Name the parent instructions"

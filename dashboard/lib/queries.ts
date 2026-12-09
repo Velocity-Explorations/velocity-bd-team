@@ -1801,6 +1801,7 @@ export type WorkspaceCall = {
   due_date: string | null;
   days_left: number | null;
   human_status: string | null;
+  extra?: string | null;   // the portal's details as the scan saved them: Discovery lists the attachments it names (PRO-957)
 };
 
 export type Workspace = {
@@ -1821,7 +1822,8 @@ export type Workspace = {
 export async function workspace(callId: string): Promise<Workspace | null> {
   const db = sql();
   const [call] = await db<WorkspaceCall[]>`
-    SELECT id, portal, title, url, type, department, due_date, (${dueDate(db)} - CURRENT_DATE)::int AS days_left, human_status
+    SELECT id, portal, title, url, type, department, due_date, (${dueDate(db)} - CURRENT_DATE)::int AS days_left, human_status,
+           extra
     FROM calls WHERE id = ${callId}`;
   if (!call) return null;
   const empty: Workspace = { call, pursuit: null, steps: [], events: [], checklist: [], changes: [], scan: null, job: null };

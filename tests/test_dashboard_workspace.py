@@ -228,6 +228,8 @@ BRIEF = {"fit": "Moderate fit", "fit_reason": "C2 matches; no Army past performa
 def seed_screens(found: dict[str, int]) -> None:
     """A pursuit at each step with a screen of its own (PW6 to PW11)."""
     found["discovery"] = _pursuit("ws-discovery", "Workspace discovery")
+    lq.upsert_call({"id": "ws-discovery", "extra": {"samgov_attachments": [   # PRO-957: the links the scan kept
+        "https://example.invalid/files/a/download", "https://example.invalid/files/b/download"]}}, lq.start_run("sam_gov"))
     _saved(found["discovery"], "discovery", tasks=TASKS, content={
         "tasks": TASKS, "owner_fetch": ["The call page on SAM.gov, for amendments"],
         "result_expected": {"date": "2027-04-15", "source": "default, 90 days after the deadline"}})
@@ -1069,6 +1071,11 @@ def test_discovery_lists_its_eight_tasks_and_what_is_left_to_fetch(page: Any, si
     assert "for you" in card.locator(".ws-tasks li").first.inner_text()
     assert "The call page on SAM.gov, for amendments" in card.inner_text()
     assert "Result expected by 2027-04-15" in card.inner_text()
+    files = card.locator(".ws-attachments")   # PRO-957: the call's attachments as the scan kept them, none downloaded
+    assert "not downloaded yet" in files.inner_text()
+    assert [a.get_attribute("href") for a in files.locator("a").all()] == [
+        "https://example.invalid/files/a/download", "https://example.invalid/files/b/download"]
+    assert "cannot open the portal or download files yet" in page.locator("main").inner_text()
 
 
 def test_the_summary_shows_the_key_facts_and_continues_to_alignment(page: Any, site: dict[str, int]) -> None:
