@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayMonth, daysLeftText, kindsLine, nextDueLine, portalLogo, topTenOrder, unpursuedLead } from "./home.ts";
+import { dayMonth, daysLeftText, draftTurn, homeStepLine, kindsLine, nextDueLine, portalLogo, scanLate, shortWhen, topTenOrder } from "./home.ts";
 
 test("days left reads as words", () => {
   assert.equal(daysLeftText(null), "");
@@ -47,9 +47,35 @@ test("Home's Drafting card says when the next draft is due", () => {
   assert.equal(nextDueLine([]), "");
 });
 
-test("Home's note on the top-ranked proposals nobody has pursued opens with how many it names", () => {
-  assert.equal(unpursuedLead(3), "Nobody has pursued the top two proposals yet:");
-  assert.equal(unpursuedLead(2), "Nobody has pursued the top two proposals yet:");
-  assert.equal(unpursuedLead(1), "Nobody has pursued the top proposal yet:");
-  assert.equal(unpursuedLead(0), null);
+test("whose turn a draft is, for the viewer: theirs, Claude's or someone else's (HV3, C1)", () => {
+  const names = ["David Wood"];
+  assert.equal(draftTurn({ step_state: "ready", owner: "David Wood" }, names), "you");
+  assert.equal(draftTurn({ step_state: "ready", owner: "Shaun Jones" }, names), "others");
+  assert.equal(draftTurn({ step_state: "working", owner: "David Wood" }, names), "claude");
+  assert.equal(draftTurn({ step_state: "queued", owner: "Shaun Jones" }, names), "claude");
+  assert.equal(draftTurn({ step_state: "blocked", owner: "David Wood" }, names), "others");
+  assert.equal(draftTurn({ step_state: null, owner: null }, names), "others");
+});
+
+test("a draft's step in a few words: the ask on your turn, the percent while Claude works (HV3)", () => {
+  assert.equal(homeStepLine("Step 5, Outline", "you", null), "Outline: approve or ask for changes");
+  assert.equal(homeStepLine("Step 6, First draft", "claude", 40), "First draft, 40%");
+  assert.equal(homeStepLine("Step 6, First draft", "claude", null), "First draft");
+  assert.equal(homeStepLine("Step 9, Final checks", "others", null), "Final checks");
+  assert.equal(homeStepLine("Go or no-go gate", "you", null), "Go or no-go: your call");
+  assert.equal(homeStepLine("", "others", null), "Not started");
+});
+
+test("the last scan is late when it failed or is over a day old (HV2)", () => {
+  const now = new Date("2026-12-09T12:00:00Z");
+  assert.equal(scanLate({ status: "completed", started_at: "2026-12-09T06:00:00Z", finished_at: "2026-12-09T06:30:00Z" }, now), false);
+  assert.equal(scanLate({ status: "completed", started_at: "2026-12-08T06:00:00Z", finished_at: "2026-12-08T06:30:00Z" }, now), true);
+  assert.equal(scanLate({ status: "error", started_at: "2026-12-09T06:00:00Z", finished_at: null }, now), true);
+  assert.equal(scanLate({ status: "skipped_timeout", started_at: "2026-12-09T06:00:00Z", finished_at: null }, now), true);
+  assert.equal(scanLate(null, now), true);
+});
+
+test("a moment as a short day and time in the team's zone (HV2, C5)", () => {
+  assert.equal(shortWhen("2026-12-08T11:06:00Z", "America/New_York"), "Dec 8, 06:06");
+  assert.equal(shortWhen(null, "America/New_York"), "");
 });

@@ -21,12 +21,12 @@ ACCENT = "rgb(255, 203, 3)"
 INFO = ["rgb(126, 204, 255)", "rgb(57, 119, 168)", "rgb(23, 40, 54)"]   # --info, --info-line, --info-wash
 
 # Every element in the page's main whose text, drawn border or fill is the info blue. The proposal workspace keeps its
-# own colors (WV17), so it is left out.
+# own colors (WV17), and the color team diamonds wear their gates' colors (SV1), so both are left out.
 BLUE = """() => {
   const blue = %s;
   const found = [];
   for (const el of document.querySelectorAll('main *')) {
-    if (el.closest('.ws-page')) continue;
+    if (el.closest('.ws-page') || el.classList.contains('dia')) continue;   // a gate's diamond wears its gate's color
     const s = getComputedStyle(el);
     const borders = ['Top', 'Right', 'Bottom', 'Left']
       .filter((side) => parseFloat(s['border' + side + 'Width']) > 0).map((side) => s['border' + side + 'Color']);
