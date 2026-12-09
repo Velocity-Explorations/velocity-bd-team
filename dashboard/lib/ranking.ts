@@ -43,6 +43,7 @@ export const TYPE_GROUPS: Record<string, TypeGroup> = {
   sttr: "proposals",
   "ota prototype": "proposals",
   ota: "proposals",
+  "ota opportunity": "proposals",   // NSTXL's own type for its OTA calls (PRO-951)
   "far acquisition": "proposals",
   challenge: "proposals",
   rfp: "proposals",

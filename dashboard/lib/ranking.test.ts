@@ -45,7 +45,8 @@ test("a call leaves the pool on its closing day, not 7 days before (David, 8 Dec
 
 test("types map to Proposals, RFIs and Events from one table", () => {
   const proposals = ["Solicitation", "SBIR Phase I", "SBIR Direct to Phase II", "STTR Phase I", "STTR Direct to Phase II",
-    "SBIR/STTR solicitation", "OTA Prototype", "FAR Acquisition", "Challenge", "RFP", "CSO", "BAA", "OTA", "SBIR", "STTR"];
+    "SBIR/STTR solicitation", "OTA Prototype", "FAR Acquisition", "Challenge", "RFP", "CSO", "BAA", "OTA", "SBIR", "STTR",
+    "OTA opportunity"];   // NSTXL's own type (PRO-951)
   for (const type of proposals) assert.equal(typeGroup(type), "proposals", type);
   for (const type of ["RFI", "Sources sought", "Market Research"]) assert.equal(typeGroup(type), "rfis", type);
   for (const type of ["Industry day", "Webinar", "Conference", "Event"]) assert.equal(typeGroup(type), "events", type);
