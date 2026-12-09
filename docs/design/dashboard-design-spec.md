@@ -280,7 +280,7 @@ There is no login until the dashboard is hosted behind Google's sign-in (PRO-477
 | V4 | Deciding with nobody chosen refuses with: Log in (top right) before deciding. |
 | V5 | Decisions are Pursue, Not relevant, Submitted and Dismiss. Pursue and Submitted count as yes, Not relevant and Dismiss as no, when scoring the judges. |
 | V6 | On the queue, the first decision becomes the call's decision; later ones are added beside it without changing it. A call's decision changes from All calls, and from the workspace's Mark submitted and No-go (P7). |
-| V7 | Every decision is kept per person, with its note and time, so the judges page can score each judge against each person. |
+| V7 | Every decision is kept per person, with its note and time, so Health's judges sections can score each judge against each person (the Judges page until 9 Dec 2026). |
 | V8 | Notices after an action show at the top of the page: green for done, red for refused, with what happened in one sentence. |
 | V9 | Slack informs and never decides: each run posts a card per new yes or maybe call, card threads become notes, and cards are edited to show the decision made here. |
 

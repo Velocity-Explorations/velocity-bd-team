@@ -5,7 +5,7 @@ the pipeline. No API layer sits between them. Since 2026-10-17 it is the only pl
 decisions are made; Slack posts the cards and carries the discussion. How to run and deploy
 it is in [dashboard/README.md](../dashboard/README.md).
 
-The brief for redesigning it in the Velocity Theme, including the planned move from seven pages
+The brief for redesigning it in the Velocity Theme, including the move from seven pages
 to four sections (Home, Calls, Proposals, Automation), is in [docs/design/](design/README.md). The second round,
 sitewide v2 (PRO-944 to PRO-950, built 9 Dec 2026), is in [docs/design/sitewide-v2/](design/sitewide-v2/README.md):
 its README is the contract (SV, HV, CV, PV and AV items) and ASSUMPTIONS.md records David's decisions.
@@ -395,6 +395,7 @@ the company's), or cancelled. Dark only.
   it, so two people's decisions are never mixed up.
 - **Every page:** signed out, every page goes to `/login`, and back to the page asked for after
   sign-in (`proxy.ts`). The sign-in page, its files, Auth.js's routes and `/healthz` need no session.
+  Before that, the proxy answers the permanent redirects for addresses that moved (Pages; `lib/moved.ts`).
   The proxy also answers 404 for a draft page (`/proposals/<call id>`) whose call the ledger does not
   hold (9 Nov 2026): every page streams from the start (`app/loading.tsx`), which fixes the status at
   200, so the page's own `notFound()` could show the 404 page but not send the code.
@@ -465,7 +466,8 @@ of the window says Saving, Saved or what went wrong (`components/AutoSaveForm.ts
 
 ## The write actions
 
-`dashboard/app/actions.ts` has two writes.
+`dashboard/app/actions.ts` holds the dashboard's writes, each a server action; the main ones follow. The dashboard never
+calls Drive or Slack itself: a write that needs either queues a job, and the worker or the scan machine carries it out.
 
 `decideRequestAction` approves or rejects a change request on `/requests`: one UPDATE on
 `change_requests` setting `status` (approved or rejected), `decided_by` (the viewer),
@@ -591,7 +593,8 @@ shapes the next review.
 
 ## Who is deciding
 
-There is no login yet. Decisions are attributed by one of two means:
+With Google sign-in set up, the session alone says who is deciding (Sign-in). Without it, decisions are attributed by one
+of two means:
 
 1. **Allowlist** (default). DASHBOARD_USERS lists the people who may decide. With one name,
    that person is assumed; with several, choosing a name in the account menu (Log in, or
