@@ -203,7 +203,7 @@ call with a fit score, with its days left and whether it has a pursuit.
   v2 package, PRO-948), in place of Shaun's rule that dropped it 7 days before its deadline. A call with no deadline
   stays in. `poolExclusion` names the reason a call is out, `closes today` for one on its closing day.
 - The groups (RK2): `TYPE_GROUPS` maps the portal's type to Proposals, RFIs or Events (David's interim mapping of
-  2 Dec 2026, which Shaun refines; edit that table). Presolicitations, special notices, the SBIR and STTR cycles and
+  2 Dec 2026, which Shaun refines; edit that table); NSTXL's OTA opportunities are Proposals (PRO-951). Presolicitations, special notices, the SBIR and STTR cycles and
   any type not listed rank under All only.
 - The order (RK3): fit score, highest first; then the nearest deadline, a call with none after any date; then the
   newest; then the id. Show top is 5, 10, 15 or 20 (`?top=`, 10 by default); the tab is `?group=`, Proposals by
