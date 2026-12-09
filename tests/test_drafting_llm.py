@@ -54,6 +54,7 @@ class FakeClient:
     def __init__(self, script: list[Any]) -> None:
         self.script, self.calls = list(script), []
         self.messages = self
+        self.beta = SimpleNamespace(messages=self)   # Claude's calls go through the beta endpoint, for its fallbacks
 
     def stream(self, **kwargs: Any) -> FakeStream:
         self.calls.append(kwargs)
@@ -76,7 +77,10 @@ def test_generate_streams_the_text_and_reports_usage(caplog: pytest.LogCaptureFi
                             on_usage=seen.append, max_tokens=1234)
     assert text == "Hello world"
     call = client.calls[0]
-    assert call["model"] == llm.DEFAULT_MODEL == "claude-sonnet-5-5" and call["max_tokens"] == 1234 + llm.THINKING_ROOM
+    assert call["model"] == llm.DEFAULT_MODEL == "claude-opus-5-5" and call["max_tokens"] == 1234 + llm.THINKING_ROOM
+    assert call["output_config"] == {"effort": "max"}                                # PRO-953: Opus 5.5 at max
+    assert call["thinking"] == {"type": "adaptive", "display": "summarized"}       # the stream keeps moving while it thinks
+    assert call["fallbacks"] == "default" and call["betas"] == [llm.FALLBACK_BETA]
     assert call["system"] == "SYS" and call["messages"] == [{"role": "user", "content": "SECRET PROMPT TEXT"}]
     assert seen[0].input_tokens == 11 and seen[0].output_tokens == 5 and not seen[0].truncated
     assert "requirements" in caplog.text and "SECRET PROMPT TEXT" not in caplog.text
@@ -242,8 +246,9 @@ def xai(monkeypatch: pytest.MonkeyPatch) -> Any:
     return install
 
 
-def test_the_writer_drafts_with_sonnet_unless_WRITER_MODEL_names_another(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert llm.writer_model() == "claude-sonnet-5-5"
+def test_the_writer_drafts_with_opus_unless_WRITER_MODEL_names_another(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("WRITER_MODEL", raising=False)
+    assert llm.writer_model() == "claude-opus-5-5"   # David, 9 Dec 2026 (PRO-953); Sonnet 5.5 from 29 Oct
     monkeypatch.setenv("WRITER_MODEL", " grok-4.7 ")
     assert llm.writer_model() == "grok-4.7"
 
@@ -330,3 +335,44 @@ def test_a_grok_stream_can_be_aborted_from_another_thread(xai: Any) -> None:
     gate.set()
     worker.join(5)
     assert not worker.is_alive() and len(errors) == 1 and isinstance(errors[0], llm.DraftCancelled)
+
+
+def test_the_writer_thinks_at_max_effort_unless_WRITER_EFFORT_names_another(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("WRITER_EFFORT", raising=False)
+    assert llm.writer_effort() == "max"
+    monkeypatch.setenv("WRITER_EFFORT", " High ")
+    assert llm.writer_effort() == "high"
+    monkeypatch.setenv("WRITER_EFFORT", "extreme")   # not a level: the default
+    assert llm.writer_effort() == "max"
+
+
+def test_a_call_can_name_its_own_effort() -> None:
+    client = FakeClient([FakeStream(["ok"], final())])
+    llm.generate("p", client=client, effort="high")
+    assert client.calls[0]["output_config"] == {"effort": "high"}
+
+
+def test_a_calls_time_cap_grows_with_its_effort() -> None:
+    """Opus 5.5 at max thinks far longer than Sonnet at high; a cap set for the old Writer would cut it off."""
+    assert llm.time_cap(600, "high") == 600
+    assert llm.time_cap(600, "xhigh") == 1200
+    assert llm.time_cap(600, "max") == 1800
+
+
+def test_a_model_without_server_side_fallbacks_is_not_asked_for_them() -> None:
+    client = FakeClient([FakeStream(["ok"], final())])
+    llm.generate("p", client=client, model="claude-haiku-5-5")
+    call = client.calls[0]
+    assert "fallbacks" not in call and "betas" not in call and call["output_config"] == {"effort": "max"}
+
+
+def test_after_a_fallback_the_answer_is_the_fallback_models_alone() -> None:
+    """A model that declines mid-answer hands the turn to the fallback, which answers whole; the declined start is dropped."""
+    message = final()
+    message.model = "claude-opus-5"
+    message.content = [SimpleNamespace(type="text", text="A half "), SimpleNamespace(type="fallback"),
+                       SimpleNamespace(type="text", text="The whole answer")]
+    client = FakeClient([FakeStream(["A half ", "The whole answer"], message)])
+    seen: list[llm.Usage] = []
+    assert llm.generate("p", client=client, on_usage=seen.append) == "The whole answer"
+    assert seen[0].model == "claude-opus-5"   # priced as the model that answered

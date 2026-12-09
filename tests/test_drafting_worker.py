@@ -171,8 +171,8 @@ def test_a_step_is_saved_ready_with_what_it_cost_and_waits_for_the_owner(ledger_
     assert (local / "drafting" / "pursuits" / f"pursuit-{pursuit_id}" / "discovery.md").exists()
     assert json.loads(step["content"])["document"].startswith("# Discovery summary")
     assert json.loads(step["task_states"])["summary"] == "done"
-    assert step["cost_usd"] == pytest.approx(0.007)          # 1,000 tokens in and 500 out on Sonnet 5.5
-    assert lq.get_pursuit(pursuit_id)["cost_usd"] == pytest.approx(0.007)
+    assert step["cost_usd"] == pytest.approx(0.014)          # 1,000 tokens in and 500 out on Opus 5.5 (PRO-953)
+    assert lq.get_pursuit(pursuit_id)["cost_usd"] == pytest.approx(0.014)
     assert [e["kind"] for e in lq.pursuit_events(pursuit_id)] == ["started", "step_saved"]
     assert lq.get_worker(lq.WORKER)["state"] == "idle"
     assert worker.work_once(generate=model) is False         # every step approved: it waits for David
@@ -214,12 +214,12 @@ def test_a_step_that_would_start_over_the_cap_waits_for_the_owner(ledger_db: str
 
 def test_spending_that_crosses_the_cap_stops_the_step_there(ledger_db: str, local: Path) -> None:
     pursuit_id = _pursuit(approval_mode="key_gates", budget_usd=1.0)
-    model = Model(tokens={"analyzing requirements": (1_000_000, 0)})       # $2 on Sonnet 5.5
+    model = Model(tokens={"analyzing requirements": (1_000_000, 0)})       # $4 on Opus 5.5 (PRO-953)
     _drain(model)
     requirements = lq.pursuit_steps(pursuit_id)[-1]
     assert (requirements["step"], requirements["state"], requirements["error"]) == ("requirements", "blocked", "budget reached")
-    assert requirements["cost_usd"] == pytest.approx(2.0)
-    assert lq.get_pursuit(pursuit_id)["cost_usd"] == pytest.approx(2.0 + 4 * 0.007)   # three steps and the Blue team
+    assert requirements["cost_usd"] == pytest.approx(4.0)
+    assert lq.get_pursuit(pursuit_id)["cost_usd"] == pytest.approx(4.0 + 4 * 0.014)   # three steps and the Blue team
     assert "submission checklist" not in model.labels()                   # the second call never went out
     assert worker.work_once(generate=model) is False
 
@@ -229,7 +229,7 @@ def test_closing_the_pursuit_stops_its_step_and_keeps_the_cost(ledger_db: str, l
     model = Model(on_call=lambda label: lq.close_pursuit(pursuit_id, "David Wood", "Partner pulled out"))
     worker.work_once(generate=model)
     [step] = lq.pursuit_steps(pursuit_id)
-    assert (step["state"], step["cost_usd"]) == ("stopped", pytest.approx(0.007))
+    assert (step["state"], step["cost_usd"]) == ("stopped", pytest.approx(0.014))
     assert [e["kind"] for e in lq.pursuit_events(pursuit_id)][-2:] == ["closed", "stopped"]
 
 

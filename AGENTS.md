@@ -150,7 +150,8 @@ for review, the Proposal Library, drafting, and dashboard. Rules:
   portals/shared/otp.py picks gog first when it is on PATH.
 - LLM for review and briefs: Anthropic API via ANTHROPIC_API_KEY
   (claude-haiku-5-5 for per-call review, claude-sonnet-5-5 for proposal briefs)
-- The Writer (drafting/) drafts with claude-sonnet-5-5 on ANTHROPIC_API_KEY. WRITER_MODEL=grok-4.7 would switch it
+- The Writer (drafting/) drafts with claude-opus-5-5 at effort max on ANTHROPIC_API_KEY (David, 2026-12-09, PRO-953;
+  WRITER_EFFORT names another level; Sonnet 5.5 from 2026-10-29). WRITER_MODEL=grok-4.7 would switch it
   to Grok through xAI's Responses API on BD_XAI_API_KEY; it is unset since David chose Claude on 2026-10-29
 - Velocity's facts: the Writer reads them from the BD Proposal Library's 01 Company Reference on Drive for every step
   (drafting/facts.py; the six files' Drive ids in .env). They are edited there. Never copy a fact into the repo, a test
