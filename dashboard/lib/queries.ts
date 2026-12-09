@@ -1057,7 +1057,7 @@ export async function decisionsOn(callIds: CallIds): Promise<DecisionRow[]> {
     const ids = idsIn(db, callIds);
     if (!ids) return [];
     const rows = await db<DecisionRow[]>`
-      SELECT call_id, decided_by, status, decided_at FROM decisions WHERE call_id IN ${ids} ORDER BY id`;
+      SELECT call_id, decided_by, status, decided_at, note FROM decisions WHERE call_id IN ${ids} ORDER BY id`;
     return [...rows];
   } catch {
     return [];   // decisions table missing (migration 004)

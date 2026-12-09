@@ -17,8 +17,9 @@ export type RankedCall = RankingCall & { rank: number; extra?: string | null };
  * here; Needs review and All calls keep them. Each row's options menu gives feedback on the rank (a note kept per call
  * and person), records Pursue (the call moves to Proposals, To draft) or opens the call on its portal.
  */
-export function RankingTable({ rows, feedbackFrom, feedbackOpen, returnTo, feedbackHref, closeHref, tz }: {
+export function RankingTable({ rows, newSince, feedbackFrom, feedbackOpen, returnTo, feedbackHref, closeHref, tz }: {
   rows: RankedCall[];
+  newSince?: string;   // first seen since this instant: a grey "new this week" tag (CV6)
   feedbackFrom: Set<string>;     // the calls the viewer has noted something on
   feedbackOpen: string;          // the call whose feedback box is open, from the address (?feedback=)
   returnTo: string;              // this view, for the menu's forms to come back to
@@ -58,6 +59,7 @@ export function RankingTable({ rows, feedbackFrom, feedbackOpen, returnTo, feedb
                       </div>
                       <div className="meta tags">
                         {r.type ? <span className="tag type">{r.type}</span> : null}
+                        {newSince && r.first_seen_at >= newSince ? <span className="tag">new this week</span> : null}
                         {feedbackFrom.has(r.id) ? <span className="badge tone-grey">feedback sent</span> : null}
                       </div>
                     </div>

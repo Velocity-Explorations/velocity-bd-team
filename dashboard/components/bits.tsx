@@ -9,6 +9,7 @@ import { PAGE_SIZE, type Pager } from "@/lib/filters";
 import { wordTone } from "@/lib/values";
 
 const LABELS: Record<string, string> = {
+  kept: "passed",   // the keyword filter kept it (CV7)
   not_relevant: "not relevant",
   skipped_timeout: "timeout",
   no_award: "no award",

@@ -27,6 +27,7 @@ import {
   countCalls,
   decisionsOn,
   draftsFor,
+  fitReviewRatingsOn,
   latestJudgments,
   portals,
   queueCounts,
@@ -42,7 +43,7 @@ import {
 import {
   DEFAULT_TOP, groupCounts, HOW_THE_RANK_IS_BUILT, pickGroup, pickTop, poolCounts, RANK_TABS, rankPool, rankSummary, topRanked, withRankQuick,
 } from "@/lib/ranking";
-import { votesByCall } from "@/lib/scoreboard";
+import { votesByCall, type DecisionRow } from "@/lib/scoreboard";
 import { defaultsRedirect, drafting, labeler, timeZone } from "@/lib/me";
 import { draftBlock, draftFormat } from "@/lib/proposals";
 import { hiddenColumns, queueMode } from "@/lib/settings";
@@ -208,7 +209,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
         <ViewCards label="Calls views" cards={cardsOf({ counts, total, perPerson: waitingFor !== null, groups: groupCounts(candidates) })} />
         {flash}
         <p className="top-note muted">
-          Ranked across every open call nobody has decided, carried over and new. One fit score per call. A call drops off 7 days before it closes.
+          Ranked by fit across every open call nobody has decided, carried over and new. A call leaves the ranking on its closing day.
           <InfoTip label="How the rank is built" text={HOW_THE_RANK_IS_BUILT.map((line) => `\u2022 ${line}`).join("\n")} />
         </p>
         <FilterBar
@@ -232,13 +233,14 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
             <div className="empty">
               <p className="title">{emptyTitle(view, filtered, false)}</p>
               <p className="muted">
-                The ranking holds open calls with a fit score that nobody has decided, more than 7 days from their deadline.{" "}
+                The ranking holds open calls with a fit score that nobody has decided, until their closing day.{" "}
                 {filtered ? <a href={clearTop}>Clear all</a> : <>New calls join it after each scan.</>}
               </p>
             </div>
           ) : (
             <RankingTable
               rows={shown}
+              newSince={at.since}
               feedbackFrom={feedbackFrom}
               feedbackOpen={feedbackOpen}
               returnTo={here}
@@ -255,7 +257,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
               <InsetCards items={[   // SV5; no view lists exactly these, so none is a link
                 { key: "carried", value: pool.carriedOver, label: "Carried over" },
                 { key: "new", value: pool.fresh, label: "New this week" },
-                { key: "dropped", value: pool.dropped, label: "Dropped, inside 7 days" },
+                { key: "closed", value: pool.closed, label: "Closed", line: "left on their closing day" },
                 { key: "pursued", value: pool.pursued, label: "Pursued" },
               ]} />
               <p className="muted pool-window">The last {NEW_DAYS} days, as New this week counts them.</p>
@@ -292,6 +294,22 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
   const label = await labeler();
   const nameOf = (by: string | null) => label(displayPerson(by, users));
   const show = shows(await hiddenColumns(), "queue");   // the columns chosen in Table settings
+  // The viewer's last fit rating on each call, checked in its Decide menu (CV4).
+  const mine = new Set(viewer ? aliasesFor(viewer, users) : []);
+  const lastFit = new Map<string, string>();
+  for (const rating of await fitReviewRatingsOn(rows.map((r) => r.id))) {   // newest first
+    if (mine.has(rating.given_by) && !lastFit.has(rating.call_id)) lastFit.set(rating.call_id, rating.rating);
+  }
+  // Unsure's Held by (CV5): whoever's newest vote on the call is Unsure, when, and their note.
+  const held = new Map<string, { person: string; at: string; note: string | null }[]>();
+  if (view === "unsure") {
+    const newest = new Map<string, Map<string, DecisionRow>>();
+    for (const d of decisions) newest.set(d.call_id, (newest.get(d.call_id) ?? new Map<string, DecisionRow>()).set(d.decided_by, d));
+    for (const [callId, people] of newest) {
+      held.set(callId, [...people.values()].filter((d) => d.status === "unsure")
+        .map((d) => ({ person: nameOf(d.decided_by), at: d.decided_at, note: d.note ?? null })));
+    }
+  }
   const returnTo = pageHref("/review", params, page);   // a decision comes back to this page
   const chips = chipsFor("/review", params);
   const filtered = chips.length > 0;
@@ -299,7 +317,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
   const viewHome = view === "needs-review" ? "/review" : `/review?view=${view}`;
   const quickCounts = view === "unsure" ? counts.held
     : { "due-soon": counts.dueSoon, new: counts.fresh, "judges-agree": counts.agree, "judges-disagree": counts.disagree };
-  const colSpan = 2 + ["votes", "description", "reason", "due", "seen"].filter((key) => show(key)).length;
+  const colSpan = 2 + ["votes", "description", "reason", "due", "seen"].filter((key) => show(key) || (key === "seen" && view === "unsure")).length;
   const search = (name: "q" | "desc" | "why", placeholder: string) => ({ action: "/review", name, value: filters[name], params, placeholder });
 
   return (
@@ -383,11 +401,12 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
                       menu={{ sorts: sortChoices("/review", params, filters.sort, "due", viewSort), hide: { page: "queue", key: "due" } }}
                     />
                   ) : null}
-                  {show("seen") ? (
+                  {show("seen") || view === "unsure" ? (
                     <HeaderCell
-                      label="First seen"
-                      sort={sortLink("/review", params, filters.sort, "seen", viewSort)}
-                      menu={{ sorts: sortChoices("/review", params, filters.sort, "seen", viewSort), hide: { page: "queue", key: "seen" } }}
+                      label={view === "unsure" ? "Held by" : "First seen"}
+                      sort={view === "unsure" ? undefined : sortLink("/review", params, filters.sort, "seen", viewSort)}
+                      menu={view === "unsure" ? { hide: { page: "queue", key: "seen" } }
+                        : { sorts: sortChoices("/review", params, filters.sort, "seen", viewSort), hide: { page: "queue", key: "seen" } }}
                     />
                   ) : null}
                   <HeaderCell label="Decide" className="decide" />
@@ -423,7 +442,19 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
                       {show("description") ? <DescriptionCell portal={r.portal} description={r.description} extra={r.extra} summary={r.ai_summary} /> : null}
                       {show("reason") ? <td className="reason wide">{r.ai_reasoning ?? ""}</td> : null}
                       {show("due") ? <DueCell due={r.due_date} daysLeft={r.days_left} extra={r.extra} tz={tz} /> : null}
-                      {show("seen") ? <td className="when">{formatTime(r.first_seen_at, tz)}</td> : null}
+                      {show("seen") || view === "unsure" ? (   // Held by shows on Unsure whatever First seen's setting (CV5)
+                        view === "unsure" ? (
+                          <td className="held-by">
+                            {(held.get(r.id) ?? []).map((h) => (
+                              <div key={h.person} className="held">
+                                <span className="who">{h.person}</span>
+                                <span className="meta when">{formatTime(h.at, tz)}</span>
+                                {h.note ? <p className="held-note">{h.note}</p> : null}
+                              </div>
+                            ))}
+                          </td>
+                        ) : <td className="when">{formatTime(r.first_seen_at, tz)}</td>
+                      ) : null}
                       <DecideCell
                         call={r}
                         mode="waiting"
@@ -439,6 +470,8 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
                         drafting={readiness !== "not set up"}
                         start={{ portal: r.portal, due: formatDue(r.due_date, tz), format: draftFormat(r.type), block: draftBlock(r) }}
                         askReason={asksReason(r.ai_verdict)}
+                        rateFit
+                        fit={lastFit.get(r.id) ?? null}
                       />
                     </tr>,
                     <ReasonsPanel

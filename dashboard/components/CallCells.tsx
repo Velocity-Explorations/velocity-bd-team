@@ -211,7 +211,9 @@ export function DueCell({ due, daysLeft, extra, tz }: { due: string | null; days
       <span title={note ?? undefined} tabIndex={note ? 0 : undefined} className={note ? "tip" : undefined}>
         {shown || <span className="muted">{noDeadlineLabel(extra)}</span>}
       </span>
-      {shown && daysLeft !== null ? <div className="meta days-left">{daysLeftText(daysLeft)}</div> : null}
+      {shown && daysLeft !== null ? (
+        <div className={daysLeft >= 0 && daysLeft <= 7 ? "meta days-left soon" : "meta days-left"}>{daysLeftText(daysLeft)}</div>
+      ) : null}
     </td>
   );
 }

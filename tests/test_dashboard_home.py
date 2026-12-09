@@ -51,10 +51,10 @@ POOL: dict[str, tuple[str, int, str, int]] = {
     "hp-r2": ("Sources sought", 30, "weak", 22),
     "hp-e1": ("Industry day", 60, "possible", 15),
 }
-# Outside the pool: ruled out, within 7 days of its deadline, and decided.
+# Outside the pool: ruled out, closing today (A1), and decided.
 OUTSIDE: dict[str, tuple[str, int, str, int, str | None]] = {
     "hp-ruled": ("Solicitation", 0, "ruled out", 40, None),
-    "hp-soon": ("Solicitation", 95, "strong", 3, None),
+    "hp-soon": ("Solicitation", 95, "strong", 0, None),
     "hp-decided": ("Solicitation", 97, "strong", 40, "not_relevant"),
 }
 # Drafts being worked. id: (review stage, blocker, days to the deadline)

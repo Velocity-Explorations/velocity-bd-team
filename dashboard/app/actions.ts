@@ -9,7 +9,7 @@ import { MAX_QUESTION, threadIdOk } from "@/lib/ask";
 import { NOTICE_KEYS, readChoice, reasonNote, rowAnchor } from "@/lib/decide";
 import { readListingChoice } from "@/lib/listing";
 import { isRating, sectionOfKey } from "@/lib/fitratings";
-import { checkRating, ratedNotice } from "@/lib/fitreview";
+import { checkRating, FIT_NOTE_MAX, isFitChoice, ratedNotice } from "@/lib/fitreview";
 import { isoNow, zonedToIso } from "@/lib/format";
 import { safeFrom, SIGNED_IN_COOKIE } from "@/lib/signin";
 import { timeZone } from "@/lib/me";
@@ -228,6 +228,7 @@ export async function decide(formData: FormData): Promise<void> {
     backToRow(returnTo, "error", `Could not save the decision: ${detail}`, id);
   }
   revalidatePath("/", "layout");
+  if (result.ok) await rateFitWithDecision(formData, id, viewer, typed);
   if (result.ok) {
     const stays = result.callStatus && result.callStatus !== status ? ` The call stays ${STATUS_LABELS[result.callStatus]}.` : "";
     const ranking = fromRanking(returnTo);   // Calls, Top 10: the live ranking's row menu (RK5)
@@ -241,6 +242,22 @@ export async function decide(formData: FormData): Promise<void> {
     backToRow(returnTo, "notice", notice, id, queue && result.plan !== "note" && result.plan !== "already" ? result.title : undefined);
   }
   backToRow(returnTo, "error", result.reason, id);
+}
+
+/**
+ * The Decide menu's Fit for Velocity (sitewide v2, CV4; David took B3's default on 9 Dec 2026: optional): saved beside the
+ * decision as the week's fit review rating, with the note box's words. A rating left as it was, with no words, is not
+ * written again, so an earlier reason stays. The decision stands even if this does not save; it can be given again.
+ */
+async function rateFitWithDecision(formData: FormData, id: string, by: string, typed: string): Promise<void> {
+  const rating = String(formData.get("fit") ?? "").trim();
+  const was = String(formData.get("fit_was") ?? "").trim();
+  if (!isFitChoice(rating) || (rating === was && !typed.trim())) return;
+  try {
+    await saveFitReview({ callId: id, by, rating, note: typed.trim().slice(0, FIT_NOTE_MAX), weekOf: weekStart(new Date(), displayTimeZone()).day });
+  } catch {
+    // the decision is saved; the rating can be given again from the menu
+  }
 }
 
 /** The Decide menu's listing item: a tag, not a decision, so nothing is voted and the judges learn nothing from it. */
