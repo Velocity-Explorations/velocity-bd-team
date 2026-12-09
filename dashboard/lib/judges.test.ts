@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agreementText, judgesConflict, judgesDisagree, pickJudgeFilter, verdictsFor, type Judgment } from "./judges.ts";
+import { agreementText, judgesConflict, judgesDisagree, matchPercent, pickJudgeFilter, verdictsFor, type Judgment } from "./judges.ts";
 
 const claude: Judgment = { judge: "claude", model: "claude-haiku-5-5", verdict: "yes", reasoning: "Fits.", rated_at: "t1" };
 const grok: Judgment = { judge: "grok", model: "grok-4.7", verdict: "no", reasoning: "Hardware.", rated_at: "t2" };
@@ -40,4 +40,17 @@ test("pickJudgeFilter reads agree or disagree", () => {
   assert.equal(pickJudgeFilter("agree"), "agree");
   assert.equal(pickJudgeFilter("other"), "");
   assert.equal(pickJudgeFilter(undefined), "");
+});
+
+test("a judge's match with the team is its matches over the decided calls it judged in time, as a whole percent (AV3, C3)", () => {
+  const records = [
+    { judge: "claude", decided: 42, matches: 34 },
+    { judge: "grok", decided: 42, matches: 31 },
+    { judge: "other", decided: 0, matches: 0 },
+  ];
+  assert.equal(matchPercent(records, "claude"), 81);
+  assert.equal(matchPercent(records, "grok"), 74);
+  assert.equal(matchPercent(records, "other"), null);
+  assert.equal(matchPercent(records, "missing"), null);
+  assert.equal(matchPercent(null, "claude"), null);
 });

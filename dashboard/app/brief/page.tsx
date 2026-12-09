@@ -4,13 +4,15 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { preloadShell, Shell } from "@/components/Shell";
 import { TopTenTable } from "@/components/TopTenTable";
+import { PersonName } from "@/components/PersonName";
 import { StateWord, TitleLink } from "@/components/bits";
 import { boardHref, closesText, judgesSentence, parseBrief, parseTop, weekLabel, type BriefCall, type PortalBrief } from "@/lib/brief";
 import { formatTime } from "@/lib/format";
 import { displayPerson } from "@/lib/people";
-import { briefRows, briefWeeks, currentDecisions, type CallDecision } from "@/lib/queries";
+import { briefRows, briefWeeks, currentDecisions, hasTopRatings, ratedPickWeeks, topPickRatings, type CallDecision } from "@/lib/queries";
 import { labeler, timeZone } from "@/lib/me";
 import { firstParam } from "@/lib/text";
+import { PICK_LABELS, PICK_TONES, reviewWeeks, type Agreement, type ReviewWeek } from "@/lib/toppicks";
 import { isDecision, STATUS_LABELS } from "@/lib/values";
 import { allowlist } from "@/lib/viewer";
 
@@ -34,6 +36,110 @@ function DecisionNow({ decision, nameOf }: { decision: CallDecision | undefined;
     <span>
       <StateWord value={decision.status} /> <span className="muted">{nameOf(decision.by)}</span>
     </span>
+  );
+}
+
+/** Whether people agree, as grey words (SV1): a split in white 600, so it reads first without a color. */
+const AGREEMENT: Record<Agreement, { text: string; tone: string }> = {
+  agree: { text: "agree", tone: "ink" },
+  split: { text: "split", tone: "ink-strong" },
+  one: { text: "one rating", tone: "ink-3" },
+  none: { text: "not rated", tone: "ink-4" },
+};
+
+/**
+ * Pick ratings (sitewide v2, AV6; the Top 10 reviews page until 9 Dec 2026): how each person rated this week's Top 10
+ * picks on Home, which took ratings until 2 Dec 2026 (H5), and whether they agree. A week nobody rated says so and links
+ * the weeks someone did. Nothing is rated here.
+ */
+function PickRatings({ review, rated, nameOf }: { review: ReviewWeek; rated: string[]; nameOf: (by: string) => string }) {
+  const others = rated.filter((w) => w !== review.week);
+  return (
+    <section id="pick-ratings" className="top-ten pick-ratings" aria-labelledby="pick-ratings-title">
+      <div className="section-head">
+        <h2 id="pick-ratings-title">Pick ratings</h2>
+        <p className="muted">
+          How each person rated this week&apos;s Top 10 picks on Home, which took ratings until 2 Dec 2026: Good pick, Not a fit
+          or Unsure, and why. A split is a pick people saw differently. New calls are rated in the Decide menu.
+        </p>
+      </div>
+      {review.summary.rated === 0 ? (
+        <p className="muted">
+          Nobody rated this week&apos;s picks.
+          {others.length ? (
+            <>
+              {" "}Weeks with ratings:{" "}
+              {others.map((w, i) => (
+                <span key={w}>
+                  {i ? " \u00b7 " : ""}
+                  <Link href={`/brief?week=${w}#pick-ratings`}>{weekLabel(w)}</Link>
+                </span>
+              ))}
+            </>
+          ) : null}
+        </p>
+      ) : (
+        <>
+          <p className="muted review-summary">
+            {review.summary.rated} of {review.summary.picks} picks rated
+            {review.summary.agree || review.summary.split ? `; people agree on ${review.summary.agree} and split on ${review.summary.split}` : ""}.
+          </p>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th className="num">#</th>
+                  <th>Call</th>
+                  {review.reviewers.map((r) => <th key={r}>{nameOf(r)}</th>)}
+                  <th>Agreement</th>
+                </tr>
+              </thead>
+              <tbody>
+                {review.picks.map((p) => (
+                  <tr key={p.id} data-call-id={p.id}>
+                    <td className="num">{p.place}</td>
+                    <td>
+                      {p.title}
+                      {p.portal ? <div className="meta">{p.portal}</div> : null}
+                    </td>
+                    {review.reviewers.map((r) => {
+                      const given = p.by[r];
+                      return (
+                        <td key={r} data-person={r}>
+                          {given ? (
+                            <>
+                              <span className={`state-word tone-${PICK_TONES[given.rating as keyof typeof PICK_TONES] ?? "ink-3"}`}>
+                                {PICK_LABELS[given.rating as keyof typeof PICK_LABELS] ?? given.rating}
+                              </span>
+                              {given.comment ? <span className="muted">{given.comment}</span> : null}
+                            </>
+                          ) : (
+                            <span className="muted">not rated</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className="agreement">
+                      <span className={`state-word tone-${AGREEMENT[p.agreement].tone}`}>{AGREEMENT[p.agreement].text}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted">
+            Rated by{" "}
+            {review.reviewers.map((r, i) => (
+              <span key={r}>
+                {i ? ", " : ""}
+                <PersonName by={r}>{nameOf(r)}</PersonName>
+              </span>
+            ))}
+            .
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -103,6 +209,12 @@ export default async function BriefPage({ searchParams }: { searchParams: Search
   const written = rows.at(-1)?.created_at ?? null;
   const judges = top ? judgesSentence(top.judges) : "";
   const others = weeks.filter((w) => w !== week).slice(0, 8);
+  const ratings = top && (await hasTopRatings())
+    ? {
+      review: reviewWeeks([{ week, picks: top.top.map((c) => ({ id: c.id, title: c.title, portal: c.portal })) }], await topPickRatings([week]))[0],
+      rated: await ratedPickWeeks(),
+    }
+    : null;
 
   return (
     <Shell section="home">
@@ -143,6 +255,8 @@ export default async function BriefPage({ searchParams }: { searchParams: Search
           </div>
         )}
       </section>
+
+      {ratings ? <PickRatings review={ratings.review} rated={ratings.rated} nameOf={(by) => nameOf(by)} /> : null}
 
       {top?.watch ? (
         <section className="top-ten" aria-labelledby="watch-title">
@@ -232,7 +346,7 @@ export default async function BriefPage({ searchParams }: { searchParams: Search
 
       {judges ? (
         <p className="muted board">
-          {judges} <Link href="/judges">See the judges page.</Link>
+          {judges} <Link href="/health#judges">See the judges on Health.</Link>
         </p>
       ) : null}
     </Shell>

@@ -98,11 +98,12 @@ export function homeStepLine(label: string, turn: "you" | "claude" | "others", p
   return name;
 }
 
-/** The pipeline's "Updated" in orange (HV2): the last scan failed, never ran, or is over a day old. */
+/** The pipeline's "Updated" in orange (HV2): the last scan failed, never ran, or is over 8 days old. HV2 said 24 hours, but
+ *  the scan runs weekly (Sunday 22:00), so the 8 days after which a portal shows "no scan for N days" (9 Dec 2026). */
 export function scanLate(run: { status: string; started_at: string; finished_at: string | null } | null | undefined, now: Date): boolean {
   if (!run || run.status === "error" || run.status === "skipped_timeout") return true;
   const at = Date.parse(run.finished_at ?? run.started_at);
-  return !Number.isFinite(at) || now.getTime() - at > 24 * 3600 * 1000;
+  return !Number.isFinite(at) || now.getTime() - at > 8 * 24 * 3600 * 1000;
 }
 
 /** A moment as a short day and time in the team's zone: "Dec 8, 06:06" (HV2, C5). */

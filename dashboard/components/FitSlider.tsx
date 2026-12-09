@@ -59,7 +59,7 @@ export function FitSlider({ fitKey, name, rating }: { fitKey: string; name: stri
 
   const at = SLIDER[stop];
   return (
-    <div className={`fit-slider-wrap tone-${rated ? at.tone : "none"}${rated ? "" : " unrated"}`}>
+    <div className={`fit-slider-wrap${rated ? "" : " unrated"}`}>   {/* neutral stops, the chosen one filled (AV4) */}
       <input ref={chosen} type="hidden" name="rating" value={rated ? at.key : ""} readOnly />
       <div className="fit-slider-head">
         <span className="fit-slider-value">{rated ? at.label : "not rated"}</span>

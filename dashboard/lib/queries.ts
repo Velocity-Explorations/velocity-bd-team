@@ -6,6 +6,7 @@ import { sql } from "./db";
 import { CLOSED_PATTERN, PAGE_SIZE, portalOptions, type CallState, type PortalOption, type Sort } from "./filters";
 import type { FitColumns } from "./fit";
 import type { CallTag, EvidenceCall, JudgeRow, RatingRow, TagRow as FitTagRow } from "./fitratings";
+import { buildFitRows } from "./fitratings";
 import type { JudgeFilter, Judgment } from "./judges";
 import type { RankingRow } from "./ranking";
 import { BLOCKER_MAX, isStage, nextStage, stageLabel } from "./stages";
@@ -223,6 +224,14 @@ async function readFitEvidence() {
   return { tags: [...tags], calls: [...calls], callTags: [...callTags], judges: [...judges] };
 }
 
+/** Fit settings' card (sitewide v2, AV1): how many tags and codes nobody has rated yet; null before migration 013. */
+export function fitUnratedCount(): Promise<number | null> {
+  return remember("fit-unrated", keepFor(), async () => {
+    const inputs = await fitRatingInputs();
+    return inputs ? buildFitRows(inputs).filter((row) => !row.rating).length : null;
+  });
+}
+
 /** How many ratings there are, for Automation's card; null before migration 013. */
 export function fitRatingCount(): Promise<number | null> {
   return remember("fit-count", keepFor(), async () => {
@@ -278,6 +287,7 @@ export async function saveFitRating(input: { key: string; section: string; name:
     }
   });
   forget("fit-count");
+  forget("fit-unrated");
 }
 
 /** True when a ledger table exists; a migration may not be applied to this database yet. Once found, remembered. */
@@ -648,62 +658,30 @@ export async function saveRankFeedback(input: { callId: string; by: string; note
   return { ok: true, title: call.title || input.callId };
 }
 
-// ------------------------------------------------------------- Fit review (Shaun's round, FR1 to FR3, PRO-898)
+// ------------------------------------------------------------- fit ratings of calls (Shaun's round, FR1 to FR3, PRO-898; Decide since CV4)
 
-export type FitReviewCall = {
-  id: string;
-  portal: string;
+export type FitReviewRating = { call_id: string; given_by: string; rating: string; note: string | null; given_at: string };
+
+export type WeekFitRating = FitReviewRating & {
   title: string | null;
   url: string | null;
-  type: string | null;
-  department: string | null;
-  due_date: string | null;
-  ai_summary: string | null;
-  description: string | null;
-  extra: string | null;
   fit_score: number | null;
   fit_band: string | null;
   fit_why: string | null;
-  matched_keywords: string | null;
-  listing: string | null;
-  first_seen_at: string;
 };
 
-/** The week's new calls for Fit review: first seen in the last 7 days, as New this week counts them (David, 2 Dec 2026),
- *  kept by the filter, with a fit score; first seen first. */
-function fitReviewWhere(db: Db, now: Date) {
-  return db`first_seen_at >= ${newSince(now)} AND filter_result = 'kept' AND fit_score IS NOT NULL`;
-}
-
-/** FR1: the week's queue, one call at a time on Fit review. */
-export async function fitReviewQueue(now: Date = new Date()): Promise<FitReviewCall[]> {
+/** Fit settings' Disagreements to review (sitewide v2, AV4): every fit rating given in the last 7 days, on any call (the
+ *  Decide menu takes them now, CV4), with the call's title, link and fit; newest first. */
+export async function fitRatingsThisWeek(now: Date = new Date()): Promise<WeekFitRating[]> {
   const db = sql();
-  if (!(await hasFitScore())) return [];
-  const [summary, kinds] = await Promise.all([hasColumn(db, "calls", "ai_summary"), hasListing()]);
-  const rows = await db<FitReviewCall[]>`
-    SELECT id, portal, title, url, type, department, due_date, ${summaryColumn(db, summary)}, description, extra,
-           ${fitColumns(db, true, kinds)}, first_seen_at
-    FROM calls WHERE ${fitReviewWhere(db, now)}
-    ORDER BY first_seen_at, id`;
+  if (!(await hasTable(db, "call_feedback")) || !(await hasFitScore())) return [];
+  const rows = await db<WeekFitRating[]>`
+    SELECT f.call_id, f.given_by, f.rating, f.note, f.given_at, c.title, c.url, c.fit_score, c.fit_band, c.fit_why
+    FROM call_feedback AS f JOIN calls AS c ON c.id = f.call_id
+    WHERE f.kind = 'fit' AND f.given_at >= ${newSince(now)}
+    ORDER BY f.given_at DESC, f.id DESC`;
   return [...rows];
 }
-
-/** FR3: how many of the week's new calls there are, and how many this person has rated, for Automation's first card. */
-export async function fitReviewCounts(by: string | null, now: Date = new Date()): Promise<{ rated: number; total: number }> {
-  const db = sql();
-  if (!(await hasFitScore())) return { rated: 0, total: 0 };
-  const feedback = Boolean(by) && (await hasTable(db, "call_feedback"));
-  const [row] = await db<{ total: number; rated: number }[]>`
-    SELECT COUNT(*)::int AS total,
-           ${feedback
-             ? db`COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM call_feedback AS f
-                    WHERE f.call_id = calls.id AND f.kind = 'fit' AND f.given_by = ${by ?? ""}))::int`
-             : db`0`} AS rated
-    FROM calls WHERE ${fitReviewWhere(db, now)}`;
-  return { rated: row?.rated ?? 0, total: row?.total ?? 0 };
-}
-
-export type FitReviewRating = { call_id: string; given_by: string; rating: string; note: string | null; given_at: string };
 
 /** FR2: everyone's fit ratings on these calls (call_feedback, kind fit; migration 023), newest first. */
 export async function fitReviewRatingsOn(ids: string[]): Promise<FitReviewRating[]> {
@@ -1310,9 +1288,11 @@ export async function listRuns(limit = 100, f: RunFilters = {}): Promise<RunRow[
 }
 
 /** How many real scans failed, timed out or never finished, for the Scan problems card. */
-export async function countProblemRuns(): Promise<number> {
+export async function countProblemRuns(since?: Date): Promise<number> {
   const db = sql();
-  const [row] = await db<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM runs WHERE dry_run = 0 AND ${problemWhere(db)}`;
+  const [row] = await db<{ n: number }[]>`
+    SELECT COUNT(*)::int AS n FROM runs
+    WHERE dry_run = 0 AND ${problemWhere(db)} ${since ? db`AND started_at >= ${isoNow(since)}` : db``}`;
   return row?.n ?? 0;
 }
 
@@ -2457,23 +2437,13 @@ export async function topPickRatings(weeks: string[]): Promise<PickRow[]> {
   return [...rows];
 }
 
-/** The newest weeks' Top 10s, newest first, each with its picks as the brief listed them. */
-export async function reviewBriefs(limit = 8): Promise<{ week: string; picks: { id: string; title: string; portal: string | null }[] }[]> {
-  const rows = await sql()<{ week_of: string; body: string | null }[]>`
-    SELECT DISTINCT ON (week_of) week_of, body FROM briefs WHERE portal IS NULL ORDER BY week_of DESC, id DESC LIMIT ${limit}`;
-  return rows.flatMap((r) => {
-    const top = parseTop(r.body);
-    return top ? [{ week: r.week_of, picks: top.top.map((c) => ({ id: c.id, title: c.title, portal: c.portal })) }] : [];
-  });
-}
-
-/** For Automation's card: how many pick ratings the past weeks hold, and from how many people (Home took them until
- *  2 Dec 2026, H5); null before 022. */
-export async function topRatingsSummary(): Promise<{ ratings: number; people: number } | null> {
-  if (!(await hasTopRatings())) return null;
-  const [row] = await sql()<{ ratings: number; people: number }[]>`
-    SELECT COUNT(*)::int AS ratings, COUNT(DISTINCT rated_by)::int AS people FROM top10_ratings`;
-  return row ?? { ratings: 0, people: 0 };
+/** The weeks whose Top 10 picks someone rated, newest first (Home took ratings until 2 Dec 2026, H5), for the briefs'
+ *  Pick ratings (sitewide v2, AV6). */
+export async function ratedPickWeeks(limit = 8): Promise<string[]> {
+  if (!(await hasTopRatings())) return [];
+  const rows = await sql()<{ week_of: string }[]>`
+    SELECT DISTINCT week_of FROM top10_ratings ORDER BY week_of DESC LIMIT ${limit}`;
+  return rows.map((r) => r.week_of);
 }
 
 // ----------------------------------------------------------------- each portal's newest scan (Task 6, 18 Nov 2026)

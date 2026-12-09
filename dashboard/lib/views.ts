@@ -6,7 +6,7 @@
 
 export type CallView = "needs-review" | "unsure" | "top10";
 export type CallCard = CallView | "all";
-export type AutomationPage = "fit-review" | "requests" | "decided" | "runs" | "problems" | "judges" | "fit" | "reviews";
+export type AutomationPage = "requests" | "health" | "fit";
 
 /** One card: its band, number and line, where it goes, whether it is the open view, and whether it opens another page
  *  (SV3: only such a card carries an arrow). */
@@ -157,52 +157,26 @@ export function callViewCards(input: {
 }
 
 /**
- * The Scans card's line (Task 3, 18 Nov 2026): the last scan's time on a line of its own, so a narrow card wraps between
- * the words and never inside the date, which it broke at a hyphen at 1024px.
+ * Automation's three cards (sitewide v2, AV1): Requests (the count yellow while any wait, the line naming their kinds),
+ * Health (portals scanned cleanly in the last day, and how often Claude matches the team's decisions) and Fit settings (the
+ * tags and codes nobody has rated, yellow above zero).
  */
-export function lastRunLine(finished: string): string {
-  return finished ? `last completed\n${finished}` : "none completed yet";
-}
-
-/** Automation's cards (PRO-573): Fit review first (FR3, 2 Dec 2026), then Fit ratings, where the section opens (David,
- *  9 Nov 2026), Top 10 reviews, Agent update requests (the count that needs the viewer), Decided requests, Scans, Scan
- *  problems and Judges agree. */
 export function automationCards(input: {
   current: AutomationPage;
   waiting: number;
   kinds: string;
-  decided: number;
-  runs: number;
-  lastRun: string;
-  problems: number;
-  agree: { both: number; agree: number } | null;
-  ratings: number | null;
-  reviews?: { ratings: number; people: number } | null;
-  review?: { rated: number; total: number; viewer: boolean } | null;   // Fit review: the viewer's ratings of this week's new calls
+  scans: { clean: number; total: number };
+  match: number | null;      // Claude's match with the team's decisions, a whole percent (C3); null before any
+  unrated: number | null;    // the tags and codes not rated; null before migration 013
 }): ViewCard[] {
-  const reviews = input.reviews;
-  const review = input.review ?? { rated: 0, total: 0, viewer: false };
-  const { agree } = input;
-  const card = (key: AutomationPage, label: string, href: string, count: number | string, description: string, needsYou = false): ViewCard =>
+  const { waiting, scans, match, unrated } = input;
+  const card = (key: AutomationPage, label: string, href: string, count: number | string, description: string, needsYou: boolean): ViewCard =>
     ({ key, label, href, count, description, current: input.current === key, needsYou });
   return [
-    // FR3 (2 Dec 2026): Fit review comes first; the section still opens on Fit ratings (N1).
-    card("fit-review", "Fit review", "/fit-review", review.viewer || !review.total ? review.rated : review.total,
-      !review.total ? "no new call this week" : review.viewer ? `rated of ${review.total} new this week` : "new this week, to rate"),
-    card("fit", "Fit ratings", "/fit", input.ratings ?? "none", input.ratings ? "what every call's fit score is built from" : "nothing rated yet"),
-    // Task 5, 18 Nov 2026; past weeks only since Home stopped taking pick ratings (H5, FR3, 2 Dec 2026).
-    card("reviews", "Top 10 reviews", "/top10-reviews", reviews?.ratings || "none",
-      reviews?.ratings ? `past weeks' picks rated, by ${reviews.people} ${reviews.people === 1 ? "person" : "people"}` : "no pick was rated"),
-    card("requests", "Agent update requests", "/requests", input.waiting, input.waiting ? input.kinds : "nothing waiting", true),
-    card("decided", "Decided requests", "/requests?view=decided", input.decided, input.decided ? "the last 50, with their result" : "none decided yet"),
-    card("runs", "Scans", "/runs", input.runs, input.runs ? input.lastRun : "no scans yet"),
-    card("problems", "Scan problems", "/runs?view=problems", input.problems, input.problems ? "timeouts and errors" : "no timeouts or errors"),
-    card(
-      "judges",
-      "Judges agree",
-      "/judges",
-      agree && agree.both ? `${Math.round((100 * agree.agree) / agree.both)}%` : "none",
-      agree && agree.both ? `${agree.agree} of ${agree.both} calls` : "no call judged by both yet",
-    ),
+    card("requests", "Requests", "/requests", waiting, waiting ? `waiting: ${input.kinds}` : "nothing waiting", waiting > 0),
+    card("health", "Health", "/health", scans.total ? `${scans.clean} of ${scans.total}` : "none",
+      !scans.total ? "no scans yet" : match === null ? "portals scanned cleanly" : `portals scanned cleanly; judges match the team ${match}%`, false),
+    card("fit", "Fit settings", "/fit", unrated ?? "none",
+      unrated === null ? "not set up yet" : unrated ? "tags and codes not rated yet" : "everything is rated", (unrated ?? 0) > 0),
   ];
 }

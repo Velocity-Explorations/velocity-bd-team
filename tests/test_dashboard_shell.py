@@ -34,11 +34,9 @@ SECTION_OF = {
     "/proposals/results": "Proposals",
     "/requests": "Automation",
     "/requests?view=decided": "Automation",
-    "/runs": "Automation",
-    "/runs?view=problems": "Automation",
-    "/judges": "Automation",
+    "/health": "Automation",
+    "/health?runs=problems": "Automation",
     "/fit": "Automation",
-    "/fit-review": "Automation",
 }
 CARD_PAGES = {
     "/review": "Needs review",
@@ -49,13 +47,11 @@ CARD_PAGES = {
     "/review?view=new": "Needs review",
     "/review?view=unsure": "Unsure",
     "/calls": "All calls",
-    "/requests": "Agent update requests",
-    "/requests?view=decided": "Decided requests",
-    "/runs": "Scans",
-    "/runs?view=problems": "Scan problems",
-    "/judges": "Judges agree",
-    "/fit": "Fit ratings",
-    "/fit-review": "Fit review",
+    "/requests": "Requests",
+    "/requests?view=decided": "Requests",
+    "/health": "Health",
+    "/health?runs=problems": "Health",
+    "/fit": "Fit settings",
 }
 COUNT_LABEL = re.compile(r"^\d+ (waiting for you|to draft, ready for you or overdue|requests? waiting)$")
 
@@ -240,12 +236,12 @@ def test_ask_grok_stays_open_from_page_to_page_and_across_a_reload(page: Any) ->
         assert page.evaluate(ASK_OPEN)
         assert page.evaluate("window.__askPanel === document.querySelector('#ask-grok')")   # never closed and rebuilt
         assert box_of(page, "main")["right"] <= box_of(page, "#ask-grok")["left"] + 0.5
-        open_page(page, "/runs")   # a full page load: the panel opens where it was, already docked
+        open_page(page, "/health")   # a full page load: the panel opens where it was, already docked
         assert page.evaluate(ASK_OPEN)
         assert box_of(page, "main")["right"] <= box_of(page, "#ask-grok")["left"] + 0.5
         assert page.locator("header.topbar button.ask-button").get_attribute("aria-expanded") == "true"
         close_ask(page)
-        open_page(page, "/runs")
+        open_page(page, "/health")
         assert not page.evaluate(ASK_OPEN)
         assert box_of(page, "main")["right"] > page.viewport_size["width"] - 100
     finally:

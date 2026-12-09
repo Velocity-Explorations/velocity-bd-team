@@ -72,7 +72,7 @@ export function PipelineCard({ candidates, updated }: { candidates: RankingCall[
           <b>{counts.all}</b> <span>open calls nobody has decided, ranked by fit</span>
           <InfoTip label="How the rank is built" text={HOW_THE_RANK_IS_BUILT.map((line) => `\u2022 ${line}`).join("\n")} />
         </p>
-        <a className={updated.late ? "home-updated late" : "home-updated"} href="/runs">{updated.text}</a>
+        <a className={updated.late ? "home-updated late" : "home-updated"} href="/health">{updated.text}</a>
       </div>
       <InsetCards items={[   // SV5: each opens Calls, Top 10 on its group
         { key: "proposals", value: counts.proposals, label: "Proposals", line: "ranked by fit", href: "/review?view=top10",

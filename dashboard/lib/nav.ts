@@ -3,12 +3,12 @@
 
 export type Section = "home" | "calls" | "proposals" | "automation";
 
-/** The sections in the bar's order. Automation opens on Agent update requests (N1). */
+/** The sections in the bar's order. Automation opens on Requests (N1; sitewide v2, AV1). */
 export const SECTIONS: { key: Section; label: string; href: string }[] = [
   { key: "home", label: "Home", href: "/" },
   { key: "calls", label: "Calls", href: "/review" },
   { key: "proposals", label: "Proposals", href: "/proposals" },
-  { key: "automation", label: "Automation", href: "/fit" },   // opens on Fit ratings (David, 9 Nov 2026)
+  { key: "automation", label: "Automation", href: "/requests" },
 ];
 
 /** What a section's count chip counts, read aloud in place of the bare number (N3). */

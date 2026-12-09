@@ -25,6 +25,18 @@ export function movedTo(path: string, search: string): string | null {
       params.delete("judges");
       quick(JUDGES[judges]);
     }
+  } else if (path === "/runs") {
+    // AV1, AV3: Scans and Scan problems are Health's run history, open, with its Portals filter and Started sort.
+    const kept = new URLSearchParams({ runs: params.get("view") === "problems" ? "problems" : "all" });
+    for (const value of params.getAll("portal")) kept.append("portal", value);
+    if (params.get("dir") === "asc") kept.set("dir", "asc");
+    return `/health?${kept.toString()}#runs`;
+  } else if (path === "/judges") {
+    return "/health#judges";   // AV3: the judges' sections are folds on Health
+  } else if (path === "/fit-review") {
+    return "/review?quick=new";   // AV5: ratings come from the Decide menu; Needs review with New this week on
+  } else if (path === "/top10-reviews") {
+    return "/brief#pick-ratings";   // AV6: each week's pick ratings sit under its brief's Top 10
   } else if (path === "/proposals/results" && params.get("result") === "waiting") {
     // PV6: Waiting left Results for its own view, Submitted and waiting, which keeps the bar's filters.
     const kept = new URLSearchParams();

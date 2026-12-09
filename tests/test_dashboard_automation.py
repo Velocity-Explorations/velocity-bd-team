@@ -1,5 +1,6 @@
-"""Automation's views and the past weekly briefs (PRO-573): eight cards in order, Fit review first since 2 Dec (FR3), Scans' sortable
-Started column and Portals filter, and the briefs page's way back to Home and its boards' links.
+"""Automation's views and the past weekly briefs (PRO-573): three cards since sitewide v2 (AV1, PRO-950), Requests, Health and
+Fit settings, Automation opening on Requests; the run history's sortable Started column and Portals filter on Health; and
+the briefs page's way back to Home and its boards' links.
 
 These only read, never write to the ledger. Name a serving dashboard in DASHBOARD_TEST_URL; without it
 they are skipped.
@@ -32,17 +33,18 @@ def open_page(page: Any, path: str) -> None:
     page.wait_for_timeout(300)
 
 
-def test_automation_has_eight_cards_in_order(page: Any) -> None:
+def test_automation_has_three_cards_in_order(page: Any) -> None:
     open_page(page, "/requests")
     labels = [t.strip().lower() for t in page.locator(".view-cards .vt-card__label").all_inner_texts()]
-    assert labels == ["fit review", "fit ratings", "top 10 reviews", "agent update requests", "decided requests", "scans",
-                      "scan problems", "judges agree"]   # Top 10 reviews since 18 Nov 2026 (Task 5); Fit review first since 2 Dec (FR3)
+    assert labels == ["requests", "health", "fit settings"]   # sitewide v2, AV1
+    switch = page.locator("nav.segmented[aria-label='Requests']")
+    assert [t.strip() for t in switch.locator(".seg-name").all_inner_texts()] == ["Waiting", "Decided"]
 
 
-def test_the_automation_section_opens_on_fit_ratings(page: Any) -> None:
-    """David, 9 Nov: Fit ratings is what shows when Automation opens."""
+def test_the_automation_section_opens_on_requests(page: Any) -> None:
+    """Sitewide v2, AV1: Requests is what shows when Automation opens."""
     open_page(page, "/")
-    assert page.locator(".topbar nav a", has_text="Automation").get_attribute("href") == "/fit"
+    assert page.locator(".topbar nav a", has_text="Automation").get_attribute("href") == "/requests"
 
 
 def test_fit_ratings_lists_each_section_with_its_evidence_and_one_rating_pressed(page: Any) -> None:
@@ -51,7 +53,7 @@ def test_fit_ratings_lists_each_section_with_its_evidence_and_one_rating_pressed
         pytest.skip("this database has no fit ratings yet")
     tabs = page.locator(".fit-tabs [role=tab]")   # David, 9 Nov: one section at a time, as tabs
     assert [t.get_attribute("data-label") for t in tabs.all()] == ["Capability area", "Customer", "Type", "Access", "Keywords", "NAICS"]   # not "Work"
-    assert page.locator(".fit-scale li").count() == 5
+    assert page.locator("p.fit-scale b").count() == 5   # the scale as one line (AV4)
     row = page.locator(".fit-section#work tbody tr").filter(has_text="Software").first
     slider = row.locator("input[type=range].fit-slider")   # David, 9 Nov: a slider in place of five buttons
     assert slider.count() == 1 and (slider.get_attribute("min"), slider.get_attribute("max")) == ("0", "4")
@@ -79,12 +81,10 @@ def test_fit_ratings_explains_how_the_score_is_worked_out(page: Any) -> None:
     open_page(page, "/fit")
     if page.locator(".fit-section").count() == 0:
         pytest.skip("this database has no fit ratings yet")
-    box = page.locator("details.fit-rules")
-    assert box.locator("summary").inner_text().strip() == "How the fit score works"
-    box.locator("summary").click()
-    rows = [" ".join(r.locator("td").nth(i).inner_text().strip() for i in (0, 1)) for r in box.locator("table.fit-weights tbody tr").all()]
-    assert rows == ["Primary focus 45%", "Customer 15%", "Type 15%", "NAICS 10%", "Keywords 10%", "Access 5%"]
-    text = " ".join(box.inner_text().split())
+    tip = page.locator("h1.fit-head button.info-tip").get_attribute("title") or ""   # the rules behind the heading's tip (AV4)
+    for weight in ("Primary focus, 45%", "Customer, 15%", "Type, 15%", "NAICS, 10%", "Keywords, 10%", "Access, 5%"):
+        assert weight in tip, weight
+    text = " ".join(tip.split())
     for words in ("70 and up", "50 to 69", "below 50", "scores 50", "Direct to Phase II", "both judges say no"):
         assert words in text, words
 
@@ -106,8 +106,8 @@ def test_fit_ratings_shows_one_section_at_a_time_as_tabs(page: Any) -> None:
     assert page.locator(".fit-section#work").is_visible() and not page.locator(".fit-section#keyword").is_visible()
     for tab in tabs.all():   # each tab counts its rows, and says how many are not rated when any are
         assert re.search(r"\d+", tab.locator(".top-tab-count").inner_text())
-        badge = tab.locator(".badge")
-        assert badge.count() == 0 or re.fullmatch(r"\d+ not rated", badge.inner_text().strip())
+        badge = tab.locator(".ws-tag")
+        assert badge.count() == 0 or re.fullmatch(r"\d+ not rated", (badge.text_content() or "").strip())
     keywords = page.locator(".fit-tabs [role=tab][data-label=Keywords]")
     keywords.click()
     assert keywords.get_attribute("aria-selected") == "true"
@@ -155,20 +155,21 @@ def test_fit_ratings_does_not_scroll_sideways_at_a_laptop_width(page: Any) -> No
     assert page.evaluate("document.scrollingElement.scrollWidth - window.innerWidth") <= 0
 
 
-def test_scans_sort_by_started_newest_first_and_flip(page: Any) -> None:
-    open_page(page, "/runs")
-    if page.locator("table").count() == 0:
+def test_the_run_history_sorts_by_started_newest_first_and_flips(page: Any) -> None:
+    open_page(page, "/health?runs=all")
+    history = page.locator("details#runs")
+    if history.locator("table").count() == 0:
         pytest.skip("no runs recorded")
-    started = page.locator("thead th", has_text="Started")
+    started = history.locator("thead th", has_text="Started")
     assert started.get_attribute("aria-sort") == "descending"
     started.locator("a.th-sort").click()
-    page.wait_for_url("**/runs?dir=asc", timeout=30_000)
-    assert page.locator("thead th", has_text="Started").get_attribute("aria-sort") == "ascending"
+    page.wait_for_url("**/health?runs=all&dir=asc#runs", timeout=30_000)
+    assert page.locator("details#runs thead th", has_text="Started").get_attribute("aria-sort") == "ascending"
 
 
-def test_scans_have_a_portals_filter(page: Any) -> None:
-    open_page(page, "/runs?view=problems")
-    menu = page.locator(".filter-bar details.menu", has_text="Portals")
+def test_the_run_history_has_a_portals_filter(page: Any) -> None:
+    open_page(page, "/health?runs=problems")
+    menu = page.locator("details#runs details.menu", has_text="Portals")
     assert menu.count() == 1
     menu.locator("summary").click()
     assert menu.locator("input[type=checkbox][name=portal]").count() > 0

@@ -31,6 +31,8 @@ which counts calls to draft, steps on the viewer's turn and overdue results.
 
 - C1. "Your turn", "Claude working" and "waiting on others" on Home are counted with `stateWord(r, viewer)` from workspace v2, one word per draft.
 - C2. Health's "Portals scanned" counts portals whose latest scan in the last 24 hours completed. "Scan problems" counts failed or timed-out runs in the last 7 days.
+  As built (9 Dec 2026): within the last 8 days, since the scan runs weekly (Sunday 22:00) and 24 hours read 0 six days
+  a week; 8 days is when a portal already shows "no scan for N days". Home's Updated (HV2) turns orange on the same rule.
 - C3. "Claude matches the team" uses the Judges page's current match measure on decided calls; nothing new is computed.
 - C4. Win rate by portal is all time, every portal with at least one decided result.
 - C5. Times show in the team's zone (America/New_York), as the dashboard does today.

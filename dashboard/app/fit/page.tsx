@@ -7,16 +7,19 @@ import { FitSlider } from "@/components/FitSlider";
 import { PersonName } from "@/components/PersonName";
 import { preloadShell, Shell } from "@/components/Shell";
 import { TopTabs } from "@/components/TopTabs";
-import { Flash, StateWord } from "@/components/bits";
-import { arrangeFitRows, buildFitRows, FIT_POSSIBLE, FIT_STRONG, FIT_VALUES, FIT_WEIGHTS, pickFitSort, SECTIONS, SLIDER, type FitRow, type FitSort, type Mix } from "@/lib/fitratings";
+import { FitText, Flash, Fold, InfoTip, StateWord, TitleLink } from "@/components/bits";
+import { arrangeFitRows, buildFitRows, fitRulesLines, pickFitSort, scaleLine, SECTIONS, type FitRow, type FitSort, type Mix } from "@/lib/fitratings";
+import { choiceLabel, disagreements, weekCounts, weekLine } from "@/lib/fitreview";
 import { formatTime } from "@/lib/format";
-import { timeZone } from "@/lib/me";
-import { fitOverview, fitRatingInputs } from "@/lib/queries";
+import { labeler, timeZone } from "@/lib/me";
+import { displayPerson } from "@/lib/people";
+import { fitOverview, fitRatingInputs, fitRatingsThisWeek, type WeekFitRating } from "@/lib/queries";
 import { firstParam } from "@/lib/text";
 import { STATUS_LABELS, isDecision } from "@/lib/values";
+import { allowlist } from "@/lib/viewer";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Fit ratings" };
+export const metadata: Metadata = { title: "Fit settings" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -25,35 +28,37 @@ const BANDS = ["strong", "possible", "weak", "ruled out"];
 export default async function FitRatingsPage({ searchParams }: { searchParams: SearchParams }) {
   preloadShell("automation");   // the frame's queries run beside this page's
   const sp = await searchParams;
-  const [inputs, overview, tz] = await Promise.all([fitRatingInputs(), fitOverview(), timeZone()]);
+  const [inputs, overview, tz, week, label] = await Promise.all([fitRatingInputs(), fitOverview(), timeZone(), fitRatingsThisWeek(), labeler()]);
   const rows = inputs ? buildFitRows(inputs) : [];
-  const unrated = rows.filter((r) => !r.rating).length;
+  const users = allowlist();
+  const nameOf = (by: string) => label(displayPerson(by, users));
   const query = firstParam(sp.q, 100);   // find and sort the rows (Task 3, 18 Nov 2026)
   const sort = pickFitSort(firstParam(sp.sort, 20));
   const bands = overview ? BANDS.filter((b) => overview.bands[b]).map((b) => `${overview.bands[b]} ${b}`).join(", ") : "";
   const job = overview?.job;
-  const status = [   // the scores' status, at the end of the lead (David, 9 Nov 2026)
-    bands ? `Open calls now: ${bands}.` : "",
-    job && (job.state === "queued" || job.state === "working")
-      ? "Scoring again with the latest ratings, done within about a minute."
-      : job?.finished_at
-        ? `Scores last updated ${formatTime(job.finished_at, tz)}; a change here updates them within about a minute.`
-        : "A change here updates the scores within about a minute.",
-    inputs && rows.length && !unrated ? "Everything is rated." : "",
-  ].filter(Boolean).join(" ");
+  const status = job && (job.state === "queued" || job.state === "working")   // the scores' status, in the lead (David, 9 Nov 2026)
+    ? "Scoring again with the latest ratings, done within about a minute."
+    : job?.finished_at
+      ? `Scores last updated ${formatTime(job.finished_at, tz)}; a change here updates them within about a minute.`
+      : "A change here updates the scores within about a minute.";
+  // The rest of the intro and the rules behind the heading's \u24d8 (sitewide v2, AV4; SV7).
+  const intro = [
+    "Every call's fit score is built from these, with its primary focus (the work that is most of what the buyer wants) counting most; anything not rated counts as Neutral.",
+    "Slide a rating from Never to Core: it saves when you let go, Clear sets it back to not rated, and a note saves as you type.",
+    ...(bands ? [`Open calls now: ${bands}.`] : []),
+    ...fitRulesLines(),
+  ];
 
   return (
     <Shell section="automation">
-      <h1 className="sr-only">Fit ratings</h1>
       <AutomationCards current="fit" />
+      <h1 className="ws-heading fit-head">
+        Fit settings
+        <InfoTip label="How the fit score works" text={intro.map((line) => `\u2022 ${line}`).join("\n")} />
+      </h1>
       <Flash notice={firstParam(sp.notice, 300)} error={firstParam(sp.error, 300)} />
       <div className="lead-line">
-        <p className="muted">
-          How well each tag, keyword and NAICS code fits Velocity. Every call&apos;s fit score is built from these, with its
-          primary focus (the work that is most of what the buyer wants) counting most, and anything not rated counts as
-          Neutral. Slide a rating from Never to Core: it saves when you let go, Clear sets it back to not rated, and a note
-          saves as you type. {status}
-        </p>
+        <p className="muted">How well each tag, keyword and NAICS code fits Velocity. {status}</p>
       </div>
 
       {!inputs ? (
@@ -65,20 +70,20 @@ export default async function FitRatingsPage({ searchParams }: { searchParams: S
         </div>
       ) : (
         <>
-          <ul className="fit-scale" aria-label="The rating scale">
-            {SLIDER.map((s) => (
-              <li key={s.key} className={`tone-${s.tone}`}>
-                <b>{s.label}{s.points ? <span>{s.points}</span> : null}</b>
-                {s.means}
-              </li>
+          <p className="fit-scale" aria-label="The rating scale">
+            {scaleLine().map((s, i) => (
+              <span key={s.label}>
+                {i ? " \u00b7 " : ""}
+                <b>{s.label}</b> {s.text}
+              </span>
             ))}
-          </ul>
-          <FitRules />
+          </p>
+          <Disagreements ratings={week} nameOf={nameOf} />
           <FitFind query={query} sort={sort} />
           <TopTabs
             param="section"
             label="Fit rating sections"
-            className="fit-tabs"
+            className="fit-tabs segmented-tabs"
             initial={firstParam(sp.section, 20)}
             tabs={SECTIONS.map((s) => {   // one section at a time (David, 9 Nov 2026)
               const own = arrangeFitRows(rows.filter((r) => r.section === s.key), query, sort);
@@ -87,7 +92,7 @@ export default async function FitRatingsPage({ searchParams }: { searchParams: S
                 key: s.key,
                 label: s.label,
                 count: own.length,
-                badge: open ? <span className="badge tone-accent">{open} not rated</span> : undefined,   // a not rated count: yellow (SV1)
+                badge: open ? <span className="ws-tag tone-accent">{open} not rated</span> : undefined,   // a small yellow tag (SV1, AV4)
                 note: `Each rating counts ${s.question.charAt(0).toLowerCase()}${s.question.slice(1)}. ${s.hint ?? ""}`.trim(),
                 panel: <FitSectionTable section={s} rows={own} tz={tz} query={query} sort={sort} />,
               };
@@ -239,65 +244,38 @@ function MixLine({ who, mix }: { who: string; mix: Mix }) {
 }
 
 /**
- * How the fit score works (David, 18 Nov 2026), so anyone can review the rules: the weights, how each part reads the
- * ratings, the bands, what rules a call out and the caps. The numbers come from FIT_WEIGHTS, FIT_VALUES and the cutoffs,
- * which tests/test_fit.py holds equal to review/fit.py's.
+ * Disagreements to review (FR2; moved here from the Fit review page, sitewide v2, AV4): this week's fit ratings that the fit
+ * score contradicts (Good fit on a weak or ruled out call, or Not a fit on a strong one), with the call, its fit, who rated
+ * it what and the note, under the week's counts. The weekly review of the fit ratings reads them; nothing changes a score.
  */
-function FitRules() {
-  const v = FIT_VALUES;
+function Disagreements({ ratings, nameOf }: { ratings: WeekFitRating[]; nameOf: (by: string) => string }) {
+  const band = new Map(ratings.map((r) => [r.call_id, r.fit_band]));
+  const against = disagreements(ratings, (id) => band.get(id) ?? null);
   return (
-    <details className="fit-rules">
-      <summary>How the fit score works</summary>
-      <div className="fit-rules-body">
-        <p>
-          Each call scores 0 to 100. Every part counts the rating of what the call holds (Core {v.core}, Good {v.good},
-          Neutral {v.neutral}, Poor {v.poor}, Never {v.never}) times the part&apos;s weight, so the primary focus counts
-          most. Anything nobody rated counts as Neutral, so a call with nothing rated scores {FIT_POSSIBLE}.
-        </p>
-        <div className="table-wrap">
-          <table className="fit-weights">
-            <thead>
-              <tr>
-                <th>Part</th>
-                <th className="num">Weight</th>
-                <th>What it takes from the call</th>
-              </tr>
-            </thead>
-            <tbody>
-              {FIT_WEIGHTS.map((w) => (
-                <tr key={w.key}>
-                  <td>{w.part}</td>
-                  <td className="num">{w.percent}%</td>
-                  <td>{w.takes}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <ul>
-          <li>
-            <strong>Bands:</strong> strong is {FIT_STRONG} and up, possible is {FIT_POSSIBLE} to {FIT_STRONG - 1}, and weak is
-            below {FIT_POSSIBLE}.
-          </li>
-          <li>
-            <strong>Ruled out (score 0):</strong> a Never on the call&apos;s primary focus (only when every judge&apos;s choice is
-            rated Never), on its type, or on its NAICS code. A Never on a customer, an access tag or a keyword only lowers
-            the score.
-          </li>
-          <li>
-            <strong>Caps:</strong> when both judges say no, the score stops at {FIT_POSSIBLE - 1}, weak, since a verdict reads
-            the whole call. A Direct to Phase II topic stops at {FIT_STRONG - 1}, possible: it is open only with Phase I-level
-            work Velocity did itself.
-          </li>
-          <li>
-            <strong>No score yet:</strong> until a judge names the call&apos;s primary focus.
-          </li>
-          <li>
-            Each call&apos;s reasons panel shows its own parts under Why this score. The Top 10 ranks the judges&apos; yeses
-            first, then what closes within 60 days, then this score.
-          </li>
+    <Fold className="fit-disagreements" name="Disagreements to review" hint={String(against.length)}>
+      <p className="muted">
+        A rating the fit score contradicts: good fit on a weak or ruled out call, or not a fit on a strong one. The ratings come
+        from the Decide menu; the weekly review of the fit ratings reads them, and nothing changes a score on its own.
+      </p>
+      <p className="fit-week">{weekLine(weekCounts(ratings))}</p>
+      {against.length ? (
+        <ul className="fit-against">
+          {against.map((r) => (
+            <li key={`${r.call_id}-${r.given_by}`} data-call-id={r.call_id} data-person={r.given_by}>
+              <TitleLink title={r.title} url={r.url} fallback={r.call_id} />
+              <div className="meta">
+                <FitText row={r} />
+                <span>
+                  {nameOf(r.given_by)}: {choiceLabel(r.rating)}
+                </span>
+              </div>
+              {r.note ? <p className="muted">{r.note}</p> : null}
+            </li>
+          ))}
         </ul>
-      </div>
-    </details>
+      ) : (
+        <p className="muted">None this week.</p>
+      )}
+    </Fold>
   );
 }

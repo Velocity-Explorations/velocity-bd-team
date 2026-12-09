@@ -70,3 +70,19 @@ export function portalScan(run: PortalRun, now: Date): {
   if (days > SCAN_GAP_DAYS) return { ...base, flag: `no scan for ${days} days`, tone: "warn" };   // at risk: orange
   return { ...base, flag: "", tone: "grey" };
 }
+
+const DAY_MS = 24 * 3600 * 1000;
+
+/** Health's Portals scanned (sitewide v2, AV3, C2): of each portal's newest scan, how many completed within the scan gap. C2
+ *  said the last 24 hours, but the scan runs weekly (Sunday 22:00), so that read 0 six days a week; the gap is the 8 days
+ *  after which a portal shows "no scan for N days" (9 Dec 2026). */
+export function portalsScanned(latest: RunTimes[], now: Date): { clean: number; total: number } {
+  const clean = latest.filter((run) => run.status === "completed" && now.getTime() - new Date(run.started_at).getTime() <= SCAN_GAP_DAYS * DAY_MS).length;
+  return { clean, total: latest.length };
+}
+
+/** The run history's switch on Health (AV3): every run, or only the problems. */
+export function pickRunsView(raw: string | string[] | undefined): "all" | "problems" {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return value === "problems" ? "problems" : "all";
+}

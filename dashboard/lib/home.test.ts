@@ -66,10 +66,12 @@ test("a draft's step in a few words: the ask on your turn, the percent while Cla
   assert.equal(homeStepLine("", "others", null), "Not started");
 });
 
-test("the last scan is late when it failed or is over a day old (HV2)", () => {
+test("the last scan is late when it failed or is over 8 days old, since the scan runs weekly (HV2, 9 Dec 2026)", () => {
   const now = new Date("2026-12-09T12:00:00Z");
   assert.equal(scanLate({ status: "completed", started_at: "2026-12-09T06:00:00Z", finished_at: "2026-12-09T06:30:00Z" }, now), false);
-  assert.equal(scanLate({ status: "completed", started_at: "2026-12-08T06:00:00Z", finished_at: "2026-12-08T06:30:00Z" }, now), true);
+  assert.equal(scanLate({ status: "completed", started_at: "2026-12-08T06:00:00Z", finished_at: "2026-12-08T06:30:00Z" }, now), false);
+  assert.equal(scanLate({ status: "completed", started_at: "2026-12-01T13:00:00Z", finished_at: "2026-12-01T13:30:00Z" }, now), false);
+  assert.equal(scanLate({ status: "completed", started_at: "2026-11-30T06:00:00Z", finished_at: "2026-11-30T06:30:00Z" }, now), true);
   assert.equal(scanLate({ status: "error", started_at: "2026-12-09T06:00:00Z", finished_at: null }, now), true);
   assert.equal(scanLate({ status: "skipped_timeout", started_at: "2026-12-09T06:00:00Z", finished_at: null }, now), true);
   assert.equal(scanLate(null, now), true);

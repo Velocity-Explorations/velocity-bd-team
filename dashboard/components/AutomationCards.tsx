@@ -1,30 +1,13 @@
 import { ViewCards } from "@/components/ViewCards";
-import { formatTime } from "@/lib/format";
 import { kindsLine } from "@/lib/home";
-import {
-  countDecidedRequests, countProblemRuns, countRuns, fitRatingCount, fitReviewCounts, judgeAgreement, lastCompletedRun, topRatingsSummary,
-  waitingRequests,
-} from "@/lib/queries";
-import { timeZone } from "@/lib/me";
-import { automationCards, lastRunLine, type AutomationPage } from "@/lib/views";
-import { currentViewer } from "@/lib/viewer";
+import { matchPercent } from "@/lib/judges";
+import { fitUnratedCount, judgeRecords, latestPortalRuns, waitingRequests } from "@/lib/queries";
+import { portalsScanned } from "@/lib/runs";
+import { automationCards, type AutomationPage } from "@/lib/views";
 
-/** Automation's row of view cards (PRO-570, PRO-573): Fit review (FR3, PRO-898), Fit ratings, Top 10 reviews, Agent update
- *  requests, Decided requests, Scans, Scan problems and Judges agree. */
+/** Automation's three cards (sitewide v2, AV1): Requests, Health and Fit settings. */
 export async function AutomationCards({ current }: { current: AutomationPage }) {
-  const viewer = await currentViewer();
-  const [requests, decided, runs, problems, latest, agreement, ratings, reviews, review] = await Promise.all([
-    waitingRequests(),
-    countDecidedRequests(),
-    countRuns(),
-    countProblemRuns(),
-    lastCompletedRun(),
-    judgeAgreement(),
-    fitRatingCount(),
-    topRatingsSummary(),
-    fitReviewCounts(viewer),
-  ]);
-  const finished = latest ? formatTime(latest.finished_at ?? latest.started_at, await timeZone()) : "";
+  const [requests, latest, records, unrated] = await Promise.all([waitingRequests(), latestPortalRuns(), judgeRecords(), fitUnratedCount()]);
   return (
     <ViewCards
       label="Automation views"
@@ -32,14 +15,9 @@ export async function AutomationCards({ current }: { current: AutomationPage }) 
         current,
         waiting: requests.length,
         kinds: kindsLine(requests.map((r) => r.kind)),
-        decided,
-        runs,
-        problems,
-        lastRun: lastRunLine(finished),
-        agree: agreement,
-        ratings,
-        reviews,
-        review: { ...review, viewer: Boolean(viewer) },
+        scans: portalsScanned(latest, new Date()),
+        match: matchPercent(records, "claude"),
+        unrated,
       })}
     />
   );

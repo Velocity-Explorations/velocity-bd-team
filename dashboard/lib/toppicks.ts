@@ -7,7 +7,8 @@ export const PICK_RATINGS = ["good_pick", "not_a_fit", "unsure"] as const;
 export type PickRating = (typeof PICK_RATINGS)[number];
 
 export const PICK_LABELS: Record<PickRating, string> = { good_pick: "Good pick", not_a_fit: "Not a fit", unsure: "Unsure" };
-export const PICK_TONES: Record<PickRating, string> = { good_pick: "good", not_a_fit: "bad", unsure: "warn" };
+/** Each rating as a grey word (sitewide v2, SV1: a rating is not a status, so it takes no color). */
+export const PICK_TONES: Record<PickRating, string> = { good_pick: "ink", not_a_fit: "ink-2", unsure: "ink-3" };
 
 export type PickRow = { week_of: string; call_id: string; rated_by: string; rating: string; comment: string | null; rated_at: string };
 export type PickRated = { rating: string; comment: string | null };
