@@ -77,10 +77,12 @@ def test_generate_streams_the_text_and_reports_usage(caplog: pytest.LogCaptureFi
                             on_usage=seen.append, max_tokens=1234)
     assert text == "Hello world"
     call = client.calls[0]
-    assert call["model"] == llm.DEFAULT_MODEL == "claude-opus-5-5" and call["max_tokens"] == 1234 + llm.THINKING_ROOM
-    assert call["output_config"] == {"effort": "max"}                                # PRO-953: Opus 5.5 at max
+    assert call["model"] == llm.DEFAULT_MODEL == "claude-opus-5-5"
+    # PRO-953: Opus 5.5 at max gets the whole output limit, and is told it as its budget so it leaves room to answer
+    assert call["max_tokens"] == llm.MAX_OUTPUT_TOKENS == 128_000
+    assert call["output_config"] == {"effort": "max", "task_budget": {"type": "tokens", "total": 128_000}}
     assert call["thinking"] == {"type": "adaptive", "display": "summarized"}       # the stream keeps moving while it thinks
-    assert call["fallbacks"] == "default" and call["betas"] == [llm.FALLBACK_BETA]
+    assert call["fallbacks"] == "default" and call["betas"] == [llm.TASK_BUDGET_BETA, llm.FALLBACK_BETA]
     assert call["system"] == "SYS" and call["messages"] == [{"role": "user", "content": "SECRET PROMPT TEXT"}]
     assert seen[0].input_tokens == 11 and seen[0].output_tokens == 5 and not seen[0].truncated
     assert "requirements" in caplog.text and "SECRET PROMPT TEXT" not in caplog.text
@@ -89,11 +91,13 @@ def test_generate_streams_the_text_and_reports_usage(caplog: pytest.LogCaptureFi
 def test_claude_gets_room_to_think_on_top_of_the_answers_budget_up_to_its_output_limit() -> None:
     """Sonnet 5.5 thinks at high effort before it answers, and its thinking counts against max_tokens: in the
     29 Oct trial each reviewer thought through most of a 16,000-token budget and stopped before its changes."""
-    client = FakeClient([FakeStream(["ok"], final()), FakeStream(["ok"], final())])
-    llm.generate("p", client=client, max_tokens=16_000)
-    llm.generate("p", client=client, max_tokens=120_000)
+    client = FakeClient([FakeStream(["ok"], final()), FakeStream(["ok"], final()), FakeStream(["ok"], final())])
+    llm.generate("p", client=client, max_tokens=16_000, effort="high")
+    llm.generate("p", client=client, max_tokens=120_000, effort="high")
+    llm.generate("p", client=client, max_tokens=8_000, effort="max")   # PRO-953: max and xhigh get the whole limit
     assert llm.THINKING_ROOM >= 32_000 and llm.MAX_OUTPUT_TOKENS == 128_000
-    assert [c["max_tokens"] for c in client.calls] == [16_000 + llm.THINKING_ROOM, 128_000]
+    assert [c["max_tokens"] for c in client.calls] == [16_000 + llm.THINKING_ROOM, 128_000, 128_000]
+    assert [c["output_config"]["task_budget"]["total"] for c in client.calls] == [16_000 + llm.THINKING_ROOM, 128_000, 128_000]
 
 
 def test_a_prefix_goes_first_in_its_own_block_marked_for_the_cache(caplog: pytest.LogCaptureFixture) -> None:
@@ -144,6 +148,15 @@ def test_a_refusal_fails_without_retrying() -> None:
     client = FakeClient([FakeStream(["no"], final(stop="refusal")), FakeStream(["unused"], final())])
     with pytest.raises(llm.PhaseError, match="refused"):
         llm.generate("p", client=client, phase_label="draft")
+    assert len(client.calls) == 1
+
+
+def test_a_call_that_thinks_through_its_whole_allowance_fails_at_once() -> None:
+    """9 Dec 2026 (PRO-953): Discovery at max effort thought through all 72,000 tokens it had and wrote nothing, and the
+    identical retry did the same; a call that runs out with no answer fails, saying so, rather than paying twice."""
+    client = FakeClient([FakeStream([], final(stop="max_tokens", out_tokens=128_000)), FakeStream(["unused"], final())])
+    with pytest.raises(llm.PhaseError, match="whole 128,000-token allowance"):
+        llm.generate("p", client=client, phase_label="discovery", max_tokens=8_000)
     assert len(client.calls) == 1
 
 
@@ -349,7 +362,7 @@ def test_the_writer_thinks_at_max_effort_unless_WRITER_EFFORT_names_another(monk
 def test_a_call_can_name_its_own_effort() -> None:
     client = FakeClient([FakeStream(["ok"], final())])
     llm.generate("p", client=client, effort="high")
-    assert client.calls[0]["output_config"] == {"effort": "high"}
+    assert client.calls[0]["output_config"]["effort"] == "high"
 
 
 def test_a_calls_time_cap_grows_with_its_effort() -> None:
@@ -363,7 +376,8 @@ def test_a_model_without_server_side_fallbacks_is_not_asked_for_them() -> None:
     client = FakeClient([FakeStream(["ok"], final())])
     llm.generate("p", client=client, model="claude-haiku-5-5")
     call = client.calls[0]
-    assert "fallbacks" not in call and "betas" not in call and call["output_config"] == {"effort": "max"}
+    assert "fallbacks" not in call and call["betas"] == [llm.TASK_BUDGET_BETA]
+    assert call["output_config"] == {"effort": "max", "task_budget": {"type": "tokens", "total": 128_000}}
 
 
 def test_after_a_fallback_the_answer_is_the_fallback_models_alone() -> None:
