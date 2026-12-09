@@ -6,6 +6,9 @@ export type ProposalView = "to-draft" | "drafting" | "submitted" | "results";
 
 /** A call with its pursuit, if it has one, and the state of the pursuit's current step. */
 export type ProposalCall = {
+  fit_score?: number | null;   // To draft's Fit (PV3)
+  fit_band?: string | null;
+  fit_why?: string | null;
   id: string;
   portal: string;
   title: string | null;

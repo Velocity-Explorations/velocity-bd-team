@@ -25,6 +25,12 @@ export function movedTo(path: string, search: string): string | null {
       params.delete("judges");
       quick(JUDGES[judges]);
     }
+  } else if (path === "/proposals/results" && params.get("result") === "waiting") {
+    // PV6: Waiting left Results for its own view, Submitted and waiting, which keeps the bar's filters.
+    const kept = new URLSearchParams();
+    for (const key of ["portal", "tag", "state"]) for (const value of params.getAll(key)) kept.append(key, value);
+    const text = kept.toString();
+    return text ? `/proposals/submitted?${text}` : "/proposals/submitted";
   } else if (path === "/proposals" && params.get("view") === "closing") {
     params.set("view", "drafting");   // PV1: Closing in 14 days is a quick filter on To draft and Drafting
     quick("closing");

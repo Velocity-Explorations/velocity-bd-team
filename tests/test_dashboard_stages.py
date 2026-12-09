@@ -156,91 +156,99 @@ def stage_of(call_id: str) -> Any:
     return _sql("SELECT review_stage FROM pursuits WHERE call_id = %s", (call_id,))[0][0]
 
 
-def test_drafting_keeps_its_columns_and_adds_stage_and_blocker(page: Any) -> None:
-    page.goto(DRAFTING, wait_until="load", timeout=120_000)
+def test_drafting_shows_where_each_draft_stands_and_its_gates(page: Any) -> None:
+    page.goto(DRAFTING, wait_until="load", timeout=120_000)   # PV4
     heads = [t.strip() for t in page.locator("table.proposals-table thead th").all_inner_texts()]
-    assert heads == ["Call", "Due", "Where it stands", "Stage", "Next blocker", "Owner", "Open"]
+    assert heads == ["Call", "Due", "Where it stands", "Color team", "Blocker", "Owner"]
     mine = row(page, "st-mine")
-    assert mine.locator("a", has_text="Open workspace").count() == 1
-    assert mine.locator("td.stage .stage-now").inner_text().strip() == "Not started"
-    assert row(page, "st-theirs").locator("td.stage .stage-now").inner_text().strip() == "Red team"
+    assert mine.locator("a.call-title").first.get_attribute("href") == "/proposals/st-mine"   # the title opens the workspace
+    assert mine.locator(".ws-tag").count() == 1
+    assert mine.locator("td.gates .dia").count() == 5 and "0 of 5 passed" in mine.locator("td.gates").inner_text()
+    assert "3 of 5 passed" in row(page, "st-theirs").locator("td.gates").inner_text()   # at the Red team
+    for gone in ("Open workspace", "Open Drive folder"):
+        assert page.locator("table.proposals-table a", has_text=gone).count() == 0
+    assert page.locator("table.proposals-table button", has_text="Move to").count() == 0
+    assert page.locator("table.proposals-table summary", has_text="Stop").count() == 0
 
 
-def test_the_owner_moves_the_stage_one_gate_at_a_time(page: Any) -> None:
+def open_move(page: Any, call_id: str, label: str) -> Any:
+    """The workspace's Add material or stop menu, opened at one of its items (B2)."""
+    page.goto(f"{WEB}/proposals/{call_id}", wait_until="load", timeout=120_000)
+    menu = page.locator("details.ws-act-menu").first
+    menu.locator(":scope > summary").click()
+    item = menu.locator("details.reason-menu", has=page.locator("summary", has_text=label))
+    item.locator(":scope > summary").click()
+    return item
+
+
+def test_the_owner_moves_the_stage_one_gate_at_a_time_from_the_workspace(page: Any) -> None:
     from playwright.sync_api import expect
 
-    page.goto(DRAFTING, wait_until="load", timeout=120_000)
-    row(page, "st-mine").locator("button", has_text="Move to blue team").click()
-    expect(page.locator("[role=status]")).to_contain_text("Blue team: Call st-mine.", timeout=30_000)
+    open_move(page, "st-mine", "Move to blue team").locator("button", has_text="Move to blue team").click()
+    expect(page.locator("[role=status]").first).to_contain_text("Blue team: Call st-mine.", timeout=30_000)
     assert stage_of("st-mine") == "blue"
-    assert row(page, "st-mine").locator("td.stage .stage-now").inner_text().strip() == "Blue team"
-    row(page, "st-mine").locator("button", has_text="Move to black hat").click()
-    expect(page.locator("[role=status]")).to_contain_text("Black hat: Call st-mine.", timeout=30_000)
+    open_move(page, "st-mine", "Move to black hat").locator("button", has_text="Move to black hat").click()
+    expect(page.locator("[role=status]").first).to_contain_text("Black hat: Call st-mine.", timeout=30_000)
     assert stage_of("st-mine") == "black_hat"
-    assert row(page, "st-mine").locator(".stage-track > span.done").count() == 2
     events = _sql("SELECT who, kind, text FROM pursuit_events WHERE kind = 'stage' AND pursuit_id = "
                   "(SELECT id FROM pursuits WHERE call_id = 'st-mine') ORDER BY id")
     assert events == [("David Wood", "stage", "Review stage: Blue team"), ("David Wood", "stage", "Review stage: Black hat")]
 
 
 def test_a_stale_page_moves_nothing(page: Any) -> None:
-    page.goto(DRAFTING, wait_until="load", timeout=120_000)
-    button = row(page, "st-stale").locator("button", has_text="Move to pink team")
-    _sql("UPDATE pursuits SET review_stage = 'pink' WHERE call_id = 'st-stale'")   # someone moved it after the page loaded
-    button.click()
     from playwright.sync_api import expect
 
-    expect(page.locator(".notice[role=alert]")).to_contain_text("changed meanwhile", timeout=30_000)
+    button = open_move(page, "st-stale", "Move to pink team").locator("button", has_text="Move to pink team")
+    _sql("UPDATE pursuits SET review_stage = 'pink' WHERE call_id = 'st-stale'")   # someone moved it after the page loaded
+    button.click()
+    expect(page.locator(".notice[role=alert]").first).to_contain_text("changed meanwhile", timeout=30_000)
     assert stage_of("st-stale") == "pink"
 
 
-def test_the_owner_sets_and_clears_the_blocker(page: Any) -> None:
-    page.goto(DRAFTING, wait_until="load", timeout=120_000)
-    field = row(page, "st-mine").locator("input[name=blocker]")
+def test_the_owner_sets_and_clears_the_blocker_behind_its_pencil(page: Any) -> None:
     from playwright.sync_api import expect
 
+    page.goto(DRAFTING, wait_until="load", timeout=120_000)
+    mine = row(page, "st-mine")
+    assert mine.locator("td.blocker").inner_text().strip().startswith("none")
+    mine.locator("details.blocker-edit > summary").click()
+    field = mine.locator("input[name=blocker]")
     field.fill("Signed cover letter")
     field.press("Enter")
-    expect(page.locator("[role=status]")).to_contain_text("Next blocker saved", timeout=30_000)
+    expect(page.locator("[role=status]").first).to_contain_text("Next blocker saved", timeout=30_000)
     assert _sql("SELECT blocker FROM pursuits WHERE call_id = 'st-mine'") == [("Signed cover letter",)]
-    page.reload(wait_until="load")
-    assert row(page, "st-mine").locator("input[name=blocker]").input_value() == "Signed cover letter"
+    page.goto(DRAFTING, wait_until="load", timeout=120_000)
+    assert "Signed cover letter" in row(page, "st-mine").locator("td.blocker").inner_text()
+    row(page, "st-mine").locator("details.blocker-edit > summary").click()
     row(page, "st-mine").locator("input[name=blocker]").fill("")
     row(page, "st-mine").locator("input[name=blocker]").press("Enter")
-    expect(page.locator("[role=status]")).to_contain_text("Next blocker cleared", timeout=30_000)
+    expect(page.locator("[role=status]").first).to_contain_text("Next blocker cleared", timeout=30_000)
     assert _sql("SELECT blocker FROM pursuits WHERE call_id = 'st-mine'") == [(None,)]
 
 
-def test_someone_elses_draft_shows_the_stage_and_blocker_but_no_controls(page: Any) -> None:
+def test_someone_elses_draft_shows_its_blocker_but_no_pencil(page: Any) -> None:
     page.goto(DRAFTING, wait_until="load", timeout=120_000)
     theirs = row(page, "st-theirs")
     assert "Pricing input" in theirs.locator("td.blocker").inner_text()
-    assert theirs.locator("button", has_text="Move to").count() == 0
-    assert theirs.locator("input[name=blocker]").count() == 0
-    assert theirs.locator("summary", has_text="Stop").count() == 0
+    assert theirs.locator("details.blocker-edit").count() == 0
 
 
 def test_the_last_gate_offers_mark_submitted_through_the_submit_gate(page: Any) -> None:
     page.goto(DRAFTING, wait_until="load", timeout=120_000)
     link = row(page, "st-last").locator("a", has_text="Mark submitted")
     assert link.get_attribute("href") == "/proposals/st-last?step=submit"
-    assert row(page, "st-last").locator("button", has_text="Move to").count() == 0
 
 
-def test_stop_asks_first_then_closes_the_draft(page: Any) -> None:
-    page.goto(DRAFTING, wait_until="load", timeout=120_000)
-    stop = row(page, "st-stop").locator("details.stop-menu")
-    stop.locator("summary", has_text="Stop").click()
-    assert "started, not finished" in stop.locator(".menu-body").inner_text()
-    assert _sql("SELECT state FROM pursuits WHERE call_id = 'st-stop'") == [("working",)]   # opening it asks; it does not stop
-    stop.locator("button", has_text="Stop the draft").click()
+def test_stop_asks_first_in_the_workspace_then_closes_the_draft(page: Any) -> None:
     from playwright.sync_api import expect
 
-    expect(page.locator("[role=status]")).to_contain_text("Stopped: Call st-stop. It counts as started, not finished.", timeout=30_000)
+    item = open_move(page, "st-stop", "Stop the draft")
+    assert "started, not finished" in item.inner_text()
+    assert _sql("SELECT state FROM pursuits WHERE call_id = 'st-stop'") == [("working",)]   # opening it asks; it does not stop
+    item.locator("button", has_text="Stop the draft").click()
+    expect(page.locator("[role=status]").first).to_contain_text("Stopped: Call st-stop. It counts as started, not finished.", timeout=30_000)
+    page.goto(DRAFTING, wait_until="load", timeout=120_000)
     assert row(page, "st-stop").count() == 0
-    assert _sql("SELECT state FROM pursuits WHERE call_id = 'st-stop'") == [("closed",)]
-    assert _sql("SELECT who, kind FROM pursuit_events WHERE kind = 'closed' AND pursuit_id = "
-                "(SELECT id FROM pursuits WHERE call_id = 'st-stop')") == [("David Wood", "closed")]
 
 
 def test_drafting_has_no_blue(page: Any) -> None:

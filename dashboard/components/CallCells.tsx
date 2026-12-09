@@ -1,6 +1,6 @@
 // The cells Needs review and All calls share (PRO-571, PRO-572): the Call cell, Votes, Description and Due.
 
-import { MessageSquareText } from "lucide-react";
+import { MessageSquareText, FolderOpen } from "lucide-react";
 import type { ReactNode } from "react";
 import { PersonName } from "@/components/PersonName";
 import { PortalLogo } from "@/components/PortalLogo";
@@ -29,13 +29,15 @@ type CallFields = Parameters<typeof callDetails>[0] & {
  * the badges line (with Monday brief, #N for a call in the Monday brief's Top 10, since Calls, Top 10 is the live ranking), the tags line, and, below
  * 1280px, Claude's reason folded under it.
  */
-export function CallCell({ row, tags, details, reason, topRank, draft }: {
+export function CallCell({ row, tags, details, reason, topRank, draft, href, drive }: {
   row: CallFields;
   tags: TagBadge[];
   details: boolean;
   reason: string | null;
   topRank?: number;
   draft?: ReactNode;
+  href?: string;            // the title opens this page instead of the portal's (Drafting: the workspace, PV4)
+  drive?: string | null;    // the draft's Drive folder, a tag beside the type (PV4)
 }) {
   const { facts, badges } = splitDetails<Detail>(withoutTags(callDetails(row), tags));
   const closed = isClosed(row.extra);
@@ -45,10 +47,16 @@ export function CallCell({ row, tags, details, reason, topRank, draft }: {
       <div className="call-with-logo">
         <PortalLogo portal={row.portal} />
         <div className="call-body">
-          <TitleLink title={row.title} url={row.url} fallback={row.id} />
+          {href ? <a className="call-title" href={href}>{row.title || row.id}</a> : <TitleLink title={row.title} url={row.url} fallback={row.id} />}
           <div className="meta details">
             <span>{row.portal}</span>
             {details ? <Details items={facts} /> : null}
+            {drive ? (
+              <a className="tag drive-tag" href={drive} target="_blank" rel="noreferrer">
+                <FolderOpen aria-hidden="true" />
+                Drive folder
+              </a>
+            ) : null}
           </div>
           {draft ?? null}
           {closed || badges.length || topRank || kind ? (

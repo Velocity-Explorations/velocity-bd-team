@@ -30,6 +30,7 @@ import {
   gateSpend,
   headerChoices,
   materialMenu,
+  draftMoves,
   statusTag,
   openChecklistItems,
   shortDay,
@@ -407,4 +408,11 @@ test("a gate review links to the files it saved: its own review, or for the Red 
   assert.deepEqual(gateFiles("gold", files).map((f) => f.name), ["Gold team review"]);
   assert.deepEqual(gateFiles("white_glove", files), []);
   assert.deepEqual(gateFiles("blue", null), []);
+});
+
+test("the owner moves a draft past a gate and stops it from the workspace's menu, as Proposals' rows did (PV4, B2)", () => {
+  assert.deepEqual(draftMoves({ owner: true, pursuitState: "working", nextGate: "blue" }), ["next_gate", "stop_draft"]);
+  assert.deepEqual(draftMoves({ owner: true, pursuitState: "working", nextGate: null }), ["stop_draft"]);   // past the last gate
+  assert.deepEqual(draftMoves({ owner: false, pursuitState: "working", nextGate: "blue" }), []);
+  assert.deepEqual(draftMoves({ owner: true, pursuitState: "submitted", nextGate: "blue" }), []);
 });

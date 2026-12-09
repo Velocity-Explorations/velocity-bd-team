@@ -1,23 +1,24 @@
-import { FolderOpen } from "lucide-react";
-import { moveStageAction, noNewsYetAction, recordResultAction, stopDraftAction } from "@/app/actions";
+import { Pencil } from "lucide-react";
+import { noNewsYetAction, recordResultAction } from "@/app/actions";
 import { AutoSelect } from "@/components/AutoSelect";
 import { BlockerField } from "@/components/BlockerField";
 import { CallCell, DueCell } from "@/components/CallCells";
 import { DraftBadge } from "@/components/DraftBadge";
 import { FilterBar } from "@/components/FilterBar";
 import { HeaderCell } from "@/components/HeaderCell";
-import { draftsStarted, HowCounted, listSubmissions, QuarterChart, ResultsTable, ResultTiles } from "@/components/Results";
+import { draftsStarted, listSubmissions, QuarterChart, ResultCards, ResultsTable, WinRates } from "@/components/Results";
 import { preloadShell, Shell } from "@/components/Shell";
 import { ViewCards } from "@/components/ViewCards";
-import { Flash, Verdict } from "@/components/bits";
+import { Diamond, FitText, Flash, InfoTip } from "@/components/bits";
 import { filterHref, pickMany, pickState, stateParam, withoutFilter, type Chip, type Params } from "@/lib/filters";
 import { formatDue, formatTime, localDay } from "@/lib/format";
-import { dayMonth } from "@/lib/home";
-import { verdictsFor, type Verdicts } from "@/lib/judges";
+import { draftTurn, homeStepLine } from "@/lib/home";
 import { drafting, labeler, timeZone } from "@/lib/me";
 import {
-  byResult, inPeriod, measures, periodChoices, periodStart, pickPeriod, pickResult, quarters, RESULT_FILTERS, resultCounts, sortSubmissions,
+  byResult, HOW_COUNTED, inPeriod, measures, periodChoices, periodStart, pickPeriod, pickResult, quarters, RESULT_FILTERS, resultCounts,
+  sortSubmissions,
 } from "@/lib/outcomes";
+import { stepProgress } from "@/lib/progress";
 import { aliasesFor, displayPerson } from "@/lib/people";
 import {
   CLOSING_DAYS,
@@ -42,11 +43,11 @@ import {
   yourTurnCount,
 } from "@/lib/proposals";
 import type { QuickPill } from "@/lib/views";
-import { latestJudgments, listProposals, portals, proposalCalls, tagOptions, winRateByPortal, type DraftInfo } from "@/lib/queries";
+import { listProposals, portals, proposalCalls, tagOptions, winRateByPortal, workingSteps, type DraftInfo } from "@/lib/queries";
 import { rowAnchor } from "@/lib/decide";
-import { nextStage, nextStageLabel, stageLabel, stageTrack } from "@/lib/stages";
+import { gateTags, nextStage } from "@/lib/stages";
 import { firstParam } from "@/lib/text";
-import { permissions } from "@/lib/workspace";
+import { permissions, stateWord, statusTag, type StepRow } from "@/lib/workspace";
 import { pickAllowed } from "@/lib/values";
 import { allowlist, currentViewer } from "@/lib/viewer";
 
@@ -73,21 +74,6 @@ const KEYS: Record<ProposalView, { label: string; first: "asc" | "desc" }> = {
   submitted: { label: "Waiting", first: "desc" },
   results: { label: "Submitted", first: "desc" },
 };
-
-function Judges({ verdicts }: { verdicts: Verdicts }) {
-  return (
-    <div className="judges">
-      <div className="judge">
-        <span className="who">Claude</span>
-        <Verdict value={verdicts.claude?.verdict} empty="not reviewed" />
-      </div>
-      <div className="judge">
-        <span className="who">Grok</span>
-        <Verdict value={verdicts.grok?.verdict} empty="not yet" />
-      </div>
-    </div>
-  );
-}
 
 /** The call's draft as the badge reads it (DB1, DB2), or null when it has none. */
 function draftOf(r: ProposalCall): DraftInfo | null {
@@ -160,7 +146,11 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const at = { today, names };
   const ordered = view === "submitted" ? overdueFirst(views.submitted, today) : views[view];
   const listed = withQuick(dir === key.first ? ordered : [...views[view]].reverse(), quick, at);
-  const judged = await latestJudgments(listed.map((r) => r.id));
+  // Drafting's running steps, for their percent (PV4, as Home's Drafting card reads them).
+  const working = view === "drafting" ? await workingSteps(listed.filter((r) => r.step_state === "working").map((r) => r.id)) : null;
+  const progress: Record<string, number> = working
+    ? Object.fromEntries(working.steps.map((s) => [s.call_id, stepProgress(now, s, working.typical).percent]))
+    : {};
   // After Pursue and start the draft: the call to open the dialog for, when this view does not list it.
   const startId = firstParam(sp.start, 300);
   const startCall = startId && !listed.some((r) => r.id === startId)
@@ -175,7 +165,9 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const period = pickPeriod(firstParam(sp.period, 10));
   const resultFilter = pickResult(firstParam(sp.result, 20));
   const start = periodStart(period, day);
-  const inThePeriod = submissions.filter((s) => inPeriod(s.submitted, start, day));
+  // PV6: Results lists decided submissions; waiting has its own view, Submitted and waiting.
+  const decided = submissions.filter((s) => s.result !== "waiting");
+  const inThePeriod = decided.filter((s) => inPeriod(s.submitted, start, day));
   const results = sortSubmissions(byResult(inThePeriod, resultFilter), dir);
   const drafts = draftsStarted(rows, tz);
   const barParams: Params = { portal: bar.portals, state: stateParam(bar.state, "all"), tag: bar.tag };
@@ -226,7 +218,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
             "to-draft": views["to-draft"].length,
             drafting: views.drafting.length,
             submitted: views.submitted.length,
-            results: submissions.length,
+            results: decided.length,
           },
           yourTurn: yourTurnCount(views.drafting, names),
           longestWait: Math.max(0, ...views.submitted.map((r) => waitingDays(r, now))),
@@ -266,7 +258,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
         afterSwitch={view === "results" ? (
           <>
             <nav className="segmented result-filter" aria-label="Result">
-              {RESULT_FILTERS.map((f) => (
+              {RESULT_FILTERS.filter((f) => f.key !== "waiting").map((f) => (
                 <a key={f.key} href={filterHref(path, { ...params, result: f.key === "all" ? "" : f.key })}
                   className={f.key === resultFilter ? "active" : undefined} aria-current={f.key === resultFilter ? "page" : undefined}>
                   <span className="name">{f.label}</span>
@@ -278,31 +270,18 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
         ) : undefined}
       />
 
-      {view === "results" && submissions.length ? <ResultTiles m={measures(submissions, drafts, start, day)} /> : null}
-
-      {view === "results" && submissions.length ? (
-        <div className="win-rates">
-          <span className="win-rates-title">Win rate by portal, all time</span>
-          <span>
-            <strong>{bar.portals.length ? "Chosen portals" : "All portals"}</strong> {won + lost ? `${Math.round((100 * won) / (won + lost))}%` : "n/a"}
-            <span className="muted"> {won} won of {won + lost} decided</span>
-          </span>
-          {rates
-            .filter((r) => r.decided > 0)
-            .map((r) => (
-              <span key={r.portal ?? "none"}>
-                <strong>{r.portal ?? "no portal"}</strong> {r.win_rate_pct === null ? "n/a" : `${Math.round(r.win_rate_pct)}%`}
-                <span className="muted">
-                  {" "}
-                  {r.won} won of {r.decided} decided
-                </span>
-              </span>
-            ))}
-        </div>
+      {view === "results" && decided.length ? (
+        <section className="results-period" aria-labelledby="results-period">
+          <h2 id="results-period" className="ws-heading results-period-head">
+            This period
+            <InfoTip label="How these are counted" text={HOW_COUNTED.map((rule) => `\u2022 ${rule}`).join("\n")} />
+          </h2>
+          <ResultCards m={measures(submissions, drafts, start, day)} />
+        </section>
       ) : null}
 
       {view === "results" ? (
-        submissions.length === 0 ? (
+        decided.length === 0 ? (
           <Empty view={view} filtered={filtered} clearHref={clearHref} />
         ) : (
           <div className="with-side">
@@ -319,13 +298,13 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                 </div>
               )}
             </div>
-            <aside className="side-col" aria-label="Submitted and won by quarter, and how these are counted">
+            <aside className="side-col" aria-label="Win rate by portal, and submitted and won by quarter">
+              <WinRates all={{ label: bar.portals.length ? "Chosen portals" : "All portals", won, decided: won + lost }} rates={rates} />
               <section className="content-card chart-card">
                 <div className="content-card__body">
                   <QuarterChart quarters={quarters(submissions, Number(day.slice(0, 4)))} year={Number(day.slice(0, 4))} />
                 </div>
               </section>
-              <HowCounted />
             </aside>
           </div>
         )
@@ -339,26 +318,26 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                 {view === "submitted" ? (
                   <>
                     <th>Call</th>
-                    <th>Submitted by</th>
                     <th>Submitted</th>
-                    <HeaderCell label="Waiting" tableSettings={false} sort={sortHeader} />
-                    <th>Due</th>
-                    <th>Claude / Grok</th>
+                    <HeaderCell label="Result expected" tableSettings={false} sort={sortHeader} />
                     <th>Result</th>
+                  </>
+                ) : view === "drafting" ? (
+                  <>
+                    <th>Call</th>
+                    <HeaderCell label="Due" tableSettings={false} sort={sortHeader} />
+                    <th>Where it stands</th>
+                    <th className="gates">Color team</th>
+                    <th className="blocker">Blocker</th>
+                    <th>Owner</th>
                   </>
                 ) : (
                   <>
                     <th>Call</th>
                     <HeaderCell label="Due" tableSettings={false} sort={sortHeader} />
-                    {view === "to-draft" ? <th>Claude / Grok</th> : <th>Where it stands</th>}
-                    {view === "drafting" ? (
-                      <>
-                        <th className="stage">Stage</th>
-                        <th className="blocker">Next blocker</th>
-                      </>
-                    ) : null}
-                    <th>{view === "to-draft" ? "Pursued" : "Owner"}</th>
-                    <th>{view === "drafting" ? "Open" : "Draft"}</th>
+                    <th className="fit">Fit</th>
+                    <th>Pursued</th>
+                    <th>Draft</th>
                   </>
                 )}
               </tr>
@@ -372,30 +351,23 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                   return (
                     <tr key={r.id} data-call-id={r.id}>
                       <CallCell row={r} tags={[]} details={false} reason={null} draft={draft ? <DraftBadge draft={draft} nameOf={nameOf} /> : null} />
-                      <td>{nameOf(r.submitted_by ?? r.human_by)}</td>
-                      <td className="when">{formatTime(r.submitted_at ?? r.human_at, tz)}</td>
-                      <td className="num">
-                        {days}
-                        <div className="meta">{days === 1 ? "day waiting" : "days waiting"}</div>
+                      <td className="submitted when">
+                        {formatTime(r.submitted_at ?? r.human_at, tz)}
+                        <div className="meta">by {nameOf(r.submitted_by ?? r.human_by)}</div>
+                        {r.confirmation_number ? <div className="meta">Confirmation {r.confirmation_number}</div> : null}
                       </td>
-                      <DueCell due={r.due_date} daysLeft={r.days_left} extra={r.extra} tz={tz} />
-                      <td>
-                        <Judges verdicts={verdictsFor(judged.get(r.id), r.ai_verdict, r.ai_reasoning)} />
-                      </td>
-                      <td>
+                      <td className="expected">
                         {expected.date ? (
                           <span className="tip" title={expected.source} tabIndex={0}>
-                            Result expected by {expected.date}
+                            {expected.date}
                           </span>
                         ) : (
                           <span className="muted">{expected.source}</span>
                         )}
-                        {expected.overdue ? (
-                          <div>
-                            <span className="badge tone-warn">result overdue</span>
-                          </div>
-                        ) : null}
-                        {r.confirmation_number ? <div className="meta">Confirmation {r.confirmation_number}</div> : null}
+                        <div className="meta">{days} {days === 1 ? "day" : "days"} waiting</div>
+                        {expected.overdue ? <span className="tag overdue">result overdue</span> : null}
+                      </td>
+                      <td className="result">
                         {viewer ? (
                           <div className="result-actions">
                             <details className="ws-more">
@@ -447,101 +419,71 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                   const block = draftBlock(r);
                   const drive = r.drive_folder_id ? `https://drive.google.com/drive/folders/${encodeURIComponent(r.drive_folder_id)}` : null;
                   const draft = draftOf(r);
-                  // Only the draft's owner moves its stage, edits its blocker or stops it (RS2, as PW17).
-                  const mine = view === "drafting" && Boolean(r.pursuit_id) && Boolean(viewer) && permissions(viewer, r.owner ?? "", []).decide;
-                  const next = nextStage(r.review_stage);
+                  if (view === "drafting") {
+                    // Only the draft's owner edits its blocker or marks it submitted (RS2, as PW17); the move past a gate and
+                    // Stop live in the workspace's menu (PV4, B2).
+                    const mine = Boolean(r.pursuit_id) && Boolean(viewer) && permissions(viewer ?? "", r.owner ?? "", []).decide;
+                    const turn = draftTurn(r, names);
+                    const word = stateWord({ state: r.step_state } as StepRow, { viewerIsOwner: turn === "you", ownerLabel: nameOf(r.owner) });
+                    const tag = statusTag(word);
+                    const share = r.step_state === "working" ? progress[r.id] ?? null : null;
+                    const gates = gateTags(r.review_stage).filter((g) => g.state !== "not built");
+                    const passed = gates.filter((g) => g.state === "passed").length;
+                    return (
+                      <tr key={r.id} id={rowAnchor(r.id)} data-call-id={r.id}>
+                        <CallCell row={r} tags={[]} details reason={null} draft={draft ? <DraftBadge draft={draft} nameOf={nameOf} /> : null}
+                          href={`/proposals/${encodeURIComponent(r.id)}`} drive={drive} />
+                        <DueCell due={r.due_date} daysLeft={r.days_left} extra={r.extra} tz={tz} />
+                        <td className="stands">
+                          <div className="home-draft-state">
+                            <span className={`ws-tag tone-${tag.tone}`}>{tag.text}</span>
+                            <span className="home-step">{homeStepLine(stepLabel(r.current_step), turn, share)}</span>
+                            {r.step_state === "working" ? (
+                              <span className="home-bar" aria-hidden="true">
+                                <span className="ws-working-fill" style={{ width: `${share ?? 100}%` }} />
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="meta">{stepLine(r, stepStateWords(r.step_state))}</div>
+                          {mine && !nextStage(r.review_stage) ? (
+                            <a className="btn stage-move fn-approve" href={`/proposals/${encodeURIComponent(r.id)}?step=submit`}>Mark submitted</a>
+                          ) : null}
+                        </td>
+                        <td className="gates">
+                          <span className="home-gates" role="img" aria-label={`Color team gates: ${passed} of ${gates.length} passed`}>
+                            {gates.map((g) => <Diamond key={g.key} gate={g.key} passed={g.state === "passed"} />)}
+                          </span>
+                          <div className="meta">{passed} of {gates.length} passed</div>
+                        </td>
+                        <td className="blocker">
+                          {r.blocker ? r.blocker : <span className="none">none</span>}
+                          {mine ? (
+                            <details className="blocker-edit">
+                              <summary className="btn-icon" aria-label={`Edit the blocker on ${r.title || r.id}`} title="Edit the blocker">
+                                <Pencil aria-hidden="true" />
+                              </summary>
+                              <BlockerField callId={r.id} value={r.blocker ?? ""} returnTo={returnTo} title={r.title || r.id} />
+                            </details>
+                          ) : null}
+                        </td>
+                        <td>{nameOf(r.owner)}</td>
+                      </tr>
+                    );
+                  }
                   return (
                     <tr key={r.id} id={rowAnchor(r.id)} data-call-id={r.id}>
                       <CallCell row={r} tags={[]} details reason={null} draft={draft ? <DraftBadge draft={draft} nameOf={nameOf} /> : null} />
                       <DueCell due={r.due_date} daysLeft={r.days_left} extra={r.extra} tz={tz} />
-                      {view === "to-draft" ? (
-                        <td>
-                          <Judges verdicts={verdictsFor(judged.get(r.id), r.ai_verdict, r.ai_reasoning)} />
-                        </td>
-                      ) : (
-                        <td>
-                          {r.pursuit_id ? (
-                            <>
-                              {stepLabel(r.current_step)}
-                              <div className="meta">{stepLine(r, stepStateWords(r.step_state))}</div>
-                            </>
-                          ) : (
-                            <span className="muted">to draft</span>
-                          )}
-                        </td>
-                      )}
-                      {view === "drafting" ? (
-                        <>
-                          <td className="stage">
-                            <div className="stage-track" role="img" aria-label={`Review stage: ${stageLabel(r.review_stage)}`}>
-                              {stageTrack(r.review_stage).map((g) => (
-                                <span key={g.key} className={g.done ? "done" : undefined} title={g.label} />
-                              ))}
-                            </div>
-                            <div className="stage-now">{stageLabel(r.review_stage)}</div>
-                            {mine ? (
-                              next ? (
-                                <form action={moveStageAction} className="stage-move">
-                                  <input type="hidden" name="call_id" value={r.id} />
-                                  <input type="hidden" name="expected" value={r.review_stage ?? ""} />
-                                  <input type="hidden" name="stage" value={next} />
-                                  <input type="hidden" name="return_to" value={returnTo} />
-                                  <button type="submit" className="btn">{nextStageLabel(r.review_stage)}</button>
-                                </form>
-                              ) : (
-                                <a className="btn stage-move fn-approve" href={`/proposals/${encodeURIComponent(r.id)}?step=submit`}>Mark submitted</a>
-                              )
-                            ) : null}
-                          </td>
-                          <td className="blocker">
-                            {mine ? (
-                              <BlockerField callId={r.id} value={r.blocker ?? ""} returnTo={returnTo} title={r.title || r.id} />
-                            ) : r.blocker ? (
-                              r.blocker
-                            ) : (
-                              <span className="muted">none</span>
-                            )}
-                          </td>
-                        </>
-                      ) : null}
+                      <td className="fit"><FitText row={r} /></td>
                       <td>
-                        {view === "to-draft" || !r.pursuit_id ? (
-                          <>
-                            {nameOf(r.human_by)}
-                            <div className="meta when">{formatTime(r.human_at, tz)}</div>
-                          </>
-                        ) : (
-                          nameOf(r.owner)
-                        )}
+                        {nameOf(r.human_by)}
+                        <div className="meta when">{formatTime(r.human_at, tz)}</div>
                       </td>
                       <td className="draft-cell">
                         {r.pursuit_id ? (
-                          <div className="buttons">
-                            <a className="btn" href={`/proposals/${encodeURIComponent(r.id)}`}>
-                              Open workspace
-                            </a>
-                            {drive ? (
-                              <a className="btn" href={drive} target="_blank" rel="noreferrer">
-                                <FolderOpen aria-hidden="true" />
-                                Open Drive folder
-                              </a>
-                            ) : null}
-                            {mine ? (
-                              <details className="menu stop-menu">
-                                <summary className="btn btn-destructive">Stop</summary>
-                                <div className="menu-body">
-                                  <p>Stop this draft? It closes and counts as started, not finished. The workspace keeps its history.</p>
-                                  <form action={stopDraftAction}>
-                                    <input type="hidden" name="call_id" value={r.id} />
-                                    <input type="hidden" name="return_to" value={returnTo} />
-                                    <button type="submit" className="btn-destructive">Stop the draft</button>
-                                  </form>
-                                </div>
-                              </details>
-                            ) : null}
-                          </div>
+                          <a className="btn" href={`/proposals/${encodeURIComponent(r.id)}`}>Open workspace</a>
                         ) : block ? (
-                          <span className="muted">Cannot draft: {block}</span>
+                          <span className="muted">Cannot draft yet: {block}</span>
                         ) : (
                           <>
                             <button

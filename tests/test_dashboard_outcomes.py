@@ -182,11 +182,11 @@ def page(site: None) -> Iterator[Any]:
 
 
 def tiles(page: Any) -> dict[str, tuple[str, str]]:
-    """Each tile's label: (its value, the line under it)."""
+    """Each of This period's cards (PV6): its label, (its number, the line under it)."""
     out = {}
-    for tile in page.locator(".result-tiles .tile").all():
-        out[tile.locator(".label").inner_text().strip().lower()] = (tile.locator(".value").inner_text().strip(),
-                                                                    tile.locator(".tile-line").inner_text().strip())
+    for card in page.locator(".result-cards .vt-card").all():
+        out[card.locator(".vt-card__label").inner_text().strip().lower()] = (card.locator(".vt-card__number").inner_text().strip(),
+                                                                            card.locator(".vt-card__description").inner_text().strip())
     return out
 
 
@@ -208,13 +208,13 @@ def result_of(page: Any, key: str) -> str:
 def test_the_measures_for_the_last_12_months_by_default(page: Any) -> None:
     page.goto(RESULTS, wait_until="load", timeout=120_000)
     assert page.locator("select[name=period]").input_value() == "12m"
-    assert tiles(page) == {
+    assert tiles(page) == {   # PV6: the waiting and won tiles went; Submitted and waiting and the table show both
         "win rate": ("50%", "2 won of 4 decided"),
         "submission rate": ("63%", "5 submitted of 8 started"),   # whole percents (SV6)
-        "started, not finished": ("1", "drafts closed with Stop"),
-        "waiting on a result": ("2", "submitted, no result yet"),
-        "won": ("2", "in this period"),
+        "not finished": ("1", "drafts closed with Stop"),
     }
+    tip = page.locator("button.info-tip[aria-label='How these are counted']")
+    assert "won over won plus lost" in (tip.get_attribute("title") or "")
 
 
 def test_all_time_counts_every_submission_and_draft(page: Any) -> None:
@@ -227,7 +227,6 @@ def test_all_time_counts_every_submission_and_draft(page: Any) -> None:
     found = tiles(page)
     assert found["win rate"] == ("67%", "4 won of 6 decided")
     assert found["submission rate"] == ("67%", "6 submitted of 9 started")
-    assert found["won"] == ("4", "in this period")
     assert "OC-R-UNDATED" in listed(page) and "oc-old" in listed(page)
 
 
@@ -241,22 +240,23 @@ def test_the_period_menu_names_the_fiscal_year(page: Any) -> None:
 def test_results_are_words_and_a_filed_draft_is_listed_once(page: Any) -> None:
     page.goto(f"{RESULTS}?period=all", wait_until="load", timeout=120_000)
     assert result_of(page, "oc-won") == "won"
-    assert result_of(page, "oc-wait") == "waiting"
     assert result_of(page, "oc-late") == "no answer"
     assert result_of(page, "OC-R-QUIET") == "no answer"
-    assert result_of(page, "OC-R-FRESH") == "waiting"
     assert result_of(page, "OC-R-UNDATED") == "no answer"
+    assert "oc-wait" not in listed(page) and "OC-R-FRESH" not in listed(page)   # waiting has its own view (PV6)
     assert result_of(page, "oc-filed") == "lost"                       # the Register's outcome for the filed draft
     assert "OC-FILED" not in listed(page)                               # its Register row is the same submission
     assert "4/5" in page.locator("tr[data-call-id='oc-filed'] td.strength").inner_text()
-    assert len(listed(page)) == 11
+    assert len(listed(page)) == 9
+    heads = [t.strip() for t in page.locator("table.results-table thead th").all_inner_texts()]
+    assert heads == ["Submission", "Type", "Submitted", "Result", "Strength", "Exemplar"]   # the portal sits in Submission
 
 
 def test_the_result_filter_lists_one_result_and_counts_each(page: Any) -> None:
     from playwright.sync_api import expect
 
     page.goto(RESULTS, wait_until="load", timeout=120_000)
-    assert filter_counts(page) == {"All": "8", "Waiting": "2", "No answer": "2", "Lost": "2", "Won": "2"}
+    assert filter_counts(page) == {"All": "6", "No answer": "2", "Lost": "2", "Won": "2"}   # Waiting left Results (PV6)
     page.locator("nav.result-filter a", has_text="No answer").click()
     expect(page).to_have_url(re.compile(r"result=no-answer"), timeout=30_000)
     page.wait_for_load_state("load")
@@ -287,10 +287,12 @@ def test_the_quarter_chart_counts_submitted_and_won_this_calendar_year(page: Any
 
 def test_win_rate_by_portal_stays_with_the_rules_in_words_and_no_dollars(page: Any) -> None:
     page.goto(RESULTS, wait_until="load", timeout=120_000)
-    rates = page.locator(".win-rates").inner_text().lower()            # portal names are set in capitals
-    assert "all portals 67% 4 won of 6 decided" in rates                # all time, each submission once
-    assert "sam.gov 67% 2 won of 3 decided" in rates                    # the Register's own, by portal
-    rules = page.locator("section.how-counted").inner_text()
+    rates = {r.locator("th").inner_text().strip().lower(): [c.strip() for c in r.locator("td").all_inner_texts()]
+             for r in page.locator("table.win-rates tbody tr").all()}   # PV6: a small table in the side column
+    first = page.locator("table.win-rates tbody tr th").first.inner_text().strip().lower()
+    assert first == "all portals" and rates["all portals"][-2:] == ["67%", "4 of 6"]   # all time, each submission once
+    assert rates["sam.gov"][-2:] == ["67%", "2 of 3"]                                 # the Register's own, by portal
+    rules = page.locator("button.info-tip[aria-label='How these are counted']").get_attribute("title") or ""
     for rule in ("won over won plus lost", "No answer is not counted as lost", "drafts submitted over drafts started", "no-go"):
         assert rule in rules, rule
     assert "$" not in page.locator("main").inner_text()
@@ -299,7 +301,7 @@ def test_win_rate_by_portal_stays_with_the_rules_in_words_and_no_dollars(page: A
 def test_the_results_card_counts_every_submission_once(page: Any) -> None:
     page.goto(RESULTS, wait_until="load", timeout=120_000)
     card = page.locator(".vt-card", has=page.locator(".vt-card__label", has_text="Results"))
-    assert card.locator(".vt-card__number").inner_text().strip() == "11"
+    assert card.locator(".vt-card__number").inner_text().strip() == "9"   # waiting left Results (PV6)
     assert card.locator(".vt-card__description").inner_text().strip() == "4 won, 2 lost, 3 no answer"   # PV1
 
 
@@ -346,3 +348,24 @@ def test_proposals_has_four_cards_and_result_overdue_is_a_quick_filter(page: Any
     conn.request("GET", "/proposals?view=closing")
     response = conn.getresponse()
     assert response.status == 308 and (response.getheader("Location") or "").endswith("/proposals?view=drafting&quick=closing")
+
+
+def test_submitted_and_waiting_shows_when_it_went_in_and_when_a_result_is_due(page: Any) -> None:
+    from tests.dashboard_colors import CAUTION, LOOK
+
+    page.goto(f"{WEB}/proposals/submitted", wait_until="load", timeout=120_000)   # PV5
+    heads = [t.strip() for t in page.locator("table.proposals-table thead th").all_inner_texts()]
+    assert heads == ["Call", "Submitted", "Result expected", "Result"]
+    late = page.locator("tr[data-call-id='oc-late']")
+    assert "by David Wood" in late.locator("td.submitted").inner_text()
+    expected = late.locator("td.expected")
+    assert "days waiting" in expected.inner_text()
+    assert expected.locator(".tag", has_text="result overdue").evaluate(LOOK)["color"] == CAUTION
+    assert late.locator("td.result summary.fn-approve", has_text="Record result").count() == 1
+    assert late.locator("td.result summary", has_text="No news yet").count() == 1
+    import http.client
+
+    conn = http.client.HTTPConnection("localhost", WEB_PORT, timeout=60)
+    conn.request("GET", "/proposals/results?result=waiting")
+    response = conn.getresponse()
+    assert response.status == 308 and (response.getheader("Location") or "").endswith("/proposals/submitted")
