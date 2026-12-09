@@ -34,6 +34,13 @@ EFFORT_TIME = {"xhigh": 2.0, "max": 3.0}   # a call's time cap grows with its ef
 # refusal's category, inside the same call, rather than the step failing. Only these models take them.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 FALLBACK_MODELS = frozenset({"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1"})
+# Task budgets (beta): the model sees its token budget (thinking and answer together) counting down and paces itself to
+# finish inside it. max_tokens stays the hard cap, which the model cannot see: on 9 Dec 2026 Discovery at max effort thought
+# through all 72,000 tokens it had and never wrote its answer (PRO-953). Every model but Sonnet 5 takes one.
+TASK_BUDGET_BETA = "task-budgets-2026-03-13"
+TASK_BUDGET_MODELS = frozenset({"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2",
+                                "claude-fable-5-1", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7"})
+FULL_ROOM = frozenset({"xhigh", "max"})   # at these efforts a call gets the whole output limit to think and answer in
 RETRY_DELAY_S = 2.0
 READ_TIMEOUT_S = 300.0   # longest silence tolerated mid-stream; the call's own cap is `timeout`
 # Claude thinks before it answers, and the thinking counts against max_tokens. A call's max_tokens is room for its
@@ -194,6 +201,9 @@ def _stream_once(client: Any, kwargs: dict[str, Any], label: str, timeout: float
              usage.input_tokens, usage.cache_read_tokens, usage.cache_write_tokens, usage.output_tokens, usage.seconds,
              " (hit max_tokens, output cut off)" if usage.truncated else "")
     if not text:
+        if usage.truncated:   # out of room with no answer: the same request again would only do the same (PRO-953)
+            raise PhaseError(f"{label}: thought through its whole {int(kwargs['max_tokens']):,}-token allowance and wrote no "
+                             "answer; Retry runs it again")
         raise _EmptyOutput()
     return text
 
@@ -284,15 +294,22 @@ def generate(prompt: str, system: str = "", model: str | None = None, max_tokens
     effort = effort if effort in EFFORTS else writer_effort()
     if not is_grok(model):
         timeout = time_cap(timeout, effort)
-    kwargs: dict[str, Any] = {"model": model, "max_tokens": min(max_tokens + THINKING_ROOM, MAX_OUTPUT_TOKENS),
+    room = MAX_OUTPUT_TOKENS if effort in FULL_ROOM else min(max_tokens + THINKING_ROOM, MAX_OUTPUT_TOKENS)
+    kwargs: dict[str, Any] = {"model": model, "max_tokens": room,
                               "timeout": READ_TIMEOUT_S, "messages": [{"role": "user", "content": prompt}],
                               # Adaptive thinking at the Writer's effort; a summary of the thinking streams as it goes, so
                               # a long think never reads as a silent connection (READ_TIMEOUT_S).
                               "thinking": {"type": "adaptive", "display": "summarized"},
                               "output_config": {"effort": effort}}
+    betas: list[str] = []
+    if model in TASK_BUDGET_MODELS:
+        kwargs["output_config"]["task_budget"] = {"type": "tokens", "total": room}
+        betas.append(TASK_BUDGET_BETA)
     if model in FALLBACK_MODELS:
-        kwargs["betas"] = [FALLBACK_BETA]
+        betas.append(FALLBACK_BETA)
         kwargs["fallbacks"] = "default"
+    if betas:
+        kwargs["betas"] = betas
     if prefix:
         kwargs["system"] = [{"type": "text", "text": prefix, "cache_control": {"type": "ephemeral"}},
                             *([{"type": "text", "text": system}] if system else [])]
