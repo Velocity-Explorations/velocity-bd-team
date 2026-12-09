@@ -360,10 +360,11 @@ and when they were read. It saves what it read to `data\drafting\facts\`; when D
 stands in for up to 24 hours and the prompt says so. With no copy that recent, or with an id missing from
 `.env`, the step fails and its card says why.
 
-The facts, about 26,000 tokens, are marked for Claude's prompt cache. The first call writes them to the cache
-(about $0.13 on Opus 5.5), and each call within five minutes of the last one that used them reads them for
-about $0.005. Steps that run back to back share it, so a pursuit's facts cost about $0.60 rather than $2. The
-worker log shows both counts on each call: "(25947 from the cache, 0 written to it)".
+The facts, about 36,000 tokens, are marked for Claude's prompt cache for an hour. The first call writes them to
+the cache (about $0.29 on Opus 5.5), and each call that starts within an hour of the last one that used them
+reads them for about $0.01. A step that starts more than an hour later writes them again. The default five
+minutes ran out between max-effort steps, so every step wrote them at about $0.18 (PRO-966). The worker log
+shows both counts on each call: "(36089 from the cache, 0 written to it)".
 
 The files' rules are applied in code before the model sees anything:
 - A person marked FORMER EMPLOYEE in 03 People is left out of bios and key personnel. A partner stays, named as

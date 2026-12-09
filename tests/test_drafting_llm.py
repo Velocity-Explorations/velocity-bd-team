@@ -101,7 +101,8 @@ def test_claude_gets_room_to_think_on_top_of_the_answers_budget_up_to_its_output
 
 
 def test_a_prefix_goes_first_in_its_own_block_marked_for_the_cache(caplog: pytest.LogCaptureFixture) -> None:
-    """Velocity's facts go first and the same in every call, so the API caches them (PRO-565)."""
+    """Velocity's facts go first and the same in every call, so the API caches them (PRO-565), for an hour: a
+    max-effort step outlasts the default five minutes, and the next starts after the owner approves (PRO-966)."""
     cached = SimpleNamespace(stop_reason="end_turn", _request_id="req_test", usage=SimpleNamespace(
         input_tokens=40, output_tokens=5, cache_read_input_tokens=25_000, cache_creation_input_tokens=0))
     client = FakeClient([FakeStream(["ok"], final()), FakeStream(["ok"], cached)])
@@ -109,7 +110,7 @@ def test_a_prefix_goes_first_in_its_own_block_marked_for_the_cache(caplog: pytes
     llm.generate("p", system="SYS", client=client, prefix="FACTS")
     with caplog.at_level(logging.INFO, logger="drafting.llm"):
         llm.generate("p", client=client, prefix="FACTS", on_usage=seen.append, phase_label="alignment")
-    first = {"type": "text", "text": "FACTS", "cache_control": {"type": "ephemeral"}}
+    first = {"type": "text", "text": "FACTS", "cache_control": {"type": "ephemeral", "ttl": "1h"}}
     assert client.calls[0]["system"] == [first, {"type": "text", "text": "SYS"}] and client.calls[1]["system"] == [first]
     assert seen[0].cache_read_tokens == 25_000 and "25000 from the cache" in caplog.text
 
