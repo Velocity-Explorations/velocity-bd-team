@@ -132,7 +132,11 @@ export function Details({ items }: { items: Detail[] }) {
 
 
 /** One metric card inside a content card (sitewide v2, SV5): its label, number and line; with a detail, a link to it. */
-export type InsetCard = { key: string; label: string; value: ReactNode; line?: string; href?: string; open?: string };
+export type InsetCard = {
+  key: string; label: string; value: ReactNode; line?: string; href?: string; open?: string;
+  dim?: boolean;      // a number counted, not ranked: grey (HV2)
+  accent?: boolean;   // a number that needs the viewer: yellow (HV3, SV1)
+};
 
 /**
  * Numbers inside a card as flat cards (SV5): each row of up to `perRow` shares the house card's three rows, so labels,
@@ -153,7 +157,7 @@ export function InsetCards({ items, perRow }: { items: InsetCard[]; perRow?: num
                   {item.label}
                   {item.href ? <ArrowRight aria-hidden="true" /> : null}
                 </span>
-                <span className="vt-card__number">{item.value}</span>
+                <span className={`vt-card__number${item.accent ? " vt-card__number--needs-you" : item.dim ? " vt-card__number--dim" : ""}`}>{item.value}</span>
                 <span className="vt-card__description">{item.line ?? ""}</span>
               </>
             );
@@ -179,4 +183,10 @@ export function InfoTip({ label, text }: { label: string; text: string }) {
       <span aria-hidden="true">i</span>
     </button>
   );
+}
+
+/** A diamond (WV6): filled once passed, hollow still to come, in its gate's color or, for a decision, in white. Shared by
+ *  the workspace's track and Home's Drafting card (HV3). */
+export function Diamond({ gate, passed }: { gate: string | null; passed: boolean }) {
+  return <span className={`dia${gate ? ` gate-${gate.replace("_", "-")}` : " decision"}${passed ? "" : " o"}`} aria-hidden="true" />;
 }

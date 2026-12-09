@@ -1475,6 +1475,24 @@ export async function liveWorkspace(callId: string): Promise<LiveWorkspace | nul
   };
 }
 
+/** The running steps of these drafts, with the typical times their percent is estimated from (Home's Drafting card,
+ *  sitewide v2 HV3; lib/progress.ts stepProgress). */
+export async function workingSteps(callIds: string[]): Promise<{ steps: (LiveStep & { call_id: string })[]; typical: Typical }> {
+  const db = sql();
+  const empty = { steps: [], typical: typicalTimes([]) };
+  if (!callIds.length || !(await hasTable(db, "pursuits")) || !(await hasColumn(db, "pursuit_steps", "phase"))) return empty;
+  const [steps, finished] = await Promise.all([
+    db<(LiveStep & { call_id: string })[]>`
+      SELECT s.id, s.step, s.state, s.queued_at, s.started_at, s.phase, s.phase_index, s.phase_count, s.phase_at, s.spent_usd, s.phases, p.call_id
+      FROM pursuit_steps AS s JOIN pursuits AS p ON p.id = s.pursuit_id
+      WHERE p.call_id IN ${db(callIds)} AND s.state = 'working' AND p.state = 'working'`,
+    db<{ step: string; started_at: string; finished_at: string; phases: string | null }[]>`
+      SELECT step, started_at, finished_at, phases FROM pursuit_steps
+      WHERE state IN ('ready', 'approved') AND started_at IS NOT NULL AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 300`,
+  ]);
+  return { steps: steps.map((s) => ({ ...s, spent_usd: s.spent_usd === null ? null : Number(s.spent_usd) })), typical: typicalTimes([...finished]) };
+}
+
 // ------------------------------------------------------------------ Ask Grok (David, 7 Nov 2026)
 
 /** Whether Ask Grok is set up: migration 016 is applied. */

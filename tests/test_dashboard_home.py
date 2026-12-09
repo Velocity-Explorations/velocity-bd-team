@@ -63,11 +63,18 @@ DRAFTS: dict[str, tuple[str | None, str | None, int]] = {
     "hd-b": ("blue", None, 12),
     "hd-c": (None, "Seeded blocker: pricing input", 18),
 }
+# Each draft's current step for David, the viewer (HV3). id: (step, state, owner)
+STEPS: dict[str, tuple[str, str, str]] = {
+    "hd-a": ("outline", "ready", "David Wood"),     # your turn
+    "hd-b": ("draft", "working", "David Wood"),     # Claude working
+    "hd-c": ("final", "ready", "Shaun Jones"),      # waiting on others
+}
 # Submitted drafts. id: (submitted days ago, result, result expected in days)
 SUBMITTED: dict[str, tuple[int, str | None, int | None]] = {
     "hs-won": (30, "won", None),
     "hs-lost": (60, "lost", None),
     "hs-wait": (10, None, 40),
+    "hs-quiet": (200, None, -10),   # no answer: past its result date
 }
 # The Register. id: (submitted days ago, outcome)
 REGISTER: dict[str, tuple[int, str]] = {"HR-WON": (100, "won"), "HR-OLD": (400, "won")}
@@ -152,6 +159,13 @@ def seed() -> None:
         _call(run_id, call_id, "Solicitation", ahead(days), 70, "strong")
         pursuit_id = _pursue(call_id)
         _sql("UPDATE pursuits SET review_stage = %s, blocker = %s WHERE id = %s", (stage, blocker, pursuit_id))
+        step, state, owner = STEPS[call_id]
+        moment = lq.now_iso()
+        _sql("UPDATE pursuits SET current_step = %s, owner = %s WHERE id = %s", (step, owner, pursuit_id))
+        _sql("INSERT INTO pursuit_steps (pursuit_id, step, state, requested_by, queued_at, started_at, updated_at, phase, phase_index, "
+             "phase_count, phase_at) VALUES (%s, %s, %s, 'David Wood', %s, %s, %s, %s, %s, %s, %s)",
+             (pursuit_id, step, state, moment, moment, moment, "writing the sections" if state == "working" else None,
+              2 if state == "working" else None, 5 if state == "working" else None, moment if state == "working" else None))
     for call_id, (days, result, expected) in SUBMITTED.items():
         _call(run_id, call_id, "Solicitation", ago(days - 1), 70, "strong")
         pursuit_id = _pursue(call_id)
@@ -232,71 +246,90 @@ INSET = """(el) => {
 }"""
 
 
-def test_home_is_three_cards_each_opening_its_view(page: Any) -> None:
-    home(page)
-    bands = page.locator(".home-cards .home-card > a.content-card__label")
-    assert [t.strip().lower() for t in bands.all_inner_texts()] == ["qualified pipeline", "drafting", "submitted and results"]
-    assert [bands.nth(i).get_attribute("href") for i in range(3)] == ["/review?view=top10", "/proposals?view=drafting", "/proposals/results"]
+def test_home_is_three_cards_with_plain_headings_and_one_way_into_each(page: Any) -> None:
+    home(page)   # HV1, HV5, A4
+    heads = page.locator(".home-cards .home-card > .content-card__label")
+    assert [t.strip().lower() for t in heads.all_inner_texts()] == ["qualified pipeline", "drafting", "submitted and results"]
+    assert page.locator(".home-cards .home-card > .content-card__label a, .home-cards .home-card > a.content-card__label").count() == 0
+    assert [a.get_attribute("href") for a in page.locator(".home-card a.home-more").all()] == [
+        "/review?view=top10", "/proposals?view=drafting", "/proposals/results"]
+    brief = card(page, "pipeline").locator(".home-foot a.home-brief")
+    assert brief.get_attribute("href") == "/brief" and brief.inner_text().strip() == "This week's brief"
+    assert brief.locator("svg").count() == 1
+    assert page.locator(".status-line, .brief-link").count() == 0
 
 
 def test_qualified_pipeline_counts_the_pool_and_lists_the_first_five_proposals(page: Any) -> None:
-    home(page)
+    from tests.dashboard_colors import INK_2, INK_3, LOOK
+
+    home(page)   # HV2
     pipeline = card(page, "pipeline")
     assert pipeline.locator(".home-headline b").inner_text().strip() == str(len(POOL))
+    updated = pipeline.locator("a.home-updated")
+    assert updated.get_attribute("href") == "/runs" and updated.inner_text().startswith("Updated ")
+    assert updated.evaluate(LOOK)["color"] == INK_3   # the seeded scan finished just now
+    assert pipeline.locator("button.info-tip").get_attribute("aria-label") == "How the rank is built"
     assert cells(pipeline) == {"proposals": "6", "rfis": "2", "events": "1"}
-    assert [b.strip() for b in pipeline.locator(".home-fit .badge").all_inner_texts()] == ["2 strong", "2 possible", "2 weak"]
+    numbers = {c.locator(".vt-card__label").inner_text().strip().lower(): c.locator(".vt-card__number").evaluate(LOOK)["color"]
+               for c in pipeline.locator(".vt-card--inset").all()}
+    assert numbers["rfis"] == INK_2 and numbers["events"] == INK_2   # counted, not ranked
+    assert [k.strip() for k in pipeline.locator(".home-fit .fit-key").all_inner_texts()] == ["2 strong", "2 possible", "2 weak"]
+    assert pipeline.locator(".home-fit .badge").count() == 0
     top = [li.get_attribute("data-call-id") for li in pipeline.locator("ol.home-top li").all()]
     assert top == ["hp-p1", "hp-p2", "hp-p3", "hp-p4", "hp-p5"]
+    tagged = [li.get_attribute("data-call-id") for li in pipeline.locator("ol.home-top li").all() if li.locator(".tag", has_text="not started").count()]
+    assert tagged == ["hp-p1", "hp-p2"]
+    assert "drops off" not in pipeline.inner_text()
     page.goto(f"{WEB}/review?view=top10", wait_until="load", timeout=120_000)
     ranked = [r.get_attribute("data-call-id") for r in page.locator("table.ranking tbody tr[data-call-id]").all()][:5]
-    assert ranked == top   # the same order as Calls, Top 10's Proposals tab
+    assert ranked == top   # the same order as Calls, Top 10's Proposals switch
 
 
-def test_homes_cells_are_inset_cards_and_the_pipelines_open_top_10_by_type(page: Any) -> None:
-    home(page)   # SV5: flat cards inside the card, sharing three rows 12 px apart; each with a detail opens it
-    links = card(page, "pipeline").locator("a.vt-card--inset")
-    assert [a.get_attribute("href") for a in links.all()] == [
-        "/review?view=top10", "/review?view=top10&group=rfis", "/review?view=top10&group=events"]
-    look = links.first.evaluate(INSET)
-    assert look == {"fill": "rgb(33, 33, 33)", "border": "rgb(51, 51, 51)", "width": "2px", "radius": "4px", "shadow": "none",
-                    "transform": "none", "band": "none", "gap": "12px", "rows": 3}, look
-    links.first.hover()
-    page.wait_for_timeout(400)   # the hover's transition
-    hovered = links.first.evaluate(INSET)
-    assert hovered["fill"] == "rgb(38, 38, 38)" and hovered["border"] == "rgb(117, 117, 117)", hovered
-    assert hovered["transform"] == "none" and hovered["shadow"] == "none", hovered   # no lift
-    for key in ("drafting", "results"):   # no view lists exactly these yet: plain cards, no link
-        assert card(page, key).locator(".vt-card--inset").count() > 0
-        assert card(page, key).locator("a.vt-card--inset").count() == 0
+def test_drafting_shows_whose_turn_each_draft_is_with_its_step_and_gates(page: Any) -> None:
+    from tests.dashboard_colors import ACCENT, LOOK
 
-
-def test_drafting_shows_each_draft_by_stage_with_its_due_date_and_blocker(page: Any) -> None:
-    home(page)
+    home(page)   # HV3
     drafting = card(page, "drafting")
     assert drafting.locator(".home-headline b").inner_text().strip() == str(len(DRAFTS))
     assert "next due in 5 days" in drafting.locator(".home-headline").inner_text()
-    assert cells(drafting) == {"not started": "1", "blue team": "1", "pink team": "1"}
-    first = drafting.locator("li[data-call-id='hd-a']")
-    assert "5 days left" in first.inner_text()
-    assert first.locator(".stage-now").inner_text().strip() == "Pink team"
-    assert "Seeded blocker: the cover letter" in first.locator(".home-blocker").inner_text()
-    assert drafting.locator("li[data-call-id='hd-b'] .home-blocker").count() == 0
-    note = drafting.locator(".home-note").inner_text()
-    assert "Call hp-p1" in note and "Call hp-p2" in note
+    assert cells(drafting) == {"your turn": "1", "claude working": "1", "waiting on others": "1"}
+    yours = drafting.locator(".vt-card--inset", has_text="Your turn")
+    assert yours.get_attribute("href") == "/proposals?view=drafting&quick=your-turn"
+    assert yours.locator(".vt-card__number").evaluate(LOOK)["color"] == ACCENT
+    a, b, c = (drafting.locator(f"li[data-call-id='{key}']") for key in ("hd-a", "hd-b", "hd-c"))
+    assert a.locator(".ws-tag").text_content().strip() == "Your turn"
+    assert a.locator(".home-step").inner_text().strip() == "Outline: approve or ask for changes"
+    assert b.locator(".ws-tag").text_content().strip() == "Working"
+    assert re.fullmatch(r"First draft, \d+%", b.locator(".home-step").inner_text().strip())
+    assert b.locator(".ws-working-fill").count() == 1
+    assert c.locator(".ws-tag").text_content().strip() == "Waiting on Shaun Jones"
+    assert c.locator(".home-step").inner_text().strip() == "Final checks"
+    assert [li.locator(".dia").count() for li in (a, b, c)] == [5, 5, 5]   # the five built gates
+    assert a.locator(".dia:not(.o)").count() == 2   # its review stage is the Pink team: Blue and Pink passed
+    assert "Seeded blocker: the cover letter" in a.locator(".home-blocker").inner_text()
+    assert b.locator(".home-blocker").count() == 0
+    assert drafting.locator(".stage-track, .stage-now, .home-note").count() == 0
+    assert "Diamonds: color team gates, filled when passed." in drafting.locator(".home-foot").inner_text()
 
 
 def test_submitted_and_results_for_the_period_with_no_dollar_figure(page: Any) -> None:
-    home(page)
+    from tests.dashboard_colors import CAUTION, LOOK
+
+    home(page)   # HV4
     results = card(page, "results")
     assert page.locator("select[name=period]").input_value() == "12m"
     head = results.locator(".home-headline").inner_text()
     assert results.locator(".home-headline b").inner_text().strip() == "67%" and "2 won of 3 decided" in head
-    assert cells(results) == {"submission rate": "50%", "started, not finished": "0", "waiting on a result": "1", "won": "2"}
+    assert cells(results) == {"submission rate": "57%", "started, not finished": "0"}
     rate = results.locator(".vt-card--inset", has_text="Submission rate")
-    assert rate.locator(".vt-card__description").inner_text().strip() == "3 of 6 started"
-    rows = {r.locator("th").inner_text().strip(): r.locator("td").inner_text().strip() for r in results.locator("table tbody tr").all()}
-    assert rows == {"waiting": "1", "no answer": "0", "lost": "1", "won": "2"}
-    assert "4 submitted in the last 12 months." in results.locator(".home-foot").inner_text()
+    assert rate.locator(".vt-card__description").inner_text().strip() == "4 of 7 started"
+    rows = {r.locator("th .state-word").inner_text().strip(): r.locator("td").inner_text().strip() for r in results.locator("table tbody tr").all()}
+    assert rows == {"Waiting on a result": "1", "No answer": "1", "Lost": "1", "Won": "2"}
+    links = [r.locator("th a").get_attribute("href") for r in results.locator("table tbody tr").all()]
+    assert links == ["/proposals/submitted", "/proposals/results?result=no-answer", "/proposals/results?result=lost", "/proposals/results?result=won"]
+    late = results.locator(".home-past-date")
+    assert late.inner_text().strip() == "past the result date" and late.evaluate(LOOK)["color"] == CAUTION
+    assert "5 submitted in the last 12 months." in results.locator(".home-foot").inner_text()
     assert "$" not in page.locator("main").inner_text()
 
 
@@ -312,21 +345,36 @@ def test_the_period_menu_changes_the_results_card(page: Any) -> None:
     assert results.locator("a.home-more").get_attribute("href") == "/proposals/results?period=all"
 
 
-def test_the_status_line_and_brief_link_stay_and_home_records_nothing(page: Any) -> None:
+def test_home_records_nothing(page: Any) -> None:
     home(page)
-    assert [a.get_attribute("href") for a in page.locator(".status-line a").all()] == ["/requests", "/runs", "/judges"]
-    assert page.locator(".brief-link a").get_attribute("href") == "/brief"
     assert page.locator("main section.top-ten").count() == 0
     assert page.locator("main .pick-form, main details.decide, main button[name=rating]").count() == 0
     assert page.locator("main form:not([method=get])").count() == 0   # the period menu is the only form, and it only reads
 
 
+def test_homes_cells_are_inset_cards_and_open_their_detail(page: Any) -> None:
+    home(page)   # SV5: flat cards inside the card, sharing three rows 12 px apart; each with a detail opens it
+    links = card(page, "pipeline").locator("a.vt-card--inset")
+    assert [a.get_attribute("href") for a in links.all()] == [
+        "/review?view=top10", "/review?view=top10&group=rfis", "/review?view=top10&group=events"]
+    look = links.first.evaluate(INSET)
+    assert look == {"fill": "rgb(33, 33, 33)", "border": "rgb(51, 51, 51)", "width": "2px", "radius": "4px", "shadow": "none",
+                    "transform": "none", "band": "none", "gap": "12px", "rows": 3}, look
+    links.first.hover()
+    page.wait_for_timeout(400)   # the hover's transition
+    hovered = links.first.evaluate(INSET)
+    assert hovered["fill"] == "rgb(38, 38, 38)" and hovered["border"] == "rgb(117, 117, 117)", hovered
+    assert hovered["transform"] == "none" and hovered["shadow"] == "none", hovered   # no lift
+    assert [a.get_attribute("href") for a in card(page, "results").locator("a.vt-card--inset").all()] == [
+        "/proposals/results", "/proposals/results"]
+
+
 def test_homes_colors_say_one_thing_each(page: Any) -> None:
-    from tests.dashboard_colors import APPROVE, BLUE, INK, INK_2, INK_4, LINE, LOOK
+    from tests.dashboard_colors import APPROVE, BLUE, INK, INK_2, INK_3, INK_4, LINE, LOOK
 
     home(page)   # SV1: the fit bar strong white, possible grey, weak a line; results as words
     parts = card(page, "pipeline").locator(".home-fit-bar span")
     assert [p.evaluate(LOOK)["fill"] for p in parts.all()] == [INK, INK_4, LINE]
     words = {w.inner_text().strip(): w.evaluate(LOOK)["color"] for w in card(page, "results").locator(".home-results .state-word").all()}
-    assert words == {"waiting": INK, "no answer": "rgb(149, 149, 149)", "lost": INK_2, "won": APPROVE}, words
+    assert words == {"Waiting on a result": INK, "No answer": INK_3, "Lost": INK_2, "Won": APPROVE}, words
     assert page.evaluate(BLUE) == []

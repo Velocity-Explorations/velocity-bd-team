@@ -24,6 +24,7 @@ import {
   setCollaboratorsAction,
 } from "@/app/actions";
 import { GateReviews } from "@/components/GateReview";
+import { Diamond } from "@/components/bits";
 import { HeaderActions, type HeaderAction } from "@/components/HeaderActions";
 import { Notice } from "@/components/Notice";
 import { PersonName } from "@/components/PersonName";
@@ -274,11 +275,6 @@ function progressLine(pursuit: PursuitRow): string {
   const info = stepInfo(pursuit.current_step);
   if (!info) return "";
   return info.number !== null ? `Step ${info.number} of 9` : info.label;
-}
-
-/** A diamond (WV6): filled once passed, hollow still to come, in its gate's color or, for a decision, in white. */
-function Diamond({ gate, passed }: { gate: string | null; passed: boolean }) {
-  return <span className={`dia${gate ? ` gate-${gate.replace("_", "-")}` : " decision"}${passed ? "" : " o"}`} aria-hidden="true" />;
 }
 
 /**

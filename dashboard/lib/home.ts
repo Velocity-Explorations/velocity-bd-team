@@ -79,9 +79,43 @@ export function nextDueLine(days: (number | null)[]): string {
   return next === 0 ? "next due today" : `next due in ${next} ${next === 1 ? "day" : "days"}`;
 }
 
-/** H2: the note naming the top-ranked proposals nobody has pursued (the top of the pool, which a pursued call leaves),
- *  at most two; null when the pool holds none. */
-export function unpursuedLead(count: number): string | null {
-  if (count <= 0) return null;
-  return count === 1 ? "Nobody has pursued the top proposal yet:" : "Nobody has pursued the top two proposals yet:";
+/** Whose turn a draft is, for the viewer (sitewide v2, HV3, C1), from its current step as stateWord reads it: the
+ *  viewer's (the step waits on them), Claude's (queued or working), or someone else's (every other state). */
+export function draftTurn(row: { step_state: string | null; owner: string | null }, names: readonly string[]): "you" | "claude" | "others" {
+  if (row.step_state === "queued" || row.step_state === "working") return "claude";
+  if (row.step_state === "ready" && row.owner !== null && names.includes(row.owner)) return "you";
+  return "others";
+}
+
+/** A draft's step on Home (HV3): its name without "Step N," or "gate", with the ask on the viewer's turn ("approve or
+ *  ask for changes", or "your call" at a gate) and the percent while Claude works. */
+export function homeStepLine(label: string, turn: "you" | "claude" | "others", percent: number | null): string {
+  const gate = /\sgate$/.test(label);
+  const name = label.replace(/^Step \d+,\s*/, "").replace(/\sgate$/, "").trim();
+  if (!name) return "Not started";
+  if (turn === "you") return `${name}: ${gate ? "your call" : "approve or ask for changes"}`;
+  if (turn === "claude" && percent !== null) return `${name}, ${percent}%`;
+  return name;
+}
+
+/** The pipeline's "Updated" in orange (HV2): the last scan failed, never ran, or is over a day old. */
+export function scanLate(run: { status: string; started_at: string; finished_at: string | null } | null | undefined, now: Date): boolean {
+  if (!run || run.status === "error" || run.status === "skipped_timeout") return true;
+  const at = Date.parse(run.finished_at ?? run.started_at);
+  return !Number.isFinite(at) || now.getTime() - at > 24 * 3600 * 1000;
+}
+
+/** A moment as a short day and time in the team's zone: "Dec 8, 06:06" (HV2, C5). */
+export function shortWhen(iso: string | null | undefined, timeZone: string): string {
+  const at = iso ? new Date(iso) : null;
+  if (!at || Number.isNaN(at.getTime())) return "";
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone })
+      .formatToParts(at);
+  } catch {
+    return "";
+  }
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("month")} ${part("day")}, ${part("hour")}:${part("minute")}`;
 }

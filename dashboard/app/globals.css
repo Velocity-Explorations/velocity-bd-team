@@ -3675,11 +3675,14 @@ a.content-card__label:hover {
   flex: 1;
 }
 
+/* Home's card headings are plain text (sitewide v2, HV1); the footer link is the way in. */
+.home-band h2,
 a.home-band {
   color: var(--ink-2);
   text-decoration: none;
 }
 
+.home-band h2,
 a.home-band h2 {
   margin: 0;
   font: inherit;
@@ -3732,6 +3735,108 @@ a.home-band:focus-visible {
 
 .home-headline-row .home-headline {
   margin: 0;
+}
+
+/* The pipeline's last scan (HV2, A5): grey, orange when it failed or is over a day old. */
+.home-updated {
+  margin-left: auto;   /* at the right, on the headline's line or under it */
+  color: var(--ink-3);
+  font: var(--type-small);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.home-updated:hover {
+  color: var(--accent);
+}
+
+.home-updated.late {
+  color: var(--caution);
+}
+
+.vt-card__number--dim {
+  color: var(--ink-2);
+}
+
+/* The fit mix's counts on one line, each with a square in its part's grey (HV2, SV1). */
+.home-fit-keys .fit-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font: var(--type-small);
+}
+
+.home-fit-keys .fit-key::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.home-top .tag {
+  margin-left: 8px;
+}
+
+.home-days.soon {
+  color: var(--caution);
+}
+
+.home-foot-note {
+  min-width: 0;
+}
+
+.home-brief {
+  gap: 6px;
+}
+
+.home-brief svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* A draft's turn and step (HV3): the WV16 tag, the step, the moving bar while Claude works, the gates at the right. */
+.home-draft-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 6px;
+}
+
+.home-step {
+  color: var(--ink-2);
+  font: var(--type-small);
+}
+
+.home-bar {
+  display: inline-block;
+  width: 64px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.home-bar .ws-working-fill {
+  display: block;
+  height: 100%;
+}
+
+.home-gates {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* No answer past its date (HV4): orange, under the row's word. */
+.home-past-date {
+  display: block;
+  color: var(--caution);
+  font: var(--type-small);
+  font-weight: 400;
 }
 
 .home-card .home-sub {
