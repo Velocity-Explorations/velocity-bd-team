@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
+import { PROPOSAL_QUICK, pickProposalQuick, withQuick, yourTurnCount, type ProposalQuick,
   draftPageCallId,
   draftBadge,
   draftBlock,
@@ -37,7 +37,7 @@ function call(id: string, over: Partial<ProposalCall> = {}): ProposalCall {
 
 const NOW = new Date("2026-10-28T12:00:00Z");
 
-test("pursued, drafting and submitted calls fall into the five views (P1 to P5)", () => {
+test("pursued, drafting and submitted calls fall into the four views; Closing in 14 days is a quick filter on two (P1 to P5, PV1)", () => {
   const rows = [
     call("to-draft-soon"),
     call("to-draft-later", { days_left: 40 }),
@@ -51,7 +51,9 @@ test("pursued, drafting and submitted calls fall into the five views (P1 to P5)"
   const views = sortIntoViews(rows);
   assert.deepEqual(views["to-draft"].map((r) => r.id), ["to-draft-soon", "to-draft-later"]);
   assert.deepEqual(views.drafting.map((r) => r.id), ["drafting"]);
-  assert.deepEqual(views.closing.map((r) => r.id), ["drafting", "to-draft-soon"]);
+  const at = { today: "2026-10-28", names: [] };
+  assert.deepEqual(withQuick(views["to-draft"], ["closing"], at).map((r) => r.id), ["to-draft-soon"]);
+  assert.deepEqual(withQuick(views.drafting, ["closing"], at).map((r) => r.id), ["drafting"]);
   assert.deepEqual(views.submitted.map((r) => r.id), ["submitted", "submitted-drafted"]);
   assert.deepEqual(views.results.map((r) => r.id), ["won"]);
 });
@@ -71,7 +73,7 @@ test("a call past its deadline reads as closed, and To draft and Closing hold no
     call("flagged-soon", { days_left: 5, extra: JSON.stringify({ sam_closed: true }) }),
   ]);
   assert.deepEqual(views["to-draft"].map((r) => r.id), ["open-soon"]);
-  assert.deepEqual(views.closing.map((r) => r.id), ["open-soon"]);
+  assert.deepEqual(withQuick(views["to-draft"], ["closing"], { today: "2026-10-28", names: [] }).map((r) => r.id), ["open-soon"]);
 });
 
 test("an umbrella or an announcement cannot be drafted, and a call with no kind yet can (PRO-922)", () => {
@@ -115,31 +117,47 @@ test("days waiting count from the submission, and the result is expected 90 days
   assert.deepEqual(resultExpected(call("e", { default_result_by: null }), "2026-10-28"), { date: null, source: "no deadline to count from", overdue: false });
 });
 
-test("Proposals has five cards, To draft in the accent, each keeping the bar's filters", () => {
+test("Proposals has four cards; To draft in the accent, Submitted and waiting while a result is overdue (PV1)", () => {
   const cards = proposalCards({
     current: "submitted",
     params: { portal: ["NSTXL"], state: "open", sort: "due" },
-    counts: { closing: 0, "to-draft": 0, drafting: 1, submitted: 2, results: 2 },
-    dueBy: "8 Nov",
+    counts: { "to-draft": 0, drafting: 3, submitted: 2, results: 4 },
+    yourTurn: 2,
     longestWait: 1,
     overdue: 1,
-    results: { won: 1, lost: 1 },
+    results: { won: 1, lost: 1, noAnswer: 2 },
   });
   assert.deepEqual(
     cards.map((c) => [c.label, c.href, c.count, c.description, c.current, c.needsYou]),
     [
-      ["Closing in 14 days", "/proposals?view=closing&portal=NSTXL&state=open", 0, "pursued, by 8 Nov", false, false],
       ["To draft", "/proposals?portal=NSTXL&state=open", 0, "pursued, no draft yet", false, true],
-      ["Drafting", "/proposals?view=drafting&portal=NSTXL&state=open", 1, "draft started, not submitted", false, false],
+      ["Drafting", "/proposals?view=drafting&portal=NSTXL&state=open", 3, "2 waiting on you", false, false],
       ["Submitted and waiting", "/proposals/submitted?portal=NSTXL&state=open", 2, "1 result overdue", true, true],
-      ["Results", "/proposals/results?portal=NSTXL&state=open", 2, "1 won, 1 lost, 50% win rate", false, false],
+      ["Results", "/proposals/results?portal=NSTXL&state=open", 4, "1 won, 1 lost, 2 no answer", false, false],
     ],
   );
   const empty = proposalCards({
-    current: "to-draft", params: {}, counts: { closing: 0, "to-draft": 0, drafting: 0, submitted: 0, results: 0 },
-    dueBy: "8 Nov", longestWait: 0, overdue: 0, results: { won: 0, lost: 0 },
+    current: "to-draft", params: {}, counts: { "to-draft": 0, drafting: 0, submitted: 0, results: 0 },
+    yourTurn: 0, longestWait: 0, overdue: 0, results: { won: 0, lost: 0, noAnswer: 0 },
   });
-  assert.deepEqual(empty.map((c) => c.description).slice(3), ["none waiting", "no results yet"]);
+  assert.deepEqual(empty.map((c) => c.description), ["pursued, no draft yet", "none waiting on you", "none waiting", "no results yet"]);
+});
+
+test("Proposals' quick filters: Closing in 14 days, Your turn and Result overdue, each on its views (PV2)", () => {
+  assert.deepEqual(PROPOSAL_QUICK, { "to-draft": ["closing"], drafting: ["closing", "your-turn"], submitted: ["overdue"], results: [] });
+  assert.deepEqual(pickProposalQuick(["your-turn", "closing", "overdue", "x"], "drafting"), ["closing", "your-turn"]);
+  assert.deepEqual(pickProposalQuick("your-turn", "to-draft"), []);
+  const rows = [
+    call("a", { days_left: 3 }), call("b", { days_left: 30 }), call("c", { days_left: -1 }),
+    call("d", { days_left: 10, step_state: "ready", owner: "David Wood" }), call("e", { days_left: 10, step_state: "ready", owner: "Shaun Jones" }),
+  ];
+  const keep = (quick: ProposalQuick[]) => withQuick(rows, quick, { today: "2026-10-28", names: ["David Wood"] }).map((r) => r.id);
+  assert.deepEqual(keep(["closing"]), ["a", "d", "e"]);
+  assert.deepEqual(keep(["closing", "your-turn"]), ["d"]);
+  assert.deepEqual(keep([]), ["a", "b", "c", "d", "e"]);
+  const late = [call("f", { result_expected_by: "2026-10-01" }), call("g", { result_expected_by: "2026-12-01" })];
+  assert.deepEqual(withQuick(late, ["overdue"], { today: "2026-10-28", names: [] }).map((r) => r.id), ["f"]);
+  assert.equal(yourTurnCount(rows, ["David Wood"]), 1);
 });
 
 test("a call's draft badge says where its draft stands (DB1, DB2)", () => {

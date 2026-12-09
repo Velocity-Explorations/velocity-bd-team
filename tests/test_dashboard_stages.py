@@ -248,3 +248,10 @@ def test_drafting_has_no_blue(page: Any) -> None:
 
     page.goto(DRAFTING, wait_until="load", timeout=120_000)   # SV1: no state or type is blue
     assert page.evaluate(BLUE) == []
+
+
+def test_drafting_offers_closing_in_14_days_and_your_turn(page: Any) -> None:
+    page.goto(DRAFTING, wait_until="load", timeout=120_000)   # PV2
+    pills = page.locator(".quick-filters a.quick")
+    assert [p.locator(".quick-name").inner_text().strip() for p in pills.all()] == ["Closing in 14 days", "Your turn"]
+    assert all(p.locator(".quick-count").inner_text().strip().isdigit() for p in pills.all())

@@ -145,6 +145,16 @@ export function filterHref(base: string, params: Record<string, string | readonl
   return text ? `${base}?${text}` : base;
 }
 
+/** A filter in force, shown under the filter row (sitewide v2, SV4): what it is, its value, and the view without it. */
+export type Chip = { kind: string; value: string; href: string };
+
+/** A chip's x: this view without one filter, `key` cleared, or for a repeated param only `value` taken out. */
+export function withoutFilter(base: string, params: Params, key: string, value?: string): string {
+  const current = params[key];
+  const next = value === undefined || typeof current === "string" ? "" : (current ?? []).filter((item) => item !== value);
+  return filterHref(base, { ...params, [key]: next });
+}
+
 /**
  * Calls on one page of All calls and Needs review (David's choice, 4 Nov 2026). 200 rows made a 4 MB page that took
  * the server two to three seconds to build and the browser more to read; 100 make about 2 MB.

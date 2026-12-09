@@ -14,19 +14,19 @@ import { asksReason, rowAnchor, yourVote } from "@/lib/decide";
 import { callDetails, deadlineNote } from "@/lib/details";
 import { detailSources } from "@/lib/description";
 import {
-  choiceLinks, JUDGE_CHOICES, PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, showing, sortChoices, sortLink, sortParams, stateParam,
-  type Params,
+  PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, showing, sortChoices, sortLink, sortParams, stateParam, withoutFilter,
+  type Chip, type Params,
 } from "@/lib/filters";
 import { formatDue, formatTime } from "@/lib/format";
 import { dayMonth } from "@/lib/home";
-import { pickJudgeFilter, verdictsFor } from "@/lib/judges";
+import { verdictsFor, type JudgeFilter } from "@/lib/judges";
 import { aliasesFor, displayPerson } from "@/lib/people";
 import {
+  callQuickCounts,
   callsPage,
   rankingCandidates,
   decisionsOn,
   draftsFor,
-  judgeAgreement,
   latestJudgments,
   listCalls,
   portals,
@@ -45,7 +45,7 @@ import { tagsByCall } from "@/lib/tags";
 import { firstParam, notesByPerson } from "@/lib/text";
 import { FILTER_RESULTS, HUMAN_STATUSES, pickAllowed, VERDICTS } from "@/lib/values";
 import { DEFAULT_TOP, groupCounts } from "@/lib/ranking";
-import { callViewCards, DUE_SOON_DAYS, NEW_DAYS } from "@/lib/views";
+import { callViewCards, pickQuick, QUICK_LABELS, quickJudges, quickPills, VIEW_QUICK } from "@/lib/views";
 import { allowlist, currentViewer } from "@/lib/viewer";
 
 export const dynamic = "force-dynamic";
@@ -55,10 +55,15 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 const FILTER_CHOICES = [{ value: "", label: "Any" }, ...FILTER_RESULTS.map((v) => ({ value: v, label: v }))];
 const VERDICT_CHOICES = [{ value: "", label: "Any" }, ...VERDICTS.map((v) => ({ value: v, label: v })), { value: "none", label: "not reviewed" }];
+/** The Decision menu (CV2): Unsure picks the calls someone holds as Unsure, as the Unsure view does. */
 const STATUS_CHOICES = [
   { value: "", label: "Any" },
-  ...HUMAN_STATUSES.map((v) => ({ value: v, label: v.replace("_", " ") })),
   { value: "none", label: "undecided" },
+  { value: "pursue", label: "Pursue" },
+  { value: "not_relevant", label: "Not relevant" },
+  { value: "unsure", label: "Unsure" },
+  { value: "submitted", label: "Submitted" },
+  { value: "dismissed", label: "Dismissed" },
 ];
 
 /**
@@ -72,14 +77,16 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
   const withDefaults = await defaultsRedirect("/calls", sp);
   if (withDefaults) redirect(withDefaults);
   const [portalList, tagChoices, top, scored] = await Promise.all([portals(), tagOptions(), topTenIds(), hasFitScore()]);
+  const quick = pickQuick(sp.quick, VIEW_QUICK.all);
   const filters: CallFilters = {
     portals: pickMany(sp.portal, portalList.map((p) => p.name)),
     state: pickState(sp.state, sp.open),
     sort: pickSort(sp.sort, sp.dir, scored ? ["fit", "seen", "due", "title", "verdict", "decision", "filter"] : ["seen", "due", "title", "verdict", "decision", "filter"]),
-    judges: pickJudgeFilter(sp.judges),
+    judges: quickJudges(quick) as JudgeFilter,
+    quick,
     filterResult: pickAllowed(sp.filter_result, FILTER_RESULTS),
     verdict: pickAllowed(sp.verdict, [...VERDICTS, "none"] as const),
-    status: pickAllowed(sp.status, [...HUMAN_STATUSES, "none"] as const),
+    status: pickAllowed(sp.status, [...HUMAN_STATUSES, "none", "unsure"] as const),
     q: firstParam(sp.q, 120),
     desc: firstParam(sp.desc, 120),
     why: firstParam(sp.why, 120),
@@ -96,7 +103,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
     desc: filters.desc ?? "",
     why: filters.why ?? "",
     ...barParams,
-    judges: filters.judges,
+    quick,
     filter_result: filters.filterResult,
     verdict: filters.verdict,
     status: filters.status,
@@ -105,11 +112,11 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
   const page = pickPage(sp.page);
   const offset = (page - 1) * PAGE_SIZE;
   const onPage = callsPage(filters, PAGE_SIZE, offset);   // the per-row reads run beside the rows, not after them
-  const [{ rows, total }, counts, candidates, agreement, judged, decisions, tagRows, drafts, { readiness }] = await Promise.all([
+  const [{ rows, total }, counts, candidates, quickCounts, judged, decisions, tagRows, drafts, { readiness }] = await Promise.all([
     listCalls(filters, PAGE_SIZE, offset),
     queueCounts(filters, waitingFor),
     rankingCandidates({ portals: filters.portals, tag: filters.tag }),
-    judgeAgreement(),
+    callQuickCounts(filters),
     latestJudgments(onPage),
     decisionsOn(onPage),
     tagsOn(onPage),
@@ -127,8 +134,20 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
   const label = await labeler();
   const nameOf = (by: string | null) => label(displayPerson(by, users));
   const votes = votesByCall(decisions, (by) => displayPerson(by, users));   // by the name decisions are recorded under
-  const filtered = Object.values(params).some((value) => value.length > 0);
-  const columnFilter = Boolean(filters.q || filters.desc || filters.why || filters.judges || filters.filterResult || filters.verdict || filters.status);
+  const choiceLabel = (choices: { value: string; label: string }[], value: string) => choices.find((c) => c.value === value)?.label ?? value;
+  const chips: Chip[] = [   // the filters in force (SV4)
+    ...filters.portals.map((p) => ({ kind: "Portal", value: p, href: withoutFilter("/calls", params, "portal", p) })),
+    ...(filters.tag ? [{ kind: "Tag", value: filters.tag, href: withoutFilter("/calls", params, "tag") }] : []),
+    ...(filters.state !== "open" ? [{ kind: "Calls", value: filters.state, href: withoutFilter("/calls", params, "state") }] : []),
+    ...(filters.verdict ? [{ kind: "Verdict", value: choiceLabel(VERDICT_CHOICES, filters.verdict), href: withoutFilter("/calls", params, "verdict") }] : []),
+    ...(filters.status ? [{ kind: "Decision", value: choiceLabel(STATUS_CHOICES, filters.status), href: withoutFilter("/calls", params, "status") }] : []),
+    ...(filters.filterResult ? [{ kind: "Filter result", value: filters.filterResult, href: withoutFilter("/calls", params, "filter_result") }] : []),
+    ...quick.map((q) => ({ kind: "Quick filter", value: QUICK_LABELS[q], href: withoutFilter("/calls", params, "quick", q) })),
+    ...(filters.q ? [{ kind: "Search", value: filters.q, href: withoutFilter("/calls", params, "q") }] : []),
+    ...(filters.desc ? [{ kind: "Description", value: filters.desc, href: withoutFilter("/calls", params, "desc") }] : []),
+    ...(filters.why ? [{ kind: "AI reason", value: filters.why, href: withoutFilter("/calls", params, "why") }] : []),
+  ];
+  const filtered = chips.length > 0;
   const returnTo = pageHref("/calls", params, page);   // a decision comes back to this page
   const now = Date.now();
   const colSpan = 2 + ["filter", "votes", "description", "reason", "due", "seen"].filter((key) => show(key)).length;
@@ -140,23 +159,16 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
       <ViewCards
         label="Calls views"
         cards={callViewCards({
-          current: columnFilter ? null : "all",
+          current: "all",
           params: barParams,
           counts: {
             "needs-review": counts.waiting,
             unsure: counts.unsure,
             top10: Math.min(DEFAULT_TOP, groupCounts(candidates).proposals),
-            "due-soon": counts.dueSoon,
-            "judges-agree": counts.agree,
-            "judges-disagree": counts.disagree,
-            new: counts.fresh,
             all: total,
           },
           perPerson: Boolean(waitingFor),
-          dueBy: dayMonth(new Date(now + DUE_SOON_DAYS * 24 * 3600 * 1000), tz),
-          newSince: dayMonth(new Date(now - NEW_DAYS * 24 * 3600 * 1000), tz),
           pool: groupCounts(candidates).all,
-          agree: agreement,
         })}
       />
 
@@ -171,7 +183,14 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
         tag={filters.tag}
         state={filters.state}
         search={filters.q}
-        filtered={filtered}
+        menus={[
+          { label: "Verdict", param: "verdict", choices: VERDICT_CHOICES, value: filters.verdict },
+          { label: "Decision", param: "status", choices: STATUS_CHOICES, value: filters.status },
+          { label: "Filter result", param: "filter_result", choices: FILTER_CHOICES, value: filters.filterResult },
+        ]}
+        quick={quickPills("/calls", params, quick, VIEW_QUICK.all, quickCounts)}
+        chips={chips}
+        clearHref="/calls"
         summary={showing(pages)}
       />
 
@@ -180,7 +199,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
           <div className="empty">
             <p className="title">{filtered ? "No calls match these filters." : "The ledger has no calls yet."}</p>
             <p className="muted">
-              {filtered ? <a href="/calls">Clear filters</a> : "Calls appear after the first scan (python run.py)."}
+              {filtered ? <a href="/calls">Clear all</a> : "Calls appear after the first scan (python run.py)."}
             </p>
           </div>
         ) : (
@@ -199,8 +218,6 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
                       sort={sortLink("/calls", params, filters.sort, "filter")}
                       menu={{
                         sorts: sortChoices("/calls", params, filters.sort, "filter"),
-                        active: Boolean(filters.filterResult),
-                        groups: [{ title: "Filter result", items: choiceLinks("/calls", params, "filter_result", FILTER_CHOICES, filters.filterResult) }],
                         hide: { page: "calls", key: "filter" },
                       }}
                     />
@@ -211,11 +228,6 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
                       sort={sortLink("/calls", params, filters.sort, "verdict")}
                       menu={{
                         sorts: [...(scored ? sortChoices("/calls", params, filters.sort, "fit") : []), ...sortChoices("/calls", params, filters.sort, "verdict")],
-                        active: Boolean(filters.verdict || filters.judges),
-                        groups: [
-                          { title: "Claude's verdict", items: choiceLinks("/calls", params, "verdict", VERDICT_CHOICES, filters.verdict) },
-                          { title: "Judges", items: choiceLinks("/calls", params, "judges", JUDGE_CHOICES, filters.judges) },
-                        ],
                         hide: { page: "calls", key: "votes" },
                       }}
                     />
@@ -254,8 +266,6 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
                     sort={sortLink("/calls", params, filters.sort, "decision")}
                     menu={{
                       sorts: sortChoices("/calls", params, filters.sort, "decision"),
-                      active: Boolean(filters.status),
-                      groups: [{ title: "Decision", items: choiceLinks("/calls", params, "status", STATUS_CHOICES, filters.status) }],
                     }}
                   />
                 </tr>

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/auth";
 import { sql } from "@/lib/db";
 import { googleKeys, IAP_HEADER, needsSignIn, verifyIapToken } from "@/lib/iap";
+import { movedTo } from "@/lib/moved";
 import { draftPageCallId } from "@/lib/proposals";
 import { needsSession, SIGNED_IN_COOKIE, signInEnabled } from "@/lib/signin";
 
@@ -27,6 +28,9 @@ const signedIn = auth((request) => {
 });
 
 export async function proxy(request: NextRequest): Promise<Response> {
+  // An old address answers a permanent redirect to where it moved (sitewide v2; David took B4's default, 9 Dec 2026).
+  const moved = movedTo(request.nextUrl.pathname, request.nextUrl.search);
+  if (moved) return NextResponse.redirect(new URL(moved, request.nextUrl.origin), 308);
   const passed = await gate(request);
   if (passed.headers.get("x-middleware-next") !== "1") return passed;   // sent to sign in, or refused
   return (await unknownCall(request, passed)) ?? passed;

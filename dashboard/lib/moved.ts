@@ -1,0 +1,35 @@
+// Where an old address now lives (sitewide v2; David took B4's default on 9 Dec 2026: permanent redirects, 308). The
+// proxy answers with the new address before anything else runs. No imports, so `node --test` can load it directly.
+
+/** Calls' old views, now quick filters on Needs review (CV1). */
+const OLD_CALL_VIEWS = ["due-soon", "new", "judges-agree", "judges-disagree"];
+/** The old header judges filter, now the Judges agree and Judges disagree quick filters (SV4). */
+const JUDGES: Record<string, string> = { agree: "judges-agree", disagree: "judges-disagree" };
+
+/** The address an old one moved to, path and query; null when the address is current. */
+export function movedTo(path: string, search: string): string | null {
+  const params = new URLSearchParams(search);
+  let moved = false;
+  const quick = (value: string) => {
+    if (!params.getAll("quick").includes(value)) params.append("quick", value);
+    moved = true;
+  };
+  if (path === "/review" || path === "/calls") {
+    const view = params.get("view");
+    if (path === "/review" && view && OLD_CALL_VIEWS.includes(view)) {
+      params.delete("view");
+      quick(view);
+    }
+    const judges = params.get("judges");
+    if (judges !== null && JUDGES[judges]) {
+      params.delete("judges");
+      quick(JUDGES[judges]);
+    }
+  } else if (path === "/proposals" && params.get("view") === "closing") {
+    params.set("view", "drafting");   // PV1: Closing in 14 days is a quick filter on To draft and Drafting
+    quick("closing");
+  }
+  if (!moved) return null;
+  const text = params.toString();
+  return text ? `${path}?${text}` : path;
+}

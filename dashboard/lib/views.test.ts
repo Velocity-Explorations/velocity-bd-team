@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { automationCards, callViewCards, lastRunLine, pickCallView, pressedCard, viewJudges, type CallCard } from "./views.ts";
+import { automationCards, callViewCards, lastRunLine, pickCallView, pickQuick, quickJudges, quickPills, VIEW_QUICK, type CallCard } from "./views.ts";
 
 const PARAMS = {
   portal: ["SAM.gov", "NSTXL"],
@@ -9,82 +9,72 @@ const PARAMS = {
   sort: "due",
   dir: "desc",
   verdict: "yes",
-  judges: "agree",
+  quick: ["new"],
   q: "space",
 };
-const COUNTS: Record<CallCard, number> = {
-  "needs-review": 28, unsure: 3, top10: 10, "due-soon": 2, "judges-agree": 19, "judges-disagree": 9, new: 28, all: 187,
-};
+const COUNTS: Record<CallCard, number> = { "needs-review": 28, unsure: 3, top10: 10, all: 187 };
 
 function cards(current: CallCard | null, perPerson = true) {
-  return callViewCards({
-    current, params: PARAMS, counts: COUNTS, perPerson, dueBy: "8 Nov", newSince: "19 Oct", pool: 60,
-    agree: { both: 62, agree: 48 },
-  });
+  return callViewCards({ current, params: PARAMS, counts: COUNTS, perPerson, pool: 60 });
 }
 
-test("pickCallView knows the queue's seven views and falls back to Needs review", () => {
-  for (const view of ["unsure", "top10", "due-soon", "judges-agree", "judges-disagree", "new"]) assert.equal(pickCallView(view), view);
-  assert.equal(pickCallView(["due-soon", "x"]), "due-soon");
-  assert.equal(pickCallView("all"), "needs-review");
-  assert.equal(pickCallView(undefined), "needs-review");
+test("pickCallView knows Calls' three views on /review and falls back to Needs review (CV1)", () => {
+  for (const view of ["unsure", "top10"]) assert.equal(pickCallView(view), view);
+  assert.equal(pickCallView(["unsure", "x"]), "unsure");
+  for (const old of ["due-soon", "new", "judges-agree", "judges-disagree", "all", undefined]) assert.equal(pickCallView(old), "needs-review");
 });
 
-test("Calls has eight cards in order, each keeping the bar's filters and dropping the sort and column filters (N6)", () => {
-  const row = cards("due-soon");
+test("Calls has four cards, each keeping the bar's filters; only All calls, on a page of its own, carries an arrow (CV1, SV3)", () => {
+  const row = cards("unsure");
   const kept = "portal=SAM.gov&portal=NSTXL&tag=Software&state=open";
   assert.deepEqual(
-    row.map((c) => [c.label, c.href]),
+    row.map((c) => [c.label, c.href, c.current, c.needsYou, Boolean(c.opens)]),
     [
-      ["Needs review", `/review?${kept}`],
-      ["Unsure", `/review?view=unsure&${kept}`],
-      ["Top 10", `/review?view=top10&${kept}`],
-      ["Due soon", `/review?view=due-soon&${kept}`],
-      ["Judges agree", `/review?view=judges-agree&${kept}`],
-      ["Judges disagree", `/review?view=judges-disagree&${kept}`],
-      ["New this week", `/review?view=new&${kept}`],
-      ["All calls", `/calls?${kept}`],
+      ["Needs review", `/review?${kept}`, false, true, false],
+      ["Unsure", `/review?view=unsure&${kept}`, true, false, false],
+      ["Top 10", `/review?view=top10&${kept}`, false, false, false],
+      ["All calls", `/calls?${kept}`, false, false, true],
     ],
   );
-  assert.deepEqual(row.map((c) => c.current), [false, false, false, true, false, false, false, false]);
-  assert.deepEqual(row.map((c) => c.needsYou), [true, false, false, false, false, false, false, false]);
   assert.ok(cards(null).every((c) => !c.current));
 });
 
-test("each card says what it counts (VC1)", () => {
+test("each Calls card says what it counts", () => {
   assert.deepEqual(
     cards("all").map((c) => [c.count, c.description]),
+    [[28, "every call waiting for you"], [3, "held for the team to settle"], [10, "ranked across 60 open calls nobody has decided"],
+      [187, "every call scanned, rejects too"]],
+  );
+  const shared = callViewCards({ current: "needs-review", params: {}, counts: COUNTS, perPerson: false, pool: 0 });
+  assert.deepEqual([shared[0].description, shared[2].description], ["nobody has decided these", "no open call to rank yet"]);
+});
+
+test("quick filters are the view's own, in its order, once each, and Judges agree and disagree never both (CV2)", () => {
+  assert.deepEqual(VIEW_QUICK["needs-review"], ["due-soon", "new", "judges-agree", "judges-disagree"]);
+  assert.deepEqual(VIEW_QUICK.unsure, VIEW_QUICK["needs-review"]);
+  assert.deepEqual(VIEW_QUICK.all, VIEW_QUICK["needs-review"]);
+  assert.deepEqual(VIEW_QUICK.top10, ["due-soon", "new"]);
+  assert.deepEqual(pickQuick(["new", "due-soon", "new", "x"], VIEW_QUICK["needs-review"]), ["due-soon", "new"]);
+  assert.deepEqual(pickQuick(["judges-disagree", "judges-agree"], VIEW_QUICK.all), ["judges-disagree"]);
+  assert.deepEqual(pickQuick("judges-agree", VIEW_QUICK.top10), []);
+  assert.deepEqual(pickQuick(undefined, VIEW_QUICK.unsure), []);
+  assert.equal(quickJudges(["due-soon", "judges-agree"]), "agree");
+  assert.equal(quickJudges(["judges-disagree"]), "disagree");
+  assert.equal(quickJudges(["new"]), "");
+});
+
+test("each quick filter is a toggle with its count that keeps the rest of the view (SV4)", () => {
+  const pills = quickPills("/review", { view: "unsure", portal: ["SAM.gov"], quick: ["new", "judges-agree"], sort: "due" },
+    ["new", "judges-agree"], VIEW_QUICK.unsure, { "due-soon": 2, new: 5, "judges-agree": 4, "judges-disagree": 1 });
+  assert.deepEqual(
+    pills.map((p) => [p.label, p.count, p.pressed, p.href]),
     [
-      [28, "every call waiting for you"],
-      [3, "held for the team to settle"],
-      [10, "ranked across 60 open calls nobody has decided"],
-      [2, "closing by 8 Nov"],
-      [19, "same verdict; 77% of all calls, 48 of 62"],
-      [9, "yes vs no listed first"],
-      [28, "first seen since 19 Oct"],
-      [187, "every call scanned, rejects too"],
+      ["Due soon", 2, false, "/review?view=unsure&portal=SAM.gov&quick=due-soon&quick=new&quick=judges-agree&sort=due"],
+      ["New this week", 5, true, "/review?view=unsure&portal=SAM.gov&quick=judges-agree&sort=due"],
+      ["Judges agree", 4, true, "/review?view=unsure&portal=SAM.gov&quick=new&sort=due"],
+      ["Judges disagree", 1, false, "/review?view=unsure&portal=SAM.gov&quick=new&quick=judges-disagree&sort=due"],
     ],
   );
-  const shared = callViewCards({ current: "needs-review", params: {}, counts: COUNTS, perPerson: false, dueBy: "8 Nov", newSince: "19 Oct", pool: 0, agree: null });
-  assert.deepEqual([shared[0].description, shared[2].description, shared[4].description], ["nobody has decided these", "no open call to rank yet", "same verdict"]);
-});
-
-test("the judges views set the judges filter themselves", () => {
-  assert.equal(viewJudges("judges-agree", ""), "agree");
-  assert.equal(viewJudges("judges-disagree", "agree"), "disagree");
-  assert.equal(viewJudges("needs-review", "disagree"), "disagree");
-  assert.equal(viewJudges("new", ""), "");
-});
-
-test("a column filter that matches no view leaves no card pressed (VC4)", () => {
-  const none = { judges: "", verdict: "", tier: "" };
-  assert.equal(pressedCard("due-soon", none), "due-soon");
-  assert.equal(pressedCard("needs-review", { ...none, judges: "agree" }), "judges-agree");
-  assert.equal(pressedCard("needs-review", { ...none, judges: "disagree" }), "judges-disagree");
-  assert.equal(pressedCard("judges-agree", { ...none, judges: "agree" }), "judges-agree");
-  assert.equal(pressedCard("needs-review", { ...none, verdict: "yes" }), null);
-  assert.equal(pressedCard("new", { ...none, judges: "agree" }), null);
-  assert.equal(pressedCard("judges-disagree", { ...none, tier: "tight" }), null);
 });
 
 test("Automation has eight cards, Fit review first (FR3, 2 Dec 2026), then Fit ratings and Top 10 reviews, each linking its view and marking the open one", () => {

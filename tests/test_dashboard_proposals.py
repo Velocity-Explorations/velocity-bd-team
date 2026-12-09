@@ -16,7 +16,6 @@ pytestmark = pytest.mark.skipif(not URL, reason="set DASHBOARD_TEST_URL to a run
 
 PRESSED = {
     "/proposals": "to draft",
-    "/proposals?view=closing": "closing in 14 days",
     "/proposals?view=drafting": "drafting",
     "/proposals/submitted": "submitted and waiting",
     "/proposals/results": "results",

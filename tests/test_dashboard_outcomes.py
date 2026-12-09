@@ -300,7 +300,7 @@ def test_the_results_card_counts_every_submission_once(page: Any) -> None:
     page.goto(RESULTS, wait_until="load", timeout=120_000)
     card = page.locator(".vt-card", has=page.locator(".vt-card__label", has_text="Results"))
     assert card.locator(".vt-card__number").inner_text().strip() == "11"
-    assert card.locator(".vt-card__description").inner_text().strip() == "4 won, 2 lost, 67% win rate"
+    assert card.locator(".vt-card__description").inner_text().strip() == "4 won, 2 lost, 3 no answer"   # PV1
 
 
 def test_results_read_as_words_and_record_result_is_green(page: Any) -> None:
@@ -328,3 +328,21 @@ def test_results_read_as_words_and_record_result_is_green(page: Any) -> None:
     record = page.locator("summary.fn-approve", has_text="Record result").first
     assert record.evaluate(LOOK)["fill"] == APPROVE   # a forward action: green before any hover (A2)
     assert page.evaluate(BLUE) == []
+
+
+def test_proposals_has_four_cards_and_result_overdue_is_a_quick_filter(page: Any) -> None:
+    import http.client
+
+    page.goto(f"{WEB}/proposals/submitted", wait_until="load", timeout=120_000)   # PV1, PV2
+    labels = [c.inner_text().strip().lower() for c in page.locator("nav.view-cards .vt-card__label").all()]
+    assert labels == ["to draft", "drafting", "submitted and waiting", "results"]
+    pill = page.locator(".quick-filters a.quick", has_text="Result overdue")
+    late = int(pill.locator(".quick-count").inner_text())
+    assert late >= 1
+    pill.click()
+    page.wait_for_url("**quick=overdue**", timeout=30_000)
+    assert len(page.locator("table tbody tr[data-call-id]").all()) == late
+    conn = http.client.HTTPConnection("localhost", WEB_PORT, timeout=60)
+    conn.request("GET", "/proposals?view=closing")
+    response = conn.getresponse()
+    assert response.status == 308 and (response.getheader("Location") or "").endswith("/proposals?view=drafting&quick=closing")

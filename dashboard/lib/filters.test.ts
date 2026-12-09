@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
+import { withoutFilter,
   choiceLinks, CLOSED_PATTERN, filterHref, nextSort, PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, portalOptions, stateParam,
   showing, sortChoices, sortLink, sortParams,
 } from "./filters.ts";
@@ -164,4 +164,11 @@ test("showing gives the bar's count, with the page's span once there is more tha
   assert.equal(showing(pager("/calls", {}, 2, 120, 50)), "Showing 51 to 100 of 120");
   assert.equal(showing(pager("/calls", {}, 1, 12)), "Showing 12 of 12");
   assert.equal(showing(pager("/calls", {}, 1, 0)), "Showing 0 of 0");
+});
+
+test("a chip's x leaves the view without that one filter (SV4)", () => {
+  const params = { view: "unsure", portal: ["SAM.gov", "NSTXL"], quick: ["new"], verdict: "yes", sort: "due" };
+  assert.equal(withoutFilter("/review", params, "portal", "NSTXL"), "/review?view=unsure&portal=SAM.gov&quick=new&verdict=yes&sort=due");
+  assert.equal(withoutFilter("/review", params, "verdict"), "/review?view=unsure&portal=SAM.gov&portal=NSTXL&quick=new&sort=due");
+  assert.equal(withoutFilter("/review", params, "quick", "new"), "/review?view=unsure&portal=SAM.gov&portal=NSTXL&verdict=yes&sort=due");
 });

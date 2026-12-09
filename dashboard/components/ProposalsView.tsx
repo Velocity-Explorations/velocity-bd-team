@@ -10,7 +10,7 @@ import { draftsStarted, HowCounted, listSubmissions, QuarterChart, ResultsTable,
 import { preloadShell, Shell } from "@/components/Shell";
 import { ViewCards } from "@/components/ViewCards";
 import { Flash, Verdict } from "@/components/bits";
-import { filterHref, pickMany, pickState, stateParam, type Params } from "@/lib/filters";
+import { filterHref, pickMany, pickState, stateParam, withoutFilter, type Chip, type Params } from "@/lib/filters";
 import { formatDue, formatTime, localDay } from "@/lib/format";
 import { dayMonth } from "@/lib/home";
 import { verdictsFor, type Verdicts } from "@/lib/judges";
@@ -18,7 +18,7 @@ import { drafting, labeler, timeZone } from "@/lib/me";
 import {
   byResult, inPeriod, measures, periodChoices, periodStart, pickPeriod, pickResult, quarters, RESULT_FILTERS, resultCounts, sortSubmissions,
 } from "@/lib/outcomes";
-import { displayPerson } from "@/lib/people";
+import { aliasesFor, displayPerson } from "@/lib/people";
 import {
   CLOSING_DAYS,
   draftBlock,
@@ -35,7 +35,13 @@ import {
   stepLine,
   stepStateWords,
   waitingDays,
+  pickProposalQuick,
+  PROPOSAL_QUICK,
+  PROPOSAL_QUICK_LABELS,
+  withQuick,
+  yourTurnCount,
 } from "@/lib/proposals";
+import type { QuickPill } from "@/lib/views";
 import { latestJudgments, listProposals, portals, proposalCalls, tagOptions, winRateByPortal, type DraftInfo } from "@/lib/queries";
 import { rowAnchor } from "@/lib/decide";
 import { nextStage, nextStageLabel, stageLabel, stageTrack } from "@/lib/stages";
@@ -47,7 +53,6 @@ import { allowlist, currentViewer } from "@/lib/viewer";
 type SearchParams = Record<string, string | string[] | undefined>;
 
 const TITLES: Record<ProposalView, string> = {
-  closing: "Closing in 14 days",
   "to-draft": "To draft",
   drafting: "Drafting",
   submitted: "Submitted and waiting",
@@ -55,7 +60,6 @@ const TITLES: Record<ProposalView, string> = {
 };
 
 const PATHS: Record<ProposalView, string> = {
-  closing: "/proposals",
   "to-draft": "/proposals",
   drafting: "/proposals",
   submitted: "/proposals/submitted",
@@ -64,7 +68,6 @@ const PATHS: Record<ProposalView, string> = {
 
 /** Each view's key column and the direction it opens in (P1). */
 const KEYS: Record<ProposalView, { label: string; first: "asc" | "desc" }> = {
-  closing: { label: "Due", first: "asc" },
   "to-draft": { label: "Due", first: "asc" },
   drafting: { label: "Due", first: "asc" },
   submitted: { label: "Waiting", first: "desc" },
@@ -104,7 +107,6 @@ function draftOf(r: ProposalCall): DraftInfo | null {
 
 function Empty({ view, filtered, clearHref }: { view: ProposalView; filtered: boolean; clearHref: string }) {
   const lines: Record<ProposalView, [string, string]> = {
-    closing: [`Nothing pursued closes in the next ${CLOSING_DAYS} days.`, "Pursued calls and drafts under way show here as their deadlines come near."],
     "to-draft": ["No proposals to draft", "Choose Pursue in a call's Decide menu and it shows here until it is submitted."],
     drafting: ["No draft under way.", "A draft shows here from Start the draft until it is submitted."],
     submitted: ["Nothing submitted is waiting on a result.", "A call shows here once it is marked Submitted, until its result is recorded."],
@@ -115,7 +117,7 @@ function Empty({ view, filtered, clearHref }: { view: ProposalView; filtered: bo
     <div className="empty">
       <p className="title">{title}</p>
       <p className="muted">
-        {why} {filtered ? <a href={clearHref}>Clear filters</a> : null}
+        {why} {filtered ? <a href={clearHref}>Clear all</a> : null}
       </p>
     </div>
   );
@@ -149,12 +151,15 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   ]);
   const views = sortIntoViews(rows);
   const users = allowlist();
+  const names = viewer ? aliasesFor(viewer, users) : [];   // whose turn: the viewer's, under any name decisions use
+  const quick = pickProposalQuick(sp.quick, view);
   const nameOf = (by: string | null) => label(displayPerson(by, users));
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
-  // Overdue results come first in Submitted and waiting (P4); a reversed sort is by waiting alone.
+  // Overdue results come first in Submitted and waiting (P4); a reversed sort is by waiting alone. Quick filters narrow it.
+  const at = { today, names };
   const ordered = view === "submitted" ? overdueFirst(views.submitted, today) : views[view];
-  const listed = dir === key.first ? ordered : [...views[view]].reverse();
+  const listed = withQuick(dir === key.first ? ordered : [...views[view]].reverse(), quick, at);
   const judged = await latestJudgments(listed.map((r) => r.id));
   // After Pursue and start the draft: the call to open the dialog for, when this view does not list it.
   const startId = firstParam(sp.start, 300);
@@ -166,6 +171,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const submissions = listSubmissions(rows, register, tz, day);
   const won = submissions.filter((s) => s.result === "won").length;    // all time, as the Results card and All portals read
   const lost = submissions.filter((s) => s.result === "lost").length;
+  const noAnswer = submissions.filter((s) => s.result === "no answer").length;
   const period = pickPeriod(firstParam(sp.period, 10));
   const resultFilter = pickResult(firstParam(sp.result, 20));
   const start = periodStart(period, day);
@@ -173,14 +179,30 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const results = sortSubmissions(byResult(inThePeriod, resultFilter), dir);
   const drafts = draftsStarted(rows, tz);
   const barParams: Params = { portal: bar.portals, state: stateParam(bar.state, "all"), tag: bar.tag };
-  const viewName = view === "closing" || view === "drafting" ? view : "";
+  const viewName = view === "drafting" ? view : "";
   const params: Params = {
-    view: viewName, ...barParams, dir: dir === key.first ? "" : dir,
+    view: viewName, ...barParams, quick, dir: dir === key.first ? "" : dir,
     ...(view === "results" ? { period: period === "12m" ? "" : period, result: resultFilter === "all" ? "" : resultFilter } : {}),
   };
   const path = PATHS[view];
-  const filtered = Object.values(barParams).some((v) => v.length > 0);
+  const chips: Chip[] = [   // the filters in force (SV4)
+    ...bar.portals.map((p) => ({ kind: "Portal", value: p, href: withoutFilter(path, params, "portal", p) })),
+    ...(bar.tag ? [{ kind: "Tag", value: bar.tag, href: withoutFilter(path, params, "tag") }] : []),
+    ...(bar.state !== "all" ? [{ kind: "Calls", value: bar.state, href: withoutFilter(path, params, "state") }] : []),
+    ...quick.map((q) => ({ kind: "Quick filter", value: PROPOSAL_QUICK_LABELS[q], href: withoutFilter(path, params, "quick", q) })),
+    ...(view === "results" && resultFilter !== "all"
+      ? [{ kind: "Result", value: RESULT_FILTERS.find((f) => f.key === resultFilter)?.label ?? resultFilter, href: withoutFilter(path, params, "result") }]
+      : []),
+  ];
+  const filtered = chips.length > 0;
   const clearHref = filterHref(path, { view: viewName });
+  const pills: QuickPill[] = PROPOSAL_QUICK[view].map((q) => ({
+    key: q,
+    label: PROPOSAL_QUICK_LABELS[q],
+    count: withQuick(views[view], [q], at).length,
+    pressed: quick.includes(q),
+    href: filterHref(path, { ...params, quick: quick.includes(q) ? quick.filter((x) => x !== q) : PROPOSAL_QUICK[view].filter((x) => x === q || quick.includes(x)) }),
+  }));
   const returnTo = filterHref(path, params);   // a stage, blocker or Stop comes back to this view
   const shown = view === "results" ? results.length : listed.length;
   const kept = Object.entries(params).filter(([name]) => name !== "period")
@@ -201,16 +223,15 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
           current: view,
           params: barParams,
           counts: {
-            closing: views.closing.length,
             "to-draft": views["to-draft"].length,
             drafting: views.drafting.length,
             submitted: views.submitted.length,
             results: submissions.length,
           },
-          dueBy: dayMonth(new Date(now.getTime() + CLOSING_DAYS * 24 * 3600 * 1000), tz),
+          yourTurn: yourTurnCount(views.drafting, names),
           longestWait: Math.max(0, ...views.submitted.map((r) => waitingDays(r, now))),
           overdue: overdueCount(views.submitted, today),
-          results: { won, lost },
+          results: { won, lost, noAnswer },
         })}
       />
       <Flash notice={firstParam(sp.notice, 300)} error={firstParam(sp.error, 300)} />
@@ -234,13 +255,16 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
         tag={bar.tag}
         state={bar.state}
         defaultState="all"
-        filtered={filtered}
+        quick={pills}
+        chips={chips}
         clearHref={clearHref}
         settings={false}
         summary={`${shown} ${view === "results" ? (shown === 1 ? "submission" : "submissions") : shown === 1 ? "call" : "calls"}`}
-        extra={view === "results" ? (
+        controls={view === "results" ? (
+          <AutoSelect action={path} kept={kept} name="period" label="Period" value={period} options={periodChoices(day)} className="period-select" />
+        ) : undefined}
+        afterSwitch={view === "results" ? (
           <>
-            <AutoSelect action={path} kept={kept} name="period" label="Period" value={period} options={periodChoices(day)} className="period-select" />
             <nav className="segmented result-filter" aria-label="Result">
               {RESULT_FILTERS.map((f) => (
                 <a key={f.key} href={filterHref(path, { ...params, result: f.key === "all" ? "" : f.key })}

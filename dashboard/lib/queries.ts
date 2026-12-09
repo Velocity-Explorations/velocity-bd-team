@@ -25,7 +25,7 @@ import { pushDate, RESULTS, resultWord, startRefusal, workerReadiness, type Prop
 import { typicalTimes, type LiveStep, type QueueItem, type Typical } from "./progress";
 import { DESCRIPTION_READ } from "./description";
 import { STALE_MS } from "./runs";
-import { DUE_SOON_DAYS, NEW_DAYS, type CallView } from "./views";
+import { DUE_SOON_DAYS, NEW_DAYS, type CallView, type QuickFilter } from "./views";
 import { finalGate, type ScanJob, type ScanRow } from "./slop";
 import type { PastWorkItem } from "./pastwork";
 import { present } from "./schema";
@@ -389,15 +389,24 @@ export async function reviewQueue(
   return { rows: [...rows], total: count[0]?.n ?? 0, perPerson };
 }
 
-export type QueueFilters = PanelFilters & Keywords & { verdict: string; tier: string; view?: CallView; ids?: string[] };
+export type QueueFilters = PanelFilters & Keywords & {
+  verdict: string; tier: string; view?: CallView; ids?: string[];
+  quick?: readonly QuickFilter[];   // Due soon and New this week (the judges ones come in as `judges`), sitewide v2 SV4
+};
+
+/** The quick filters Due soon and New this week as SQL; Judges agree and disagree narrow through panelWhere's judges. */
+function quickWhere(db: Db, quick: readonly QuickFilter[] | undefined) {
+  return db`
+    ${quick?.includes("due-soon") ? db`AND ${dueSoon(db)}` : db``}
+    ${quick?.includes("new") ? db`AND first_seen_at >= ${newSince()}` : db``}`;
+}
 
 /** The queue's WHERE: the view's calls under the bar's and the headers' filters. */
 function queueWhere(db: Db, f: QueueFilters, perPerson: boolean, waitingFor: string[] | null, kinds: boolean) {
   return db`
     WHERE ${f.view === "top10" ? db`id IN ${db(f.ids ?? [])}` : f.view === "unsure" ? heldWhere(db) : waitingWhere(db, perPerson, waitingFor)}
       ${f.view === "top10" || f.view === "unsure" ? db`` : ratedKindWhere(db, kinds)}
-      ${f.view === "due-soon" ? db`AND ${dueSoon(db)}` : db``}
-      ${f.view === "new" ? db`AND first_seen_at >= ${newSince()}` : db``}
+      ${quickWhere(db, f.quick)}
       ${f.verdict ? db`AND ai_verdict = ${f.verdict}` : db``}
       ${f.tier ? db`AND match_tier = ${f.tier}` : db``}
       ${keywordWhere(db, f)}
@@ -420,7 +429,27 @@ function newSince(now: Date = new Date()): string {
   return isoNow(new Date(now.getTime() - NEW_DAYS * 24 * 3600 * 1000));
 }
 
-export type QueueCounts = { waiting: number; dueSoon: number; yes: number; agree: number; disagree: number; fresh: number; unsure: number };
+/** A view's quick filter counts (SV4): each under the bar's filters alone, not narrowed by the others. */
+export type QuickCounts = { "due-soon": number; new: number; "judges-agree": number; "judges-disagree": number };
+
+export type QueueCounts = {
+  waiting: number; dueSoon: number; yes: number; agree: number; disagree: number; fresh: number; unsure: number;
+  held: QuickCounts;   // the Unsure view's quick filter counts
+};
+
+/** The four quick filter counts as SELECT columns over the outer query's calls. */
+function quickColumns(db: Db) {
+  return db`COUNT(*) FILTER (WHERE ${dueSoon(db)})::int AS due_soon,
+           COUNT(*) FILTER (WHERE first_seen_at >= ${newSince()})::int AS fresh,
+           COUNT(*) FILTER (WHERE ${newestVerdict(db, "claude")} = ${newestVerdict(db, "grok")})::int AS agree,
+           COUNT(*) FILTER (WHERE ${newestVerdict(db, "claude")} <> ${newestVerdict(db, "grok")})::int AS disagree`;
+}
+
+type QuickRow = { due_soon: number; fresh: number; agree: number; disagree: number };
+
+function quickCounts(row: Partial<QuickRow> | undefined): QuickCounts {
+  return { "due-soon": row?.due_soon ?? 0, new: row?.fresh ?? 0, "judges-agree": row?.agree ?? 0, "judges-disagree": row?.disagree ?? 0 };
+}
 
 /**
  * The waiting calls' view counts under the bar's filters (VC2); the column filters do not narrow them:
@@ -432,8 +461,8 @@ export async function queueCounts(f: BarFilters, waitingFor: string[] | null): P
   const perPerson = Boolean(waitingFor?.length) && history;
   const kinds = await hasListing();
   const held = history
-    ? db<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM calls WHERE ${heldWhere(db)} ${panelWhere(db, barOnly(f))}`
-    : Promise.resolve([{ n: 0 }]);
+    ? db<(QuickRow & { n: number })[]>`SELECT COUNT(*)::int AS n, ${quickColumns(db)} FROM calls WHERE ${heldWhere(db)} ${panelWhere(db, barOnly(f))}`
+    : Promise.resolve([{ n: 0, due_soon: 0, fresh: 0, agree: 0, disagree: 0 }]);
   const [[row], [unsure]] = await Promise.all([db<{ waiting: number; due_soon: number; yes: number; agree: number; disagree: number; fresh: number }[]>`
     SELECT COUNT(*)::int AS waiting,
            COUNT(*) FILTER (WHERE ${dueSoon(db)})::int AS due_soon,
@@ -447,8 +476,15 @@ export async function queueCounts(f: BarFilters, waitingFor: string[] | null): P
       ${panelWhere(db, barOnly(f))}`, held]);
   return {
     waiting: row?.waiting ?? 0, dueSoon: row?.due_soon ?? 0, yes: row?.yes ?? 0,
-    agree: row?.agree ?? 0, disagree: row?.disagree ?? 0, fresh: row?.fresh ?? 0, unsure: unsure?.n ?? 0,
+    agree: row?.agree ?? 0, disagree: row?.disagree ?? 0, fresh: row?.fresh ?? 0, unsure: unsure?.n ?? 0, held: quickCounts(unsure),
   };
+}
+
+/** All calls' quick filter counts under the bar's filters (SV4). */
+export async function callQuickCounts(f: BarFilters): Promise<QuickCounts> {
+  const db = sql();
+  const [row] = await db<QuickRow[]>`SELECT ${quickColumns(db)} FROM calls WHERE TRUE ${panelWhere(db, barOnly(f))}`;
+  return quickCounts(row);
 }
 
 
@@ -771,7 +807,7 @@ async function readJudgeAgreement(): Promise<{ both: number; agree: number } | n
   }
 }
 
-export type CallFilters = PanelFilters & Keywords & { filterResult: string; verdict: string; status: string };
+export type CallFilters = PanelFilters & Keywords & { filterResult: string; verdict: string; status: string; quick?: readonly QuickFilter[] };
 
 export type CallRow = {
   id: string;
@@ -824,7 +860,9 @@ function callsWhere(db: Db, f: CallFilters) {
     WHERE TRUE
       ${f.filterResult ? db`AND filter_result = ${f.filterResult}` : db``}
       ${f.verdict === "none" ? db`AND ai_verdict IS NULL` : f.verdict ? db`AND ai_verdict = ${f.verdict}` : db``}
-      ${f.status === "none" ? db`AND human_status IS NULL` : f.status ? db`AND human_status = ${f.status}` : db``}
+      ${f.status === "none" ? db`AND human_status IS NULL` : f.status === "unsure" ? db`AND ${heldWhere(db)}`
+        : f.status ? db`AND human_status = ${f.status}` : db``}
+      ${quickWhere(db, f.quick)}
       ${keywordWhere(db, f)}
       ${panelWhere(db, f)}`;
 }
