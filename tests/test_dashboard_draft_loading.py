@@ -285,3 +285,12 @@ def test_start_says_starting_while_it_posts_and_the_notice_says_where_to_look(pa
     expect(notice).to_contain_text("Follow it here under Drafting")
     expect(notice).to_contain_text("02 Submissions")
     assert _sql("SELECT owner FROM pursuits WHERE call_id = %s", (STARTED,)) == [("David Wood",)]
+
+
+def test_start_the_draft_is_green_before_any_hover(page: Any) -> None:
+    from tests.dashboard_colors import APPROVE, BLUE, LOOK
+
+    page.goto(f"{WEB}/proposals", wait_until="load", timeout=120_000)   # A2: a forward action stays green
+    start = page.locator(f"tr button.fn-approve[data-start-draft='{BROKEN}']")   # never started: still in To draft
+    assert start.evaluate(LOOK)["fill"] == APPROVE
+    assert page.evaluate(BLUE) == []

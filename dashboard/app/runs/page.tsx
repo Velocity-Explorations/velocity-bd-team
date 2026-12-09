@@ -4,7 +4,7 @@ import { AutomationCards } from "@/components/AutomationCards";
 import { HeaderCell } from "@/components/HeaderCell";
 import { PortalLogo } from "@/components/PortalLogo";
 import { preloadShell, Shell } from "@/components/Shell";
-import { Badge, toneOf } from "@/components/bits";
+import { StateWord } from "@/components/bits";
 import { filterHref, pickMany } from "@/lib/filters";
 import { formatAgo, formatDuration, formatTime, parseStageCounts } from "@/lib/format";
 import { latestPortalRuns, listRuns, portalsOf, runPortals, topTenIds } from "@/lib/queries";
@@ -36,6 +36,9 @@ function Counts({ text }: { text: string | null }) {
  * those that failed, timed out or never finished (`?view=problems`), with a Portals filter and a
  * sortable Started column.
  */
+/** What a scan's flag says in color (SV1): a failure red, a portal gone quiet orange, the rest grey. */
+const FLAG_TONES = { bad: "conflict", warn: "caution", grey: "ink-3" } as const;
+
 export default async function ScansPage({ searchParams }: { searchParams: SearchParams }) {
   preloadShell("automation");   // the frame's queries run beside this page's
   const sp = await searchParams;
@@ -92,7 +95,7 @@ export default async function ScansPage({ searchParams }: { searchParams: Search
       </div>
 
       {latest ? (
-        <section className={`content-card latest-run edge-${isStale(latest, now) ? "warn" : toneOf(latest.status)}`} aria-label="Most recent run">
+        <section className={`content-card latest-run edge-${isStale(latest, now) || latest.status === "error" || latest.status === "skipped_timeout" ? "bad" : "grey"}`} aria-label="Most recent run">
           <p className="content-card__label">
             <span>Most recent run</span>
             {latest.log_path ? (
@@ -105,7 +108,7 @@ export default async function ScansPage({ searchParams }: { searchParams: Search
             <p className="latest-line">
               <span className="num">#{latest.id}</span>
               <strong>{latest.portal ?? latest.component}</strong>
-              <Badge value={isStale(latest, now) ? "error" : latest.status} />
+              <StateWord value={isStale(latest, now) ? "error" : latest.status} />
               {latest.dry_run ? <span className="badge tone-grey">dry run</span> : null}
               <span>
                 {runHeadline(latest, now)}. Started <span className="when">{formatTime(latest.started_at, tz)}</span> (
@@ -175,7 +178,7 @@ export default async function ScansPage({ searchParams }: { searchParams: Search
                           <div className="meta">{formatAgo(run.started_at, now)}</div>
                         </td>
                         <td>
-                          <Badge value={isStale(run, now) ? "error" : run.status} />
+                          <StateWord value={isStale(run, now) ? "error" : run.status} />
                         </td>
                         <td className="num">{shown(line.fetched)}</td>
                         <td className="num">{shown(line.filtered)}</td>
@@ -183,7 +186,7 @@ export default async function ScansPage({ searchParams }: { searchParams: Search
                         <td className="num">{shown(line.added)}</td>
                         <td className="num">{topByPortal.get(run.portal ?? "") ?? 0}</td>
                         <td className="look-at">
-                          {line.flag ? <span className={`badge tone-${line.tone}`}>{line.flag}</span> : <span className="muted">nothing</span>}
+                          {line.flag ? <span className={`state-word tone-${FLAG_TONES[line.tone]}`}>{line.flag}</span> : <span className="muted">nothing</span>}
                         </td>
                       </tr>
                     );
@@ -241,7 +244,7 @@ export default async function ScansPage({ searchParams }: { searchParams: Search
                     </span>
                   </td>
                   <td>
-                    <Badge value={isStale(run, now) ? "error" : run.status} />
+                    <StateWord value={isStale(run, now) ? "error" : run.status} />
                     {isStale(run, now) ? <div className="meta">no finish recorded</div> : null}
                   </td>
                   <td className="when">{formatTime(run.started_at, tz)}</td>

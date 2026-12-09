@@ -180,11 +180,10 @@ export function resultCounts(rows: Pick<Submission, "result">[]): Record<ResultF
 
 /** A result's badge tone; the word is always written beside it. */
 export function resultTone(word: ResultWord): string {
-  if (word === "won") return "good";
-  if (word === "lost") return "bad";
-  if (word === "no answer") return "warn";
-  if (word === "waiting") return "info";
-  return "grey";
+  if (word === "won") return "approve";   // SV1: green only for a win
+  if (word === "lost") return "ink-2";
+  if (word === "waiting") return "ink";
+  return "ink-3";                         // no answer, no award, withdrawn and the rest
 }
 
 export type Quarter = { quarter: number; submitted: number; won: number };

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { PersonName } from "@/components/PersonName";
 import { PortalLogo } from "@/components/PortalLogo";
 import { panelId } from "@/components/RowPanels";
-import { Badge, Details, FitBadge, TitleLink } from "@/components/bits";
+import { Details, FitText, TitleLink, Verdict } from "@/components/bits";
 import { callDetails, deadlineNote, noDeadlineLabel, type Detail } from "@/lib/details";
 import { descriptionCell, splitDetails } from "@/lib/description";
 import { fitBadge, type FitColumns } from "@/lib/fit";
@@ -54,7 +54,7 @@ export function CallCell({ row, tags, details, reason, topRank, draft }: {
           {closed || badges.length || topRank || kind ? (
             <div className="meta badges">
               {topRank ? <span className="badge tone-grey">Monday brief, #{topRank}</span> : null}
-              {kind ? <span className="badge tone-info" title={kind.title}>{kind.text}</span> : null}
+              {kind ? <span className="tag type" title={kind.title}>{kind.text}</span> : null}
               {closed ? <span className="badge tone-grey">closed</span> : null}
               <Details items={badges} />
             </div>
@@ -135,20 +135,20 @@ export function VotesCell({ callId, verdicts, votes, notes, tz, fit }: {
         {fit && fitBadge(fit) ? (
           <div className="judge fit">
             <span className="who">Fit</span>
-            <FitBadge row={fit} />
+            <FitText row={fit} />
           </div>
         ) : null}
         {JUDGES.map(({ key, label }) => (
           <div key={key} className="judge">
             <span className="who">{label}</span>
-            <Badge value={verdicts[key]?.verdict} empty={key === "grok" ? "not yet" : "not reviewed"} />
+            <Verdict value={verdicts[key]?.verdict} empty={key === "grok" ? "not yet" : "not reviewed"} />
             {verdicts[key]?.reasoning ? <NoteButton panel={reasons} label={`${label}'s reason`} /> : null}
           </div>
         ))}
         {judgesConflict(verdicts) ? (
-          <span className="badge tone-bad">judges: yes vs no</span>
+          <span className="badge tone-grey">judges: yes vs no</span>
         ) : judgesDisagree(verdicts) ? (
-          <span className="badge tone-warn">judges disagree</span>
+          <span className="badge tone-grey">judges disagree</span>
         ) : null}
       </div>
       {votes ? (
@@ -171,7 +171,7 @@ export function VotesCell({ callId, verdicts, votes, notes, tz, fit }: {
           ) : (
             <span className="muted">nobody yet</span>
           )}
-          {peopleSplit(votes) ? <span className="badge tone-warn">people disagree</span> : null}
+          {peopleSplit(votes) ? <span className="badge tone-grey">people disagree</span> : null}
         </div>
       ) : null}
     </td>

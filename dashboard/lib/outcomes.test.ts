@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   byResult, dayOf, fiscalYear, HOW_COUNTED, inPeriod, measures, percent, periodChoices, periodStart, pickPeriod, pickResult, pursuitResult,
-  quarters, registerResult, resultCounts, sortSubmissions, submittedLine, withoutFiled, type Submission,
+  quarters, registerResult, resultCounts, resultTone, sortSubmissions, submittedLine, withoutFiled, type Submission,
 } from "./outcomes.ts";
 
 const TODAY = "2026-12-02";
@@ -142,4 +142,9 @@ test("Home's results card says how many went in during the period, leaving out r
   assert.equal(submittedLine(rows.slice(0, 1), "90d", TODAY), "1 submitted in the last 90 days.");
   assert.equal(submittedLine(rows, "fy", TODAY), "2 submitted in FY27.");
   assert.equal(submittedLine(rows, "all", TODAY), "2 submitted, all time.");
+});
+
+test("a result reads as a word: won in green, lost and no answer in grey, waiting in white (SV1)", () => {
+  assert.deepEqual((["won", "lost", "no answer", "waiting", "no award", "withdrawn"] as const).map(resultTone),
+    ["approve", "ink-2", "ink-3", "ink", "ink-3", "ink-3"]);
 });

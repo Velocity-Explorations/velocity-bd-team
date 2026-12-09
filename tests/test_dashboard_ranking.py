@@ -354,3 +354,25 @@ def test_pursue_from_the_menu_moves_the_call_to_proposals(page: Any) -> None:
     assert "rk-d" not in ranked(page, "/review?view=top10")
     assert _sql("SELECT human_status FROM calls WHERE id = 'rk-d'") == [("pursue",)]
     assert _sql("SELECT decided_by, status FROM decisions WHERE call_id = 'rk-d'") == [("David Wood", "pursue")]
+
+
+def test_decisions_are_words_and_types_wear_a_grey_outline(page: Any) -> None:
+    from tests.dashboard_colors import BLUE, INK, INK_2, INK_4, LOOK
+
+    page.goto(f"{WEB}/calls?state=all", wait_until="load", timeout=120_000)   # SV1 on All calls
+    pursued = page.locator("tr[data-call-id='rk-pursued'] td.decide .state-word").first
+    assert pursued.inner_text().strip().lower() == "pursue"
+    look = pursued.evaluate(LOOK)
+    assert look["color"] == INK and int(look["weight"]) >= 600, look
+    dismissed = page.locator("tr[data-call-id='rk-decided'] td.decide .state-word").first
+    assert dismissed.evaluate(LOOK)["color"] == INK_2
+    umbrella = page.locator("tr[data-call-id='rk-umbrella'] .type", has_text="umbrella")
+    assert umbrella.count() == 1
+    look = umbrella.evaluate(LOOK)
+    assert look["color"] == INK and look["border"] == INK_4 and int(look["weight"]) >= 600, look
+    ranked(page, "/review?view=top10")
+    kind = row(page, "rk-a").locator(".tag.type")
+    assert kind.inner_text().strip() == "Solicitation" and kind.evaluate(LOOK)["border"] == INK_4
+    for path in ("/review?view=top10", "/calls?state=all", "/review"):
+        page.goto(f"{WEB}{path}", wait_until="load", timeout=120_000)
+        assert page.evaluate(BLUE) == [], path

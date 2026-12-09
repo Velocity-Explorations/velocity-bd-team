@@ -241,3 +241,10 @@ def test_stop_asks_first_then_closes_the_draft(page: Any) -> None:
     assert _sql("SELECT state FROM pursuits WHERE call_id = 'st-stop'") == [("closed",)]
     assert _sql("SELECT who, kind FROM pursuit_events WHERE kind = 'closed' AND pursuit_id = "
                 "(SELECT id FROM pursuits WHERE call_id = 'st-stop')") == [("David Wood", "closed")]
+
+
+def test_drafting_has_no_blue(page: Any) -> None:
+    from tests.dashboard_colors import BLUE
+
+    page.goto(DRAFTING, wait_until="load", timeout=120_000)   # SV1: no state or type is blue
+    assert page.evaluate(BLUE) == []

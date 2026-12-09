@@ -137,16 +137,17 @@ def test_a_page_streams_its_loading_screen_before_its_content(path: str) -> None
     assert html.index('class="loading-page"') < html.index("<main>")
 
 
-def test_a_not_relevant_decision_wears_the_red_of_a_judges_no(page: Any) -> None:
-    """David, 5 Nov: the team's not relevant chip looks like the judges' no chip. On /brief since Home's Top 10 left (2 Dec)."""
+def test_a_not_relevant_decision_is_a_grey_word_and_a_judges_no_a_dash(page: Any) -> None:
+    """Sitewide v2 (SV1, David, 8 Dec 2026), in place of 5 Nov's red chip: a decision is a grey word and a judge's no a
+    short dash beside its word. On /brief since Home's Top 10 left (2 Dec)."""
     open_page(page, "/brief")
-    chips = page.locator("section.top-ten tbody .badge", has_text="not relevant")
+    chips = page.locator("section.top-ten tbody .state-word", has_text="not relevant")
     if chips.count() == 0:
         pytest.skip("no Top 10 call is marked not relevant")
-    no = page.locator("section.top-ten tbody .badge", has_text=re.compile(r"^no$"))
-    assert "tone-bad" in (chips.first.get_attribute("class") or "")
+    assert "tone-ink-2" in (chips.first.get_attribute("class") or "")
+    no = page.locator("section.top-ten tbody .verdict-no")
     if no.count():
-        assert chips.first.get_attribute("class") == no.first.get_attribute("class")
+        assert no.first.locator(".verdict-mark").count() == 1
 
 
 # ---------------------------------------------------------------------- Ask Grok (David, 7 Nov 2026)
@@ -477,4 +478,4 @@ def test_the_unsure_view_lists_only_calls_held_for_the_team(page: Any) -> None:
     if rows.count() == 0:
         assert "hold it for the team" in page.locator(".empty").inner_text()   # nobody is holding a call
         return
-    assert page.locator("table.calls-table tbody .badge", has_text="unsure").count() >= 1
+    assert page.locator("table.calls-table tbody .state-word", has_text="unsure").count() >= 1

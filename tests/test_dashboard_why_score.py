@@ -27,6 +27,7 @@ import pytest
 
 from ledger import migrate
 from ledger import queries as lq
+from tests.dashboard_colors import BLUE, INK, INK_2, LINE_STRONG, LOOK, SURFACE
 
 pytestmark = pytest.mark.skipif(not os.environ.get("WORKSPACE_TESTS"),
                                 reason="set WORKSPACE_TESTS=1 (needs Docker and a built dashboard)")
@@ -193,7 +194,7 @@ def test_the_briefs_top_10_shows_grok_reason_beside_claudes(page: Any) -> None:
     _sql("UPDATE calls SET fit_score = 69, fit_band = 'possible' WHERE id = %s", (TOP,))
     page.reload(wait_until="load")
     fit = page.locator(f"tr[data-call-id='{TOP}'] td.fit")
-    inside = fit.evaluate("td => { const b = td.querySelector('.badge').getBoundingClientRect(); const c = td.getBoundingClientRect(); "
+    inside = fit.evaluate("td => { const b = td.querySelector('.fit-text').getBoundingClientRect(); const c = td.getBoundingClientRect(); "
                           "return b.right <= c.right && b.left >= c.left; }")
     _sql("UPDATE calls SET fit_score = 89, fit_band = 'strong' WHERE id = %s", (TOP,))
     assert inside, "the fit badge runs out of its column"
@@ -210,6 +211,28 @@ def test_a_call_outside_the_top_10_shows_why_it_scored_without_a_rank(page: Any)
     expect(why).to_be_visible(timeout=5_000)
     expect(why.locator(".why-headline")).to_have_text("Fit 55, possible")
     expect(why.locator(".why-rank")).to_have_count(0)
+
+
+def test_verdicts_are_shapes_fit_is_text_and_the_decide_button_is_grey(page: Any) -> None:
+    log_in(page, "David Wood")   # SV1 on Needs review: a word with a shape, the score in bold, no yellow on Decide
+    page.goto(f"{WEB}/review", wait_until="load", timeout=120_000)
+    top = page.locator(f"table.calls-table tr[data-call-id='{TOP}']")
+    yes = top.locator(".judge .verdict.verdict-yes")
+    assert yes.count() == 2   # Claude and Grok
+    assert yes.first.evaluate(LOOK)["color"] == INK
+    assert yes.first.locator(".verdict-mark").evaluate(LOOK)["fill"] == INK   # a filled dot
+    fit = top.locator(".judge.fit .fit-text")
+    assert fit.locator("b").inner_text().strip() == "89" and fit.evaluate(LOOK)["color"] == INK   # strong: white
+    assert int(fit.locator("b").evaluate(LOOK)["weight"]) >= 700
+    other = page.locator(f"table.calls-table tr[data-call-id='{OTHER}'] .judge.fit .fit-text")
+    assert other.evaluate(LOOK)["color"] == INK_2   # possible: grey
+    decide = top.locator(".decide-button")
+    assert "needs-you" in (decide.get_attribute("class") or "")
+    look = decide.evaluate(LOOK)
+    assert look["border"] == LINE_STRONG and look["fill"] == SURFACE, look   # the Needs review card's count is the signal
+    for path in ("/review", "/brief"):
+        page.goto(f"{WEB}{path}", wait_until="load", timeout=120_000)
+        assert page.evaluate(BLUE) == [], path
 
 
 def test_the_briefs_card_headings_read_as_sentences(page: Any) -> None:

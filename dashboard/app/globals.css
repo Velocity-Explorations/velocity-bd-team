@@ -1099,6 +1099,22 @@ button svg,
   color: var(--accent);
 }
 
+/* A forward action (Approve, Start the draft, Record result, Mark submitted) is green before any hover (SV1, A2). */
+.fn-approve,
+.btn.fn-approve,
+.btn-primary.fn-approve {
+  background: var(--approve);
+  border-color: var(--approve);
+  color: var(--ground);
+}
+
+.fn-approve:disabled,
+.btn-primary.fn-approve:disabled {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--line-strong);
+}
+
 /* Hover fills by function: green to approve, blue to change or add, red to stop or reject. */
 .fn-approve:hover,
 .btn-pursue:hover {
@@ -1707,10 +1723,97 @@ th .th-filter.active {
   --tone-wash: var(--conflict-wash);
 }
 
+/* No state or type is blue (sitewide v2, SV1): what was the info tone reads grey. The workspace's notices keep theirs. */
 .tone-info {
-  --tone: var(--info);
-  --tone-line: var(--info-line);
-  --tone-wash: var(--info-wash);
+  --tone: var(--neutral);
+  --tone-line: var(--neutral-line);
+  --tone-wash: var(--surface);
+}
+
+/* Status words' colors (SV1): the greys, and the approve green for a win. */
+.tone-ink,
+.tone-ink-strong {
+  --tone: var(--ink);
+}
+
+.tone-ink-2 {
+  --tone: var(--ink-2);
+}
+
+.tone-ink-3 {
+  --tone: var(--ink-3);
+}
+
+.tone-ink-4 {
+  --tone: var(--ink-4);
+}
+
+.tone-approve {
+  --tone: var(--approve);
+}
+
+/* A status as a word, not a badge (SV1): the cell's own size, in its tone's color; Pursue, Submitted and won in 600. */
+.state-word {
+  color: var(--tone, var(--ink-2));
+  white-space: nowrap;
+}
+
+.state-word.tone-ink-strong,
+.state-word.tone-approve {
+  font-weight: 600;
+}
+
+/* A judge's verdict as a word with a shape (SV1): yes a filled dot, maybe a ring, no a short grey dash. */
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.verdict-mark {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.verdict-yes .verdict-mark {
+  background: var(--ink);
+}
+
+.verdict-maybe .verdict-mark {
+  border: 1.5px solid var(--ink-2);
+}
+
+.verdict-no {
+  color: var(--ink-3);
+}
+
+.verdict-no .verdict-mark {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ink-4);
+}
+
+.verdict-none {
+  color: var(--ink-4);
+}
+
+/* A call's fit as text (SV1): the score in bold; strong in white, the rest grey. */
+.fit-text {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.fit-text.strong {
+  color: var(--ink);
+}
+
+.fit-text b {
+  font-weight: 700;
 }
 
 /* Layout v2 (WV17): yellow where the owner must act, and the light grey of work in progress, for the workspace's badges. */
@@ -1776,10 +1879,12 @@ th .th-filter.active {
   content: none;
 }
 
-.tag.tone-info,
-.meta.tags .badge.tone-info {
-  border-color: var(--info-line);
-  color: var(--info);
+/* A type (SBIR, CSO, Event, an umbrella) in a grey outline a shade brighter than a tag (SV1). */
+.tag.type,
+.meta.tags .badge.tone-type {
+  border-color: var(--ink-4);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* Text with a source or a note behind it: dotted underline, and a tooltip on hover and focus. */
@@ -2166,7 +2271,7 @@ ul.votes {
 
 .latest.edge-info,
 .latest.edge-grey {
-  border-left-color: var(--info-line);
+  border-left-color: var(--line-strong);
 }
 
 .latest .big {
@@ -2430,12 +2535,11 @@ a.vt-card--inset:hover .vt-card__label svg {
   color: var(--ink-3);
 }
 
+/* The Decide button is neutral on every row (SV1): the Needs review card's yellow count is the signal. */
+.decide-button,
 .decide-button.needs-you {
-  border-color: var(--accent);
-}
-
-.decide-button.needs-you svg {
-  color: var(--accent);
+  background: var(--surface);
+  border-color: var(--line-strong);
 }
 
 details.decide-menu .menu-body {
@@ -3373,16 +3477,17 @@ a.content-card__label:hover {
   border-radius: 2px;
 }
 
+/* Submitted in mid grey, won in the approve green (SV1: green only for a win). */
 .quarter-chart .swatch.submitted,
 .quarter-chart .bar.submitted {
-  background: var(--chart-1);
-  fill: var(--chart-1);
+  background: var(--ink-4);
+  fill: var(--ink-4);
 }
 
 .quarter-chart .swatch.won,
 .quarter-chart .bar.won {
-  background: var(--chart-2);
-  fill: var(--chart-2);
+  background: var(--approve);
+  fill: var(--approve);
 }
 
 .quarter-chart svg {
@@ -3519,14 +3624,30 @@ a.home-band:focus-visible {
   height: 8px;
 }
 
+/* SV1: strong in white, possible in mid grey, weak in the line grey; each key's square matches its part. */
 .home-fit-bar > span {
   flex-basis: 0;
   min-width: 2px;
-  background: var(--tone);
+  background: var(--line);
 }
 
-.home-fit-bar > span.tone-grey {
+.home-fit-bar > span.fit-strong,
+.fit-key.fit-strong::before {
+  background: var(--ink);
+}
+
+.home-fit-bar > span.fit-possible,
+.fit-key.fit-possible::before {
   background: var(--ink-4);
+}
+
+.home-fit-bar > span.fit-weak,
+.fit-key.fit-weak::before {
+  background: var(--line);
+}
+
+.fit-key {
+  color: var(--ink-2);
 }
 
 .home-fit-bar > span:first-child {
@@ -3633,14 +3754,14 @@ a.home-band:focus-visible {
   gap: 10px;
   margin: 12px 0 0;
   padding: 10px 12px;
-  border: 1px solid var(--info-line);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  background: var(--info-wash);
+  background: var(--surface-raised);
   font: var(--type-small);
 }
 
 .home-note .notice-word {
-  color: var(--info);
+  color: var(--ink-3);
 }
 
 .home-results {

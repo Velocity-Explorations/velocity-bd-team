@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
-import { Badge } from "@/components/bits";
+import { Verdict } from "@/components/bits";
 import { rankReason, whyThisScore, type FitColumns } from "@/lib/fit";
 import { JUDGES, type Verdicts } from "@/lib/judges";
 
@@ -79,7 +79,7 @@ export function ReasonsPanel({ callId, colSpan, verdicts, sources, fit, rank, op
         {JUDGES.map(({ key, label }) => (
           <div key={key}>
             <p className="panel-who">
-              {label} <Badge value={verdicts[key]?.verdict} empty={key === "grok" ? "not yet" : "not reviewed"} />
+              {label} <Verdict value={verdicts[key]?.verdict} empty={key === "grok" ? "not yet" : "not reviewed"} />
             </p>
             <p>{verdicts[key]?.reasoning || "No reason recorded."}</p>
           </div>

@@ -3,7 +3,7 @@ import { decide, rankFeedbackAction } from "@/app/actions";
 import { DueCell } from "@/components/CallCells";
 import { DecideButton } from "@/components/DecideControls";
 import { PortalLogo } from "@/components/PortalLogo";
-import { FitBadge, TitleLink } from "@/components/bits";
+import { FitText, TitleLink } from "@/components/bits";
 import { rowAnchor } from "@/lib/decide";
 import { fitReasons } from "@/lib/fit";
 import type { RankingCall } from "@/lib/queries";
@@ -57,14 +57,14 @@ export function RankingTable({ rows, feedbackFrom, feedbackOpen, returnTo, feedb
                         {r.department ? <span>{r.department}</span> : null}
                       </div>
                       <div className="meta tags">
-                        {r.type ? <span className="tag tone-info">{r.type}</span> : null}
+                        {r.type ? <span className="tag type">{r.type}</span> : null}
                         {feedbackFrom.has(r.id) ? <span className="badge tone-grey">feedback sent</span> : null}
                       </div>
                     </div>
                   </div>
                 </td>
                 <DueCell due={r.due_date} daysLeft={r.days_left} extra={r.extra ?? null} tz={tz} />
-                <td className="fit"><FitBadge row={r} /></td>
+                <td className="fit"><FitText row={r} /></td>
                 <td className="reason">
                   <p className="clamp">{reasons.length ? `${reasons.join("; ")}.` : <span className="muted">No reasons stored for this score.</span>}</p>
                   {open ? (

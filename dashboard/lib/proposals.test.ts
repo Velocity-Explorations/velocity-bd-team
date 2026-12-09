@@ -144,11 +144,11 @@ test("Proposals has five cards, To draft in the accent, each keeping the bar's f
 
 test("a call's draft badge says where its draft stands (DB1, DB2)", () => {
   const p = (over: object) => ({ pursuit_state: "working", current_step: "discovery", step_state: "queued", submitted_at: null, ...over });
-  assert.deepEqual(draftBadge(p({})), { text: "draft started", tone: "info" });
-  assert.deepEqual(draftBadge(p({ current_step: "outline", step_state: "ready" })), { text: "step 5", tone: "info" });
-  assert.deepEqual(draftBadge(p({ current_step: "go_no_go", step_state: "ready" })), { text: "Go or no-go", tone: "info" });
-  assert.deepEqual(draftBadge(p({ current_step: "submit", step_state: "ready" })), { text: "draft finished", tone: "good" });
-  assert.deepEqual(draftBadge(p({ pursuit_state: "submitted", submitted_at: "2026-10-25T10:00:00Z" })), { text: "submitted 2026-10-25", tone: "info" });
+  assert.deepEqual(draftBadge(p({})), { text: "draft started", tone: "grey" });   // draft badges are grey (SV1)
+  assert.deepEqual(draftBadge(p({ current_step: "outline", step_state: "ready" })), { text: "step 5", tone: "grey" });
+  assert.deepEqual(draftBadge(p({ current_step: "go_no_go", step_state: "ready" })), { text: "Go or no-go", tone: "grey" });
+  assert.deepEqual(draftBadge(p({ current_step: "submit", step_state: "ready" })), { text: "draft finished", tone: "grey" });
+  assert.deepEqual(draftBadge(p({ pursuit_state: "submitted", submitted_at: "2026-10-25T10:00:00Z" })), { text: "submitted 2026-10-25", tone: "grey" });
   assert.deepEqual(draftBadge(p({ pursuit_state: "no_go" })), { text: "no-go", tone: "grey" });
   assert.deepEqual(draftBadge(p({ pursuit_state: "closed" })), { text: "draft closed", tone: "grey" });
 });

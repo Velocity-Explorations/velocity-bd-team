@@ -185,10 +185,10 @@ export function ResultsTable({ rows, sort }: { rows: Listed[]; sort: { href: str
               <td>{s.type ?? ""}</td>
               <td className="when">{s.submitted ?? <span className="muted">no date</span>}</td>
               <td className="result">
-                <span className={`badge tone-${resultTone(s.result)}`}>{s.result}</span>
+                <span className={`state-word tone-${resultTone(s.result)}`}>{s.result}</span>
               </td>
               <td className="num strength">{s.reg?.strength_rating == null ? "" : `${s.reg.strength_rating}/5`}</td>
-              <td>{s.reg?.use_as_exemplar ? <span className="badge tone-info">exemplar</span> : s.reg ? "no" : ""}</td>
+              <td>{s.reg?.use_as_exemplar ? <span className="badge tone-grey">exemplar</span> : s.reg ? "no" : ""}</td>
             </tr>
           ))}
         </tbody>

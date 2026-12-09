@@ -180,3 +180,19 @@ def test_scan_problems_keeps_to_the_problem_runs(page: Any) -> None:
 
     page.goto(f"{WEB}/runs?view=problems", wait_until="load", timeout=120_000)
     expect(page.locator("section.portal-scans")).to_have_count(0)
+
+
+def test_scans_are_grey_unless_they_failed_or_went_quiet(page: Any) -> None:
+    from tests.dashboard_colors import BLUE, CAUTION, CONFLICT, INK_3, LOOK
+
+    page.goto(f"{WEB}/runs", wait_until="load", timeout=120_000)   # SV1: completed grey, failed red, quiet orange
+    status = lambda portal: row(page, portal).locator("td .state-word").first.evaluate(LOOK)["color"]   # noqa: E731
+    flag = lambda portal: row(page, portal).locator("td.look-at .state-word").evaluate(LOOK)["color"]   # noqa: E731
+    assert status("SAM.gov") == INK_3 and status("DIU") == CONFLICT
+    assert flag("DIU") == CONFLICT and flag("NSTXL") == CAUTION and flag("APFIT") == INK_3
+    for path in ("/runs", "/runs?view=problems"):
+        page.goto(f"{WEB}{path}", wait_until="load", timeout=120_000)
+        assert page.evaluate(BLUE) == [], path
+        errors = page.locator(".error-text")
+        if errors.count():
+            assert errors.first.evaluate(LOOK)["color"] == CONFLICT

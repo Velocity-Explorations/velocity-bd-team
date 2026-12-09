@@ -298,16 +298,16 @@ export function stepLine(r: Pick<ProposalCall, "step_state" | "step_phase" | "st
 }
 
 export function draftBadge(p: { pursuit_state: string | null; current_step: string | null; step_state: string | null; submitted_at: string | null }):
-  { text: string; tone: "info" | "good" | "grey" } | null {
+  { text: string; tone: "grey" } | null {   // draft badges are grey (sitewide v2, SV1)
   if (!p.pursuit_state) return null;
-  if (p.pursuit_state === "submitted") return { text: p.submitted_at ? `submitted ${p.submitted_at.slice(0, 10)}` : "submitted", tone: "info" };
+  if (p.pursuit_state === "submitted") return { text: p.submitted_at ? `submitted ${p.submitted_at.slice(0, 10)}` : "submitted", tone: "grey" };
   if (p.pursuit_state === "no_go") return { text: "no-go", tone: "grey" };
   if (p.pursuit_state === "closed") return { text: "draft closed", tone: "grey" };
-  if (p.current_step === "submit") return { text: "draft finished", tone: "good" };
-  if (p.current_step === "go_no_go") return { text: "Go or no-go", tone: "info" };
-  if (p.current_step === "discovery" && p.step_state === "queued") return { text: "draft started", tone: "info" };
+  if (p.current_step === "submit") return { text: "draft finished", tone: "grey" };
+  if (p.current_step === "go_no_go") return { text: "Go or no-go", tone: "grey" };
+  if (p.current_step === "discovery" && p.step_state === "queued") return { text: "draft started", tone: "grey" };
   const number = /^Step (\d+)/.exec(stepLabel(p.current_step))?.[1];
-  return { text: number ? `step ${number}` : "draft started", tone: "info" };
+  return { text: number ? `step ${number}` : "draft started", tone: "grey" };
 }
 
 // ------------------------------------------------------------------- Submitted and waiting (P4, phase 9b)

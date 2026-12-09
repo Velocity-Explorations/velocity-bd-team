@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { decide } from "@/app/actions";
-import { Badge, toneOf } from "@/components/bits";
+import { StateWord } from "@/components/bits";
 import { CallNote } from "@/components/CallNote";
 import { DecideButton, DecideLabel, DecideOutcome } from "@/components/DecideControls";
 import { decideLabel, dueLine, NOT_RELEVANT_REASONS, type VoteLike } from "@/lib/decide";
@@ -8,7 +8,7 @@ import { listingChoice } from "@/lib/listing";
 import { formatTime } from "@/lib/format";
 import { stepLabel } from "@/lib/proposals";
 import type { DraftInfo } from "@/lib/queries";
-import { DECISIONS, isDecision, isVote, STATUS_LABELS } from "@/lib/values";
+import { DECISIONS, isDecision, isVote, STATUS_LABELS, wordTone } from "@/lib/values";
 
 /**
  * Where the cell sits: `waiting`, the queue's views that hold only calls waiting for the viewer;
@@ -55,7 +55,7 @@ export function DecideCell({ call, mode, viewer, yours, eligible, decidedBy, ret
     <td className="decide">
       {mode === "all" ? (
         <div className="call-decision">
-          <Badge value={call.human_status} empty="undecided" />
+          <StateWord value={call.human_status} empty="undecided" />
           {call.human_status ? (
             <div className="meta">
               <span>{decidedBy}</span>
@@ -66,13 +66,13 @@ export function DecideCell({ call, mode, viewer, yours, eligible, decidedBy, ret
       ) : null}
       {mode !== "waiting" && viewer && yours ? (
         <div className="your-status">
-          <span className={`badge tone-${toneOf(yours.status)}`}>You: {isVote(yours.status) ? STATUS_LABELS[yours.status] : yours.status}</span>
+          <span className={`state-word tone-${wordTone(yours.status)}`}>You: {isVote(yours.status) ? STATUS_LABELS[yours.status] : yours.status}</span>
           <div className="meta when">{formatTime(yours.decided_at, tz)}</div>
         </div>
       ) : null}
       {mode !== "waiting" && waitingForYou ? (
         <div className="your-status">
-          <span className="badge tone-warn">needs your decision</span>
+          <span className="badge tone-grey">needs your decision</span>
           {due ? <div className="due-line">{due}</div> : null}
         </div>
       ) : null}
@@ -91,7 +91,7 @@ export function DecideCell({ call, mode, viewer, yours, eligible, decidedBy, ret
             {DECISIONS.map((d) =>
               d.value === "not_relevant" && askReason ? (
                 <details key={d.value} className="reason-menu">
-                  <summary className={`menu-item tone-${toneOf(d.value)}`}>
+                  <summary className="menu-item">
                     <span className="sq" aria-hidden="true" />
                     {d.label}
                     <ChevronDown aria-hidden="true" />
@@ -110,7 +110,7 @@ export function DecideCell({ call, mode, viewer, yours, eligible, decidedBy, ret
                   </div>
                 </details>
               ) : (
-                <DecideButton key={d.value} value={d.value} className={`menu-item tone-${toneOf(d.value)}`}>
+                <DecideButton key={d.value} value={d.value} className="menu-item">
                   <span className="sq" aria-hidden="true" />
                   {d.label}
                 </DecideButton>

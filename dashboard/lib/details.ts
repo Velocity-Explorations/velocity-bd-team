@@ -2,7 +2,7 @@
 // Each portal adapter documents its extra keys in docs/LEDGER_SCHEMA.md.
 // No imports, so `node --test` can load it directly.
 
-export type Detail = { text: string; href?: string; tone?: "warn" | "info" | "grey"; title?: string };
+export type Detail = { text: string; href?: string; tone?: "warn" | "info" | "grey" | "type"; title?: string };
 
 export type DetailRow = {
   portal: string | null;
@@ -140,11 +140,11 @@ function cycleDetails(extra: Record<string, unknown>, now: Date): Detail[] {
     const branches = extra[`${prefix}_branches`];
     for (const branch of Array.isArray(branches) ? branches : []) {
       const name = text(branch);
-      if (name) items.push({ text: name, tone: "info", title: `Includes U.S. ${name} topics` });
+      if (name) items.push({ text: name, tone: "grey", title: `Includes U.S. ${name} topics` });
     }
     const opens = isoDay(extra[`${prefix}_open`]);
     if (opens && opens > today) {
-      const item: Detail = { text: `opens ${shortDate(opens, now)}`, tone: "warn" };
+      const item: Detail = { text: `opens ${shortDate(opens, now)}`, tone: "grey" };
       const pre = isoDay(extra[`${prefix}_pre_release`]);
       if (pre) item.title = `Pre-release from ${shortDate(pre, now)}; submissions open ${shortDate(opens, now)}`;
       items.push(item);
@@ -173,9 +173,10 @@ export function callDetails(row: DetailRow, now: Date = new Date()): Detail[] {
   if (files) items.push({ text: `${files} attachment${files === 1 ? "" : "s"}` });
   items.push(...documentDetails(extra));
 
-  if (extra.nstxl_members_only === true) items.push({ text: "members only", tone: "warn", title: MEMBERS_NOTE });
-  if (text(extra.doe_status) === "Upcoming") items.push({ text: "upcoming", tone: "warn", title: UPCOMING_NOTE });
-  if (extra.spacefl_intent_to_award === true) items.push({ text: "intent to award", tone: "warn", title: AWARD_NOTE });
+  // Facts about the call, not late or at risk: grey (sitewide v2, SV1).
+  if (extra.nstxl_members_only === true) items.push({ text: "members only", tone: "grey", title: MEMBERS_NOTE });
+  if (text(extra.doe_status) === "Upcoming") items.push({ text: "upcoming", tone: "grey", title: UPCOMING_NOTE });
+  if (extra.spacefl_intent_to_award === true) items.push({ text: "intent to award", tone: "grey", title: AWARD_NOTE });
 
   const location = text(extra.sscfd_location);
   if (location) items.push({ text: location });

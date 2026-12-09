@@ -200,7 +200,7 @@ def test_one_call_at_a_time_with_its_fit_badge_and_the_reasons_behind_it(page: A
     meta = card.locator(".fit-call-meta").inner_text()
     assert "SAM.gov" in meta and "Seeded agency" in meta and "closes" in meta
     assert "Solicitation" in card.locator(".fit-call-badges").inner_text()
-    assert card.locator(".fit-facts .badge").inner_text().strip() == "82 strong"
+    assert card.locator(".fit-facts .fit-text").inner_text().strip() == "82 strong"
     reasons = card.locator(".fit-facts .why-parts").inner_text()
     assert "Seeded reason one for fr-strong" in reasons and "Seeded reason two for fr-strong" in reasons
 

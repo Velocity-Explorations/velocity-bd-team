@@ -202,7 +202,7 @@ def listed(page: Any) -> list[str]:
 
 def result_of(page: Any, key: str) -> str:
     row = page.locator(f"table.results-table tbody tr[data-call-id='{key}'], table.results-table tbody tr[data-submission-id='{key}']")
-    return row.locator("td.result .badge").inner_text().strip()
+    return row.locator("td.result .state-word").inner_text().strip()
 
 
 def test_the_measures_for_the_last_12_months_by_default(page: Any) -> None:
@@ -301,3 +301,30 @@ def test_the_results_card_counts_every_submission_once(page: Any) -> None:
     card = page.locator(".vt-card", has=page.locator(".vt-card__label", has_text="Results"))
     assert card.locator(".vt-card__number").inner_text().strip() == "11"
     assert card.locator(".vt-card__description").inner_text().strip() == "4 won, 2 lost, 67% win rate"
+
+
+def test_results_read_as_words_and_record_result_is_green(page: Any) -> None:
+    from tests.dashboard_colors import APPROVE, BLUE, INK, INK_2, INK_3, LOOK
+
+    page.goto(RESULTS + "?period=all", wait_until="load", timeout=120_000)   # SV1: won green, lost and no answer grey
+    wanted = {"won": APPROVE, "lost": INK_2, "no answer": INK_3, "waiting": INK}
+    seen = set()
+    for word in page.locator("table.results-table td.result .state-word").all():
+        text = word.inner_text().strip()
+        if text in wanted:
+            look = word.evaluate(LOOK)
+            assert look["color"] == wanted[text], (text, look)
+            if text == "won":
+                assert int(look["weight"]) >= 600, look
+            if text == "waiting":
+                assert int(look["weight"]) < 600, look   # white, not bold: only won and the decisions that move a call are
+            seen.add(text)
+    assert {"won", "lost"} <= seen, seen
+    assert page.evaluate(BLUE) == []
+    chart = page.locator("figure.quarter-chart")   # submitted in mid grey, won in green (SV1)
+    assert chart.locator(".swatch.submitted").evaluate(LOOK)["fill"] == "rgb(117, 117, 117)"
+    assert chart.locator(".swatch.won").evaluate(LOOK)["fill"] == APPROVE
+    page.goto(f"{WEB}/proposals/submitted", wait_until="load", timeout=120_000)
+    record = page.locator("summary.fn-approve", has_text="Record result").first
+    assert record.evaluate(LOOK)["fill"] == APPROVE   # a forward action: green before any hover (A2)
+    assert page.evaluate(BLUE) == []

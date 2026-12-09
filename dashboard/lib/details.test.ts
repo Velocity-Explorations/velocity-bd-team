@@ -36,7 +36,7 @@ test("an NSTXL member-only call carries a warn badge", () => {
   assert.deepEqual(callDetails(row), [
     { text: "OTA opportunity" },
     { text: "SpEC" },
-    { text: "members only", tone: "warn", title: "Member-only page on NSTXL: sign in as a member to read it." },
+    { text: "members only", tone: "grey", title: "Member-only page on NSTXL: sign in as a member to read it." },
   ]);
 });
 
@@ -64,16 +64,16 @@ test("an AFWERX cycle in pre-release shows its services and when it opens", () =
   assert.deepEqual(callDetails(CYCLE, NOW), [
     { text: "SBIR cycle" },
     { text: "Department of the Air Force" },
-    { text: "Air Force", tone: "info", title: "Includes U.S. Air Force topics" },
-    { text: "Space Force", tone: "info", title: "Includes U.S. Space Force topics" },
-    { text: "opens 28 Oct", tone: "warn", title: "Pre-release from 7 Oct; submissions open 28 Oct" },
+    { text: "Air Force", tone: "grey", title: "Includes U.S. Air Force topics" },
+    { text: "Space Force", tone: "grey", title: "Includes U.S. Space Force topics" },
+    { text: "opens 28 Oct", tone: "grey", title: "Pre-release from 7 Oct; submissions open 28 Oct" },
   ]);
   const openDay = new Date("2026-10-28T12:00:00Z");
   assert.equal(callDetails(CYCLE, openDay).some((d) => d.text.startsWith("opens")), false);   // open from that day
   const nextYear = { ...CYCLE, extra: JSON.stringify({ afwerx_branches: ["Air Force"], afwerx_open: "2027-01-05" }) };
   assert.deepEqual(callDetails(nextYear, NOW).slice(2), [
-    { text: "Air Force", tone: "info", title: "Includes U.S. Air Force topics" },
-    { text: "opens 5 Jan 2027", tone: "warn" },
+    { text: "Air Force", tone: "grey", title: "Includes U.S. Air Force topics" },
+    { text: "opens 5 Jan 2027", tone: "grey" },
   ]);
 });
 
@@ -117,7 +117,7 @@ test("DOE's upcoming badge, and the words its deadline was read from", () => {
   assert.deepEqual(callDetails(row, NOW), [
     { text: "SBIR/STTR Phase I" },
     { text: "DOE Office of Technology Commercialization" },
-    { text: "upcoming", tone: "warn", title: "DOE lists this solicitation as upcoming: it is not open yet." },
+    { text: "upcoming", tone: "grey", title: "DOE lists this solicitation as upcoming: it is not open yet." },
   ]);
   assert.equal(deadlineNote(row.extra), "From the page: Submission Deadline: TBD");
   const active = { ...row, extra: JSON.stringify({ doe_status: "Active", doe_deadline_text: "Submission Deadline: December 3, 2026 at 5 PM ET" }) };
@@ -137,7 +137,7 @@ test("Space Florida's documents, linked to the first, and its intent-to-award ba
     { text: "RFP" },
     { text: "2 documents", href: "https://cdn.example/rfp.pdf",
       title: "RFP-SF-02-0-2026 Space Based Data Pilot Program; RFP-SF-02-0-2026 Notice of Intent to Award" },
-    { text: "intent to award", tone: "warn", title: "Space Florida has posted a notice of intent to award." },
+    { text: "intent to award", tone: "grey", title: "Space Florida has posted a notice of intent to award." },
   ]);
   const one = { ...row, extra: JSON.stringify({ spacefl_document_links: links.slice(0, 1) }) };
   assert.equal(callDetails(one, NOW)[1].text, "1 document");

@@ -4,37 +4,9 @@ import { ArrowRight, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { Notice } from "@/components/Notice";
 import type { Detail } from "@/lib/details";
-import { fitBadge, type FitColumns } from "@/lib/fit";
+import { fitWord, type FitColumns } from "@/lib/fit";
 import { PAGE_SIZE, type Pager } from "@/lib/filters";
-
-const TONES: Record<string, string> = {
-  yes: "good",
-  maybe: "warn",
-  no: "bad",
-  pursue: "good",
-  submitted: "info",
-  not_relevant: "bad",   // the same red as a judge's no (David, 5 Nov)
-  dismissed: "grey",
-  unsure: "warn",   // amber: held for the team (David, 16 Nov 2026)
-  completed: "good",
-  running: "info",
-  skipped_timeout: "warn",
-  error: "bad",
-  kept: "good",
-  rejected: "grey",
-  pending: "info",
-  won: "good",
-  lost: "bad",
-  shortlisted: "info",
-  no_award: "grey",
-  withdrawn: "grey",
-  cancelled_by_agency: "grey",
-  proposed: "warn",
-  approved: "info",
-  applying: "info",
-  applied: "good",
-  failed: "bad",
-};
+import { wordTone } from "@/lib/values";
 
 const LABELS: Record<string, string> = {
   not_relevant: "not relevant",
@@ -45,13 +17,25 @@ const LABELS: Record<string, string> = {
   proposed: "waiting",
 };
 
-export function toneOf(value: string | null | undefined): string {
-  return (value && TONES[value]) || "grey";
+/**
+ * A status as a word in its color (sitewide v2, SV1), in place of a toned badge: grey by default, Pursue and Submitted
+ * in white, won in green, failures in red (lib/values.ts, wordTone). Since 8 Dec 2026 this replaces David's 5 Nov red
+ * for not relevant and 16 Nov amber for Unsure: decisions are greys.
+ */
+export function StateWord({ value, empty = "none" }: { value: string | null | undefined; empty?: string }) {
+  if (!value) return <span className="state-word tone-ink-4">{empty}</span>;
+  return <span className={`state-word tone-${wordTone(value)}`}>{LABELS[value] ?? value}</span>;
 }
 
-export function Badge({ value, empty = "none" }: { value: string | null | undefined; empty?: string }) {
-  if (!value) return <span className="badge tone-none">{empty}</span>;
-  return <span className={`badge tone-${toneOf(value)}`}>{LABELS[value] ?? value}</span>;
+/** A judge's verdict as a word with a shape (SV1): yes a filled dot, maybe a ring, no a short dash beside a grey word. */
+export function Verdict({ value, empty }: { value: string | null | undefined; empty: string }) {
+  if (!value) return <span className="verdict verdict-none">{empty}</span>;
+  return (
+    <span className={`verdict verdict-${value}`}>
+      <span className="verdict-mark" aria-hidden="true" />
+      {value}
+    </span>
+  );
 }
 
 /** What an action reports, as a notice: Refused for an error, Done for the rest. */
@@ -110,10 +94,17 @@ function tip(title: string | undefined, className = ""): { title?: string; tabIn
   return { title, tabIndex: 0, className: `${className} tip`.trim() };
 }
 
-/** A call's fit score and band, with what it rests on as the hover text; nothing for a call with no score yet. */
-export function FitBadge({ row }: { row: Partial<FitColumns> }) {
-  const fit = fitBadge(row);
-  return fit ? <span {...tip(fit.why, `badge tone-${fit.tone}`)}>{fit.text}</span> : null;
+/** A call's fit as text (SV1): the score in bold and the band, strong in white, the rest grey, with what it rests on as
+ *  the hover text; nothing for a call with no score yet. */
+export function FitText({ row }: { row: Partial<FitColumns> }) {
+  const fit = fitWord(row);
+  if (!fit) return null;
+  return (
+    <span {...tip(fit.why, fit.strong ? "fit-text strong" : "fit-text")}>
+      {fit.score === null ? null : <><b>{fit.score}</b> </>}
+      {fit.band}
+    </span>
+  );
 }
 
 /** A call's portal details (lib/details.ts), after the portal name in a row's meta line. */

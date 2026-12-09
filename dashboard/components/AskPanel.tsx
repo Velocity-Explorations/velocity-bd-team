@@ -95,7 +95,7 @@ function Message({ m, seenAt, now }: { m: AskMessage; seenAt: string | null; now
               </Link>
             ))}
             {sources.calls.map((c) => (
-              <Link key={c.id} className="badge tone-info" href={callHref(c)} title={`${c.title}, ${c.portal}`}>
+              <Link key={c.id} className="badge tone-grey" href={callHref(c)} title={`${c.title}, ${c.portal}`}>
                 {c.title.length > 48 ? `${c.title.slice(0, 46)}...` : c.title}
               </Link>
             ))}

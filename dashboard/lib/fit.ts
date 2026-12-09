@@ -17,6 +17,14 @@ export function fitBadge(row: Partial<FitColumns>): { text: string; tone: string
   return { text: band === "ruled out" ? band : `${score} ${band}`, tone: TONES[band] ?? "grey", why: fitReasons(row.fit_why).join("; ") };
 }
 
+/** A call's fit as text (sitewide v2, SV1): the score, shown in bold, and the band; strong in white, the rest grey. A
+ *  call the score rules out shows the band alone (no score); null for a call with no score yet. */
+export function fitWord(row: Partial<FitColumns>): { score: number | null; band: string; strong: boolean; why: string } | null {
+  const { fit_score: score, fit_band: band } = row;
+  if (score === null || score === undefined || !band) return null;
+  return { score: band === "ruled out" ? null : score, band, strong: band === "strong", why: fitReasons(row.fit_why).join("; ") };
+}
+
 /** The plain reasons behind a score; none when they cannot be read. */
 export function fitReasons(raw: string | null | undefined): string[] {
   try {

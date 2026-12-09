@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alreadySaved, DECISIONS, HUMAN_STATUSES, isDecision, isVote, keepsCallDecision, pickAllowed, pickQueueMode, planDecision, STATUS_LABELS, unsurePlan } from "./values.ts";
+import { alreadySaved, DECISIONS, HUMAN_STATUSES, isDecision, isVote, keepsCallDecision, pickAllowed, pickQueueMode, planDecision, STATUS_LABELS, unsurePlan, wordTone } from "./values.ts";
 
 test("the Decide menu offers the call's four decisions and Unsure, which is a vote only (David, 16 Nov 2026)", () => {
   assert.deepEqual(DECISIONS.map((d) => d.value), ["pursue", "not_relevant", "unsure", "submitted", "dismissed"]);
@@ -86,4 +86,16 @@ test("a repeat that carries a note, a different choice, or a call that moved und
   assert.equal(alreadySaved({ chosen: "pursue", mine: "pursue", current: "not_relevant", keep: false, note: "" }), false);
   // Shaun's decision was cleared since (his Unsure), leaving your Pursue beside nothing: choosing it again decides the call.
   assert.equal(alreadySaved({ chosen: "pursue", mine: "pursue", current: null, keep: true, note: "" }), false);
+});
+
+test("a status reads as a word in grey by default, white for a decision that moves a call on, green only for a win (SV1)", () => {
+  const tones = (values: (string | null)[]) => values.map(wordTone);
+  assert.deepEqual(tones(["pursue", "submitted"]), ["ink-strong", "ink-strong"]);   // white 600: they move a call on
+  assert.deepEqual(tones(["not_relevant", "dismissed", "unsure"]), ["ink-2", "ink-2", "ink-2"]);
+  assert.deepEqual(tones(["completed", "running", "skipped_timeout", "error"]), ["ink-3", "ink-2", "conflict", "conflict"]);
+  assert.deepEqual(tones(["kept", "pending", "rejected"]), ["ink-2", "ink-3", "ink-4"]);
+  assert.deepEqual(tones(["won", "lost", "shortlisted", "no_award", "withdrawn", "cancelled_by_agency"]),
+    ["approve", "ink-2", "ink", "ink-3", "ink-3", "ink-3"]);
+  assert.deepEqual(tones(["proposed", "approved", "applying", "applied", "failed"]), ["ink", "ink", "ink-2", "ink", "conflict"]);
+  assert.deepEqual(tones([null, "something new"]), ["ink-4", "ink-2"]);
 });

@@ -4,7 +4,7 @@
 
 export type TagRow = { call_id: string; tag: string; source: string; tag_group: string | null; position: number | null };
 export type TagOption = { name: string; tag_group: string; covers: string | null };
-export type TagBadge = { text: string; tone: "info" | "grey"; title: string };
+export type TagBadge = { text: string; tone: "type" | "grey"; title: string };   // the type in a grey outline (SV1)
 
 const SOURCES = ["rule", "claude", "grok"];   // the order a call's type is chosen in, and who is named first
 const SOURCE_NAMES: Record<string, string> = { rule: "the call's data", claude: "Claude", grok: "Grok" };
@@ -45,7 +45,7 @@ export function tagsByCall(rows: TagRow[]): Map<string, TagBadge[]> {
       const others = SOURCES.filter((s) => typeBy.has(s) && typeBy.get(s) !== type)
         .map((s) => ` ${SOURCE_NAMES[s]} picked ${typeBy.get(s)}.`)
         .join("");
-      badges.push({ text: type, tone: "info", title: `Type, set by ${setBy(who.get(type) ?? new Set())}.${others}` });
+      badges.push({ text: type, tone: "type", title: `Type, set by ${setBy(who.get(type) ?? new Set())}.${others}` });
     }
     const rest = [...who.keys()]
       .filter((tag) => place.get(tag)?.group !== "type" && place.get(tag)?.group !== "listing")   // the kind has its own badge
