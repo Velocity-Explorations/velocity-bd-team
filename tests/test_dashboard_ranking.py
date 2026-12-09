@@ -209,10 +209,11 @@ def test_the_tag_filter_finds_calls_by_their_listing(page: Any) -> None:
 def test_top_10_opens_on_proposals_ranked_by_fit(page: Any) -> None:
     assert ranked(page, "/review?view=top10") == PROPOSALS
     assert [t.strip() for t in page.locator("table.ranking tbody td.rank").all_inner_texts()] == [str(n) for n in range(1, 11)]
-    tabs = page.locator("nav.rank-tabs a.top-tab")
-    assert [(t.locator(".top-tab-name").inner_text().strip(), t.locator(".top-tab-count").inner_text().strip()) for t in tabs.all()] == [
+    kinds = page.locator(".filter-bar nav.segmented[aria-label='Call type'] a")   # the tabs became the row's switch (CV2)
+    assert [(t.locator(".seg-name").inner_text().strip(), t.locator(".seg-count").inner_text().strip()) for t in kinds.all()] == [
         ("Proposals", "10"), ("RFIs", "1"), ("Events", "1"), ("All", "13")]
-    assert tabs.first.get_attribute("aria-current") == "page"
+    assert kinds.first.get_attribute("aria-current") == "page"
+    assert page.locator("nav.rank-tabs").count() == 0
     assert page.locator(".filter-bar .bar-count").inner_text().strip() == "Top 10 of 10 proposals, ranked by fit"
 
 
@@ -221,7 +222,7 @@ def test_each_tab_ranks_its_own_group(page: Any) -> None:
     assert ranked(page, "/review?view=top10&group=events") == ["rk-event"]
     assert ranked(page, "/review?view=top10&group=all") == ALL[:10]
     assert ranked(page, "/review?view=top10&group=all&top=20") == ALL
-    page.locator("nav.rank-tabs a.top-tab", has_text="RFIs").click()
+    page.locator(".filter-bar nav.segmented[aria-label='Call type'] a", has_text="RFIs").click()
     page.wait_for_url("**group=rfis**", timeout=30_000)
     assert [r.get_attribute("data-call-id") for r in page.locator("table.ranking tbody tr[data-call-id]").all()] == ["rk-rfi"]
 
@@ -376,3 +377,91 @@ def test_decisions_are_words_and_types_wear_a_grey_outline(page: Any) -> None:
     for path in ("/review?view=top10", "/calls?state=all", "/review"):
         page.goto(f"{WEB}{path}", wait_until="load", timeout=120_000)
         assert page.evaluate(BLUE) == [], path
+
+
+def _status(path: str) -> tuple[int, str]:
+    """The status and Location an address answers with, not following a redirect."""
+    import http.client
+
+    conn = http.client.HTTPConnection("localhost", WEB_PORT, timeout=60)
+    conn.request("GET", path)
+    response = conn.getresponse()
+    return response.status, response.getheader("Location") or ""
+
+
+def test_calls_has_four_cards_and_old_views_redirect_to_their_quick_filter(page: Any) -> None:
+    page.goto(f"{WEB}/review", wait_until="load", timeout=120_000)   # CV1, SV3
+    cards = page.locator("nav.view-cards .vt-card")
+    assert [c.locator(".vt-card__label").inner_text().strip().lower() for c in cards.all()] == ["needs review", "unsure", "top 10", "all calls"]
+    assert [c.locator(".vt-card__label svg").count() for c in cards.all()] == [0, 0, 0, 1]   # only All calls opens another page
+    for old, new in (("/review?view=due-soon&portal=SAM.gov", "/review?portal=SAM.gov&quick=due-soon"),
+                     ("/review?view=judges-disagree", "/review?quick=judges-disagree"), ("/calls?judges=agree", "/calls?quick=judges-agree")):
+        status, location = _status(old)
+        assert status == 308 and location.endswith(new), (old, status, location)
+
+
+def test_quick_filters_toggle_combine_and_show_as_removable_chips(page: Any) -> None:
+    page.goto(f"{WEB}/review", wait_until="load", timeout=120_000)   # SV4, CV2
+    pills = page.locator(".quick-filters a.quick")
+    assert [p.locator(".quick-name").inner_text().strip() for p in pills.all()] == ["Due soon", "New this week", "Judges agree", "Judges disagree"]
+    soon = int(pills.nth(0).locator(".quick-count").inner_text())
+    pills.nth(0).click()
+    page.wait_for_url("**quick=due-soon**", timeout=30_000)
+    assert page.locator(".quick-filters a.quick").nth(0).get_attribute("aria-pressed") == "true"
+    assert len(page.locator("table.calls-table tbody tr[data-call-id]").all()) == soon
+    chips = page.locator(".filter-chips .chip")
+    assert [c.inner_text().replace("\u00d7", "").strip() for c in chips.all()] == ["Quick filter: Due soon"]
+    page.locator(".quick-filters a.quick", has_text="New this week").click()
+    page.wait_for_url("**quick=new**", timeout=30_000)
+    assert "quick=due-soon" in page.url and page.locator(".filter-chips .chip").count() == 2   # combined
+    page.locator(".quick-filters a.quick", has_text="Judges agree").click()
+    page.wait_for_url("**judges-agree**", timeout=30_000)
+    page.locator(".quick-filters a.quick", has_text="Judges disagree").click()
+    page.wait_for_url("**judges-disagree**", timeout=30_000)
+    assert "judges-agree" not in page.url   # never both
+    page.locator(".filter-chips a[aria-label='Remove Due soon']").click()
+    page.wait_for_url(lambda url: "due-soon" not in url, timeout=30_000)
+    page.locator(".filter-chips a", has_text="Clear all").click()
+    page.wait_for_url(f"{WEB}/review", timeout=30_000)
+    assert page.locator(".filter-chips").count() == 0
+
+
+def test_the_verdict_menu_sits_in_the_row_and_header_menus_hold_only_sort_and_search(page: Any) -> None:
+    page.goto(f"{WEB}/review", wait_until="load", timeout=120_000)   # SV4: the Votes header's groups moved to the bar
+    verdict = page.locator(".filter-bar details.menu", has_text="Verdict")
+    verdict.locator("summary").click()
+    verdict.locator(".menu-body a").nth(1).click()   # Yes alone (the first is Yes and maybe)
+    page.wait_for_url("**verdict=yes**", timeout=30_000)
+    assert page.locator(".filter-chips .chip", has_text="Verdict").count() == 1
+    for path in ("/review", "/calls?state=all"):
+        page.goto(f"{WEB}{path}", wait_until="load", timeout=120_000)
+        titles = page.locator("thead .menu-body .menu-title").evaluate_all("els => els.map((e) => e.textContent.trim())")
+        assert set(titles) <= {"Sort", "Search"}, (path, titles)
+
+
+def test_all_calls_carries_the_verdict_decision_and_filter_result_menus(page: Any) -> None:
+    page.goto(f"{WEB}/calls?state=all", wait_until="load", timeout=120_000)   # CV2
+    menus = [m.locator("summary").inner_text().split(":")[0].strip() for m in page.locator(".filter-bar details.menu").all()]
+    assert menus[:5] == ["Portals", "Tag", "Verdict", "Decision", "Filter result"], menus
+    decision = page.locator(".filter-bar details.menu", has_text="Decision")
+    decision.locator("summary").click()
+    assert [t.strip() for t in decision.locator(".menu-body a").all_inner_texts()] == [
+        "Any", "undecided", "Pursue", "Not relevant", "Unsure", "Submitted", "Dismissed"]
+    decision.locator(".menu-body a", has_text="Dismissed").click()
+    page.wait_for_url("**status=dismissed**", timeout=30_000)
+    assert listed(page, page.url.replace(WEB, "")) == ["rk-decided"]
+    verdict = page.locator(".filter-bar details.menu", has_text="Verdict")
+    verdict.locator("summary").click()
+    assert [t.strip() for t in verdict.locator(".menu-body a").all_inner_texts()] == ["Any", "yes", "maybe", "no", "not reviewed"]
+    assert len(page.locator(".quick-filters a.quick").all()) == 4
+
+
+def test_top_10_has_its_quick_filters_and_no_table_settings(page: Any) -> None:
+    page.goto(f"{WEB}/review?view=top10", wait_until="load", timeout=120_000)   # CV2
+    pills = page.locator(".quick-filters a.quick")
+    assert [p.locator(".quick-name").inner_text().strip() for p in pills.all()] == ["Due soon", "New this week"]
+    assert page.locator(".filter-bar select[name=top]").count() == 1 and page.locator(".filter-bar .bar-settings").count() == 0
+    soon = int(pills.nth(0).locator(".quick-count").inner_text())
+    pills.nth(0).click()
+    page.wait_for_url("**quick=due-soon**", timeout=30_000)
+    assert len(page.locator("table.ranking tbody tr[data-call-id]").all()) == min(soon, 10)

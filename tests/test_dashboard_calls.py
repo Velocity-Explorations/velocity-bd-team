@@ -50,7 +50,7 @@ def test_calls_has_eight_cards_in_order(page: Any) -> None:
 def test_a_column_filter_that_matches_no_view_leaves_no_card_pressed(page: Any) -> None:
     open_page(page, "/review?verdict=yes")
     assert pressed(page) == []
-    open_page(page, "/review?judges=agree")
+    open_page(page, "/review?quick=judges-agree")
     assert pressed(page) == ["judges agree"]
     open_page(page, "/calls?status=pursue")
     assert pressed(page) == []

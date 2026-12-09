@@ -42,11 +42,11 @@ SECTION_OF = {
 }
 CARD_PAGES = {
     "/review": "Needs review",
-    "/review?view=due-soon": "Due soon",
+    "/review?view=due-soon": "Needs review",          # old views land on Needs review with their quick filter (CV1)
     "/review?view=top10": "Top 10",
-    "/review?view=judges-agree": "Judges agree",
-    "/review?view=judges-disagree": "Judges disagree",
-    "/review?view=new": "New this week",
+    "/review?view=judges-agree": "Needs review",
+    "/review?view=judges-disagree": "Needs review",
+    "/review?view=new": "Needs review",
     "/review?view=unsure": "Unsure",
     "/calls": "All calls",
     "/requests": "Agent update requests",

@@ -113,6 +113,13 @@ export function topRanked<T extends RankingRow>(rows: T[], tab: RankTab, n: numb
   return rankPool(rows, tab).slice(0, n);
 }
 
+/** The candidates Top 10's quick filters keep (sitewide v2, CV2): Due soon, closing within `soonDays`; New this week,
+ *  first seen since `since`. */
+export function withRankQuick<T extends RankingRow>(rows: T[], quick: readonly string[], at: { soonDays: number; since: string }): T[] {
+  return rows.filter((row) => (!quick.includes("due-soon") || (row.days_left !== null && row.days_left >= 0 && row.days_left <= at.soonDays))
+    && (!quick.includes("new") || row.first_seen_at >= at.since));
+}
+
 /** RK2: how many of the pool's calls each tab holds. */
 export function groupCounts(rows: RankingRow[]): Record<RankTab, number> {
   const counts: Record<RankTab, number> = { proposals: 0, rfis: 0, events: 0, all: 0 };

@@ -2,7 +2,7 @@
 // to, why a call cannot be drafted, the workspace's step names, days waiting, the result expected by
 // date, and the five view cards. No imports, so `node --test` can load it directly.
 
-export type ProposalView = "closing" | "to-draft" | "drafting" | "submitted" | "results";
+export type ProposalView = "to-draft" | "drafting" | "submitted" | "results";
 
 /** A call with its pursuit, if it has one, and the state of the pursuit's current step. */
 export type ProposalCall = {
@@ -96,14 +96,11 @@ export function sortIntoViews(rows: ProposalCall[]): Record<ProposalView, Propos
   const toDraft = rows.filter((r) => r.human_status === "pursue" && r.pursuit_id === null && (r.days_left === null || r.days_left >= 0)
     && !flaggedClosed(r.extra)).sort(byDue);
   const drafting = rows.filter((r) => r.pursuit_state === "working").sort(byDue);
-  const closing = [...toDraft, ...drafting]
-    .filter((r) => r.days_left !== null && r.days_left >= 0 && r.days_left <= CLOSING_DAYS && !flaggedClosed(r.extra))
-    .sort(byDue);
   const submitted = rows
     .filter((r) => (r.human_status === "submitted" || r.pursuit_state === "submitted") && !r.result)
     .sort((a, b) => submittedAt(a).localeCompare(submittedAt(b)));
   const results = rows.filter((r) => Boolean(r.result)).sort((a, b) => (b.result_at ?? "").localeCompare(a.result_at ?? ""));
-  return { closing, "to-draft": toDraft, drafting, submitted, results };
+  return { "to-draft": toDraft, drafting, submitted, results };
 }
 
 const STEP_NAMES: Record<string, string> = {
@@ -161,7 +158,6 @@ export function resultExpected(row: ProposalCall, today: string): { date: string
 type Card = { key: string; label: string; count: number; description: string; href: string; current: boolean; needsYou: boolean };
 
 const PATHS: Record<ProposalView, [string, string | null]> = {
-  closing: ["/proposals", "closing"],
   "to-draft": ["/proposals", null],
   drafting: ["/proposals", "drafting"],
   submitted: ["/proposals/submitted", null],
@@ -180,29 +176,28 @@ function href(view: ProposalView, params: Record<string, string | readonly strin
   return text ? `${path}?${text}` : path;
 }
 
-/** Proposals' five cards (P1): To draft carries the accent. Each keeps the bar's portal, tag and open or closed filters. */
+/** Proposals' four cards (P1, sitewide v2 PV1): To draft carries the accent, as does Submitted and waiting while a result
+ *  is overdue. Drafting counts the drafts waiting on the viewer; Results counts won, lost and no answer. Each keeps the
+ *  bar's portal, tag and open or closed filters. */
 export function proposalCards(input: {
   current: ProposalView;
   params: Record<string, string | readonly string[]>;
   counts: Record<ProposalView, number>;
-  dueBy: string;
+  yourTurn: number;
   longestWait: number;
   overdue: number;
-  results: { won: number; lost: number };
+  results: { won: number; lost: number; noAnswer: number };
 }): Card[] {
-  const { won, lost } = input.results;
-  const decided = won + lost;
+  const { won, lost, noAnswer } = input.results;
   const lines: Record<ProposalView, string> = {
-    closing: `pursued, by ${input.dueBy}`,
     "to-draft": "pursued, no draft yet",
-    drafting: "draft started, not submitted",
+    drafting: input.yourTurn ? `${input.yourTurn} waiting on you` : "none waiting on you",
     submitted: input.overdue
       ? `${input.overdue} ${input.overdue === 1 ? "result" : "results"} overdue`
       : input.counts.submitted ? `longest ${input.longestWait} ${input.longestWait === 1 ? "day" : "days"}` : "none waiting",
-    results: decided ? `${won} won, ${lost} lost, ${Math.round((100 * won) / decided)}% win rate` : "no results yet",
+    results: won + lost + noAnswer ? `${won} won, ${lost} lost, ${noAnswer} no answer` : "no results yet",
   };
   const labels: Record<ProposalView, string> = {
-    closing: "Closing in 14 days",
     "to-draft": "To draft",
     drafting: "Drafting",
     submitted: "Submitted and waiting",
@@ -217,6 +212,50 @@ export function proposalCards(input: {
     current: input.current === view,
     needsYou: view === "to-draft" || (view === "submitted" && input.overdue > 0),
   }));
+}
+
+/** Proposals' quick filters (PV2): Closing in 14 days on To draft and Drafting, Your turn on Drafting, Result overdue on
+ *  Submitted and waiting. Combinable, kept in the address as repeated ?quick=. */
+export type ProposalQuick = "closing" | "your-turn" | "overdue";
+
+export const PROPOSAL_QUICK_LABELS: Record<ProposalQuick, string> = {
+  closing: "Closing in 14 days",
+  "your-turn": "Your turn",
+  overdue: "Result overdue",
+};
+
+export const PROPOSAL_QUICK: Record<ProposalView, ProposalQuick[]> = {
+  "to-draft": ["closing"],
+  drafting: ["closing", "your-turn"],
+  submitted: ["overdue"],
+  results: [],
+};
+
+/** The quick filters in the address that this view offers, in its order, once each. */
+export function pickProposalQuick(raw: string | string[] | undefined, view: ProposalView): ProposalQuick[] {
+  const asked = (Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).map((value) => value.trim());
+  return PROPOSAL_QUICK[view].filter((quick) => asked.includes(quick));
+}
+
+/** Open and due within CLOSING_DAYS: what Closing in 14 days keeps. */
+function closingSoon(row: ProposalCall): boolean {
+  return row.days_left !== null && row.days_left >= 0 && row.days_left <= CLOSING_DAYS && !flaggedClosed(row.extra);
+}
+
+/** A draft whose current step waits on its owner, who is the viewer (one of `names`): WV16's "your turn". */
+function yourTurn(row: ProposalCall, names: readonly string[]): boolean {
+  return row.step_state === "ready" && row.owner !== null && names.includes(row.owner);
+}
+
+/** The rows every quick filter in force keeps, in their order. */
+export function withQuick(rows: ProposalCall[], quick: readonly ProposalQuick[], at: { today: string; names: readonly string[] }): ProposalCall[] {
+  return rows.filter((row) => quick.every((q) => (q === "closing" ? closingSoon(row) : q === "your-turn" ? yourTurn(row, at.names)
+    : resultExpected(row, at.today).overdue)));
+}
+
+/** How many of these drafts wait on the viewer: Drafting's card line. */
+export function yourTurnCount(rows: ProposalCall[], names: readonly string[]): number {
+  return rows.filter((row) => yourTurn(row, names)).length;
 }
 
 // ------------------------------------------------------------------------- Start the draft

@@ -1304,6 +1304,128 @@ input[type="checkbox"]:disabled {
   outline-offset: -2px;
 }
 
+/* Top 10's call types as the row's switch (sitewide v2, CV2): each with its count. */
+.segmented .seg-count {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font: 600 12px/1 var(--font-label);
+}
+
+/* ------------------------------------------------------------------ the filter area (sitewide v2, SV4)
+   One row: the menus, the switch, a 1 px divider, the quick filters as pills with their counts (pressed: white fill),
+   then the count and Table settings; under it, while filters are on, a chip for each with its x, and Clear all. */
+.filter-area {
+  margin: 0 0 12px;
+}
+
+.filter-area > .filter-bar {
+  margin: 0;
+}
+
+.bar-divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 2px;
+  background: var(--line);
+}
+
+.quick-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: #DADADA;
+  font: 400 13.5px/1 var(--font-body);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color var(--transition), background-color var(--transition);
+}
+
+.quick:hover {
+  border-color: var(--line-hover);
+  color: var(--ink);
+}
+
+.quick-count {
+  color: var(--ink-3);
+  font: 600 12px/1 var(--font-label);
+}
+
+.quick[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+.quick[aria-pressed="true"] .quick-count {
+  color: var(--line-strong);
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+
+.filter-chips-label {
+  color: var(--ink-3);
+  font: var(--type-small);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 10px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  color: var(--ink);
+  font: 400 13px/1 var(--font-body);
+}
+
+.chip-kind {
+  color: var(--ink-3);
+}
+
+.chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 3px;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.chip-remove:hover {
+  background: #3A3A3A;
+  color: var(--ink);
+}
+
+.chip-clear {
+  color: var(--ink);
+  font: var(--type-small);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* ------------------------------------------------------------------ settings dialog */
 
 dialog.settings {
@@ -1950,6 +2072,7 @@ th .th-filter.active {
   border: 1px solid var(--tone-line);
   border-radius: var(--radius-card);
   font: var(--type-small);
+  scroll-margin-top: 12px;   /* scrolled into view when its row has left the list: clear of the edge, never a fraction past it */
 }
 
 .notice-word {

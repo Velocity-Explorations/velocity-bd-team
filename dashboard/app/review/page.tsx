@@ -16,18 +16,17 @@ import { asksReason, rowAnchor, yourVote } from "@/lib/decide";
 import { callDetails, deadlineNote } from "@/lib/details";
 import { detailSources } from "@/lib/description";
 import {
-  choiceLinks, filterHref, JUDGE_CHOICES, PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, sortChoices, sortLink, sortParams, stateParam,
-  type Params, type Sort,
+  filterHref, PAGE_SIZE, pageHref, pager, pickMany, pickPage, pickSort, pickState, sortChoices, sortLink, sortParams, stateParam, withoutFilter,
+  type Chip, type Params, type Sort,
 } from "@/lib/filters";
 import { formatDue, formatTime } from "@/lib/format";
 import { dayMonth } from "@/lib/home";
-import { pickJudgeFilter, verdictsFor, type JudgeFilter } from "@/lib/judges";
+import { verdictsFor, type JudgeFilter } from "@/lib/judges";
 import { aliasesFor, displayPerson } from "@/lib/people";
 import {
   countCalls,
   decisionsOn,
   draftsFor,
-  judgeAgreement,
   latestJudgments,
   portals,
   queueCounts,
@@ -41,7 +40,7 @@ import {
   hasFitScore,
 } from "@/lib/queries";
 import {
-  DEFAULT_TOP, groupCounts, HOW_THE_RANK_IS_BUILT, pickGroup, pickTop, poolCounts, RANK_TABS, rankSummary, topRanked,
+  DEFAULT_TOP, groupCounts, HOW_THE_RANK_IS_BUILT, pickGroup, pickTop, poolCounts, RANK_TABS, rankPool, rankSummary, topRanked, withRankQuick,
 } from "@/lib/ranking";
 import { votesByCall } from "@/lib/scoreboard";
 import { defaultsRedirect, drafting, labeler, timeZone } from "@/lib/me";
@@ -50,7 +49,10 @@ import { hiddenColumns, queueMode } from "@/lib/settings";
 import { tagsByCall } from "@/lib/tags";
 import { firstParam, notesByPerson, votedHref } from "@/lib/text";
 import { pickAllowed } from "@/lib/values";
-import { callViewCards, DUE_SOON_DAYS, NEW_DAYS, pickCallView, pressedCard, viewJudges, VIEW_LABELS, type CallView } from "@/lib/views";
+import {
+  callViewCards, DUE_SOON_DAYS, NEW_DAYS, pickCallView, pickQuick, QUICK_LABELS, quickJudges, quickPills, VIEW_LABELS, VIEW_QUICK, type CallView,
+  type QuickFilter,
+} from "@/lib/views";
 import { allowlist, currentViewer } from "@/lib/viewer";
 
 export const dynamic = "force-dynamic";
@@ -58,8 +60,8 @@ export const metadata: Metadata = { title: "Needs review" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-/** A view's own first sort: Due soon closing soonest first; the rest newest first. */
-const VIEW_SORTS: Partial<Record<CallView, Sort>> = { "due-soon": { key: "due", dir: "asc" } };
+/** With Due soon on, closing soonest first, as the Due soon view did. */
+const DUE_SORT: Sort = { key: "due", dir: "asc" };
 
 const VERDICT_CHOICES = [
   { value: "", label: "Yes and maybe" },
@@ -75,22 +77,14 @@ function emptyTitle(view: CallView, filtered: boolean, perPerson: boolean): stri
       return "Nobody is holding a call as unsure.";
     case "top10":
       return "Nothing to rank yet.";
-    case "due-soon":
-      return `Nothing waiting closes in the next ${DUE_SOON_DAYS} days.`;
-    case "judges-agree":
-      return "No waiting call where Claude and Grok agree.";
-    case "judges-disagree":
-      return "No waiting call where Claude and Grok disagree.";
-    case "new":
-      return "Nothing new this week.";
     default:
       return perPerson ? "Nothing waiting for you." : "Nothing waiting for a decision.";
   }
 }
 
 /**
- * Needs review and its views (PRO-570, PRO-571, PRO-572): the calls waiting for the viewer, narrowed to Due soon, Judges
- * agree or disagree, or New this week. Top 10 is the live ranking by fit score (Shaun's round, RK1 to RK6, PRO-894),
+ * Needs review and Unsure (PRO-570, PRO-571, PRO-572): the calls waiting for the viewer, and those held for the team;
+ * since sitewide v2 (SV4, CV1) Due soon, New this week, Judges agree and Judges disagree are quick filters on both. Top 10 is the live ranking by fit score (Shaun's round, RK1 to RK6, PRO-894),
  * with its own tabs, table and cards; the Monday brief and /brief keep the brief's frozen ten.
  */
 export default async function NeedsReviewPage({ searchParams }: { searchParams: SearchParams }) {
@@ -100,17 +94,19 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
   if (withDefaults) redirect(withDefaults);
   const voted = firstParam(sp.voted, 300);   // the call just voted on, for the notice's link
   const view = pickCallView(sp.view);
+  const quick = pickQuick(sp.quick, VIEW_QUICK[view]);
   const scored = await hasFitScore();
-  const viewSort: Sort | undefined = view === "needs-review" && scored ? { key: "fit", dir: "desc" } : VIEW_SORTS[view];   // best fit first (David, 6 Nov)
+  const viewSort: Sort | undefined = quick.includes("due-soon") ? DUE_SORT
+    : view === "needs-review" && scored ? { key: "fit", dir: "desc" } : undefined;   // best fit first (David, 6 Nov)
   const [portalList, tagChoices, top] = await Promise.all([portals(), tagOptions(), topTenIds()]);
-  const asked = pickJudgeFilter(sp.judges);
   const filters = {
     view,
     ids: top.ids,
     portals: pickMany(sp.portal, portalList.map((p) => p.name)),
     state: pickState(sp.state, sp.open),
     sort: pickSort(sp.sort, sp.dir, scored ? ["fit", "seen", "due", "title", "verdict"] : ["seen", "due", "title", "verdict"], viewSort),
-    judges: viewJudges(view, asked) as JudgeFilter,
+    judges: quickJudges(quick) as JudgeFilter,
+    quick,
     verdict: pickAllowed(sp.verdict, ["yes", "maybe"] as const),
     tier: pickAllowed(sp.tier, ["tight", "broad"] as const),
     tag: pickAllowed(sp.tag, tagChoices.map((t) => t.name)),
@@ -120,7 +116,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
   };
   // The view as link params: every bar control, header and decision keeps the rest of it.
   const columnParams: Params = {
-    judges: view === "judges-agree" || view === "judges-disagree" ? "" : filters.judges,
+    quick,
     verdict: filters.verdict,
     tier: filters.tier,
     q: filters.q,
@@ -140,65 +136,77 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
   const tz = await timeZone();
 
   /** Calls' view cards: the Top 10 card counts the live ranking's first ten proposals and names its pool (RK3). */
-  const cardsOf = (input: { counts: Awaited<ReturnType<typeof queueCounts>>; total: number; perPerson: boolean; groups: ReturnType<typeof groupCounts>;
-    agreement: Awaited<ReturnType<typeof judgeAgreement>>; pressed: ReturnType<typeof pressedCard> }) =>
+  const cardsOf = (input: { counts: Awaited<ReturnType<typeof queueCounts>>; total: number; perPerson: boolean; groups: ReturnType<typeof groupCounts> }) =>
     callViewCards({
-      current: input.pressed,
+      current: view,
       params: barParams,
       counts: {
         "needs-review": input.counts.waiting,
         unsure: input.counts.unsure,
         top10: Math.min(DEFAULT_TOP, input.groups.proposals),
-        "due-soon": input.counts.dueSoon,
-        "judges-agree": input.counts.agree,
-        "judges-disagree": input.counts.disagree,
-        new: input.counts.fresh,
         all: input.total,
       },
       perPerson: input.perPerson,
-      dueBy: dayMonth(new Date(now + DUE_SOON_DAYS * 24 * 3600 * 1000), tz),
-      newSince: dayMonth(new Date(now - NEW_DAYS * 24 * 3600 * 1000), tz),
       pool: input.groups.all,
-      agree: input.agreement,
     });
+  /** The filters in force as chips (SV4): each with the view's address without it. */
+  const chipsFor = (base: string, at: Params): Chip[] => [
+    ...filters.portals.map((p) => ({ kind: "Portal", value: p, href: withoutFilter(base, at, "portal", p) })),
+    ...(filters.tag ? [{ kind: "Tag", value: filters.tag, href: withoutFilter(base, at, "tag") }] : []),
+    ...(filters.state !== "open" && view !== "top10" ? [{ kind: "Calls", value: filters.state, href: withoutFilter(base, at, "state") }] : []),
+    ...(filters.verdict ? [{ kind: "Verdict", value: filters.verdict, href: withoutFilter(base, at, "verdict") }] : []),
+    ...(filters.tier ? [{ kind: "Tier", value: filters.tier, href: withoutFilter(base, at, "tier") }] : []),
+    ...quick.map((q) => ({ kind: "Quick filter", value: QUICK_LABELS[q], href: withoutFilter(base, at, "quick", q) })),
+    ...(filters.q ? [{ kind: "Search", value: filters.q, href: withoutFilter(base, at, "q") }] : []),
+    ...(filters.desc ? [{ kind: "Description", value: filters.desc, href: withoutFilter(base, at, "desc") }] : []),
+    ...(filters.why ? [{ kind: "AI reason", value: filters.why, href: withoutFilter(base, at, "why") }] : []),
+  ];
   const flash = <Flash notice={firstParam(sp.notice, 300)} error={firstParam(sp.error, 300)} link={voted ? { href: votedHref(voted), label: "See everyone's votes on All calls" } : null} />;
 
   if (view === "top10") {
     // Calls, Top 10: the live ranking (RK1 to RK6). The pool holds open calls only, so the bar has no Open or closed.
-    const [counts, total, agreement, candidates] = await Promise.all([
+    const [counts, total, candidates] = await Promise.all([
       queueCounts(filters, waitingFor),
       countCalls(filters),
-      judgeAgreement(),
       rankingCandidates({ portals: filters.portals, tag: filters.tag }),
     ]);
     const tab = pickGroup(firstParam(sp.group, 20));
     const topN = pickTop(firstParam(sp.top, 4));
-    const groups = groupCounts(candidates);
-    const shown = topRanked(candidates, tab, topN);
+    const at = { soonDays: DUE_SOON_DAYS, since: new Date(now - NEW_DAYS * 24 * 3600 * 1000).toISOString() };
+    const quickPool = withRankQuick(candidates, quick, at);   // the quick filters narrow the ranking (CV2)
+    const groups = groupCounts(quickPool);
+    const shown = topRanked(quickPool, tab, topN);
     const pool = poolCounts(candidates, new Date(now - NEW_DAYS * 24 * 3600 * 1000).toISOString());   // New this week's window
     const feedbackFrom = viewer ? await rankFeedbackFrom(viewer, shown.map((r) => r.id)) : new Set<string>();
     const rankParams: Params = {
-      view: "top10", portal: filters.portals, tag: filters.tag, group: tab === "proposals" ? "" : tab, top: topN === DEFAULT_TOP ? "" : String(topN),
+      view: "top10", portal: filters.portals, tag: filters.tag, group: tab === "proposals" ? "" : tab, top: topN === DEFAULT_TOP ? "" : String(topN), quick,
     };
     const here = filterHref("/review", rankParams);
     const feedbackOpen = firstParam(sp.feedback, 300);
-    const filtered = filters.portals.length > 0 || Boolean(filters.tag);
+    const chips = chipsFor("/review", rankParams);
+    const filtered = chips.length > 0;
+    const clearTop = filterHref("/review", { view: "top10", group: rankParams.group, top: rankParams.top });
     const kept: [string, string][] = [["view", "top10"], ...(tab === "proposals" ? [] : [["group", tab] as [string, string]]),
-      ...filters.portals.map((p) => ["portal", p] as [string, string]), ...(filters.tag ? [["tag", filters.tag] as [string, string]] : [])];
+      ...filters.portals.map((p) => ["portal", p] as [string, string]), ...(filters.tag ? [["tag", filters.tag] as [string, string]] : []),
+      ...quick.map((q) => ["quick", q] as [string, string])];
+    const pills = quickPills("/review", rankParams, quick, VIEW_QUICK.top10,
+      Object.fromEntries(VIEW_QUICK.top10.map((q) => [q, rankPool(withRankQuick(candidates, [q], at), tab).length])) as Partial<Record<QuickFilter, number>>);
+    const kinds = (
+      <nav className="segmented" aria-label="Call type">
+        {RANK_TABS.map((t) => (
+          <a key={t.key} href={filterHref("/review", { ...rankParams, group: t.key === "proposals" ? "" : t.key })}
+            className={t.key === tab ? "active" : undefined} aria-current={t.key === tab ? "page" : undefined}>
+            <span className="seg-name">{t.label}</span>
+            <span className="seg-count">{groups[t.key]}</span>
+          </a>
+        ))}
+      </nav>
+    );
     return (
       <Shell section="calls">
         <h1 className="sr-only">{VIEW_LABELS[view]}</h1>
-        <ViewCards label="Calls views" cards={cardsOf({ counts, total, perPerson: waitingFor !== null, groups, agreement, pressed: "top10" })} />
+        <ViewCards label="Calls views" cards={cardsOf({ counts, total, perPerson: waitingFor !== null, groups: groupCounts(candidates) })} />
         {flash}
-        <nav className="top-tabs rank-tabs" aria-label="Call type">
-          {RANK_TABS.map((t) => (
-            <a key={t.key} className="top-tab" href={filterHref("/review", { ...rankParams, group: t.key === "proposals" ? "" : t.key })}
-              aria-current={t.key === tab ? "page" : undefined}>
-              <span className="top-tab-name">{t.label}</span>
-              <span className="top-tab-count">{groups[t.key]}</span>
-            </a>
-          ))}
-        </nav>
         <p className="top-note muted">
           Ranked across every open call nobody has decided, carried over and new. One fit score per call. A call drops off 7 days before it closes.
           <InfoTip label="How the rank is built" text={HOW_THE_RANK_IS_BUILT.map((line) => `\u2022 ${line}`).join("\n")} />
@@ -211,12 +219,13 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
           tags={tagChoices}
           tag={filters.tag}
           state="open"
-          states={false}
-          filtered={filtered}
-          clearHref={filterHref("/review", { view: "top10", group: rankParams.group, top: rankParams.top })}
+          controls={<ShowTop action="/review" kept={kept} top={topN} />}
+          switcher={kinds}
+          quick={pills}
+          chips={chips}
+          clearHref={clearTop}
           summary={rankSummary(shown.length, groups[tab], tab)}
           settings={false}
-          extra={<ShowTop action="/review" kept={kept} top={topN} />}
         />
         <section>
           {shown.length === 0 ? (
@@ -224,7 +233,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
               <p className="title">{emptyTitle(view, filtered, false)}</p>
               <p className="muted">
                 The ranking holds open calls with a fit score that nobody has decided, more than 7 days from their deadline.{" "}
-                {filtered ? <a href={filterHref("/review", { view: "top10" })}>Clear filters</a> : <>New calls join it after each scan.</>}
+                {filtered ? <a href={clearTop}>Clear all</a> : <>New calls join it after each scan.</>}
               </p>
             </div>
           ) : (
@@ -260,12 +269,11 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
   const page = pickPage(sp.page);
   const limits = { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE };
   const onPage = await queuePage(filters, waitingFor, limits);   // the per-row reads run beside the rows, not after them
-  const [queue, counts, total, candidates, agreement, judged, decisions, tagRows, drafts, { readiness }] = await Promise.all([
+  const [queue, counts, total, candidates, judged, decisions, tagRows, drafts, { readiness }] = await Promise.all([
     reviewQueue(filters, waitingFor, limits),
     queueCounts(filters, waitingFor),
     countCalls(filters),
     rankingCandidates({ portals: filters.portals, tag: filters.tag }),
-    judgeAgreement(),
     latestJudgments(onPage),
     decisionsOn(onPage),
     tagsOn(onPage),
@@ -285,18 +293,19 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
   const nameOf = (by: string | null) => label(displayPerson(by, users));
   const show = shows(await hiddenColumns(), "queue");   // the columns chosen in Table settings
   const returnTo = pageHref("/review", params, page);   // a decision comes back to this page
-  const filtered = Object.values({ ...barParams, ...columnParams }).some((value) => value.length > 0);
-  const order = sp.sort !== undefined ? "" : view === "due-soon" ? ", closing soonest first" : viewSort?.key === "fit" ? ", best fit first" : ", newest first";
+  const chips = chipsFor("/review", params);
+  const filtered = chips.length > 0;
+  const order = sp.sort !== undefined ? "" : quick.includes("due-soon") ? ", closing soonest first" : viewSort?.key === "fit" ? ", best fit first" : ", newest first";
   const viewHome = view === "needs-review" ? "/review" : `/review?view=${view}`;
-  const keywords = Boolean(filters.q || filters.desc || filters.why);
-  const pressed = keywords ? null : pressedCard(view, { judges: columnParams.judges as string, verdict: filters.verdict, tier: filters.tier });
+  const quickCounts = view === "unsure" ? counts.held
+    : { "due-soon": counts.dueSoon, new: counts.fresh, "judges-agree": counts.agree, "judges-disagree": counts.disagree };
   const colSpan = 2 + ["votes", "description", "reason", "due", "seen"].filter((key) => show(key)).length;
   const search = (name: "q" | "desc" | "why", placeholder: string) => ({ action: "/review", name, value: filters[name], params, placeholder });
 
   return (
     <Shell section="calls">
       <h1 className="sr-only">{VIEW_LABELS[view]}</h1>
-      <ViewCards label="Calls views" cards={cardsOf({ counts, total, perPerson, groups: groupCounts(candidates), agreement, pressed })} />
+      <ViewCards label="Calls views" cards={cardsOf({ counts, total, perPerson, groups: groupCounts(candidates) })} />
 
       {flash}
 
@@ -308,7 +317,9 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
         tags={tagChoices}
         tag={filters.tag}
         state={filters.state}
-        filtered={filtered}
+        menus={[{ label: "Verdict", param: "verdict", choices: VERDICT_CHOICES, value: filters.verdict }]}
+        quick={quickPills("/review", params, quick, VIEW_QUICK[view], quickCounts)}
+        chips={chips}
         clearHref={viewHome}
         summary={`${pages.pages > 1 ? `${pages.from} to ${pages.to} of ${pages.total} calls` : `${pages.total} ${pages.total === 1 ? "call" : "calls"}`}${order}`}
       />
@@ -324,7 +335,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
                   {perPerson
                     ? "A call leaves your list when you decide it and stays on everyone else's until they do."
                     : "Deciding takes a call off this list."}</>}{" "}
-              {filtered ? <a href={viewHome}>Clear filters</a> : <>Change a call&apos;s decision on <a href="/calls">All calls</a>.</>}
+              {filtered ? <a href={viewHome}>Clear all</a> : <>Change a call&apos;s decision on <a href="/calls">All calls</a>.</>}
             </p>
           </div>
         ) : (
@@ -347,13 +358,6 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
                       sort={sortLink("/review", params, filters.sort, "verdict", viewSort)}
                       menu={{
                         sorts: [...(scored ? sortChoices("/review", params, filters.sort, "fit", viewSort) : []), ...sortChoices("/review", params, filters.sort, "verdict", viewSort)],
-                        active: Boolean(filters.verdict || columnParams.judges),
-                        groups: [
-                          { title: "Claude's verdict", items: choiceLinks("/review", params, "verdict", VERDICT_CHOICES, filters.verdict) },
-                          ...(view === "judges-agree" || view === "judges-disagree"
-                            ? []
-                            : [{ title: "Judges", items: choiceLinks("/review", params, "judges", JUDGE_CHOICES, filters.judges) }]),
-                        ],
                         hide: { page: "queue", key: "votes" },
                       }}
                     />

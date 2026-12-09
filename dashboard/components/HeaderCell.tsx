@@ -37,10 +37,10 @@ export function Kept({ params, except }: { params: Params; except: string }) {
   );
 }
 
-/** What a header's menu holds (PRO-572): the column's sorts, its filters, its keyword search, Hide column. */
+/** What a header's menu holds (PRO-572; sitewide v2, SV4): the column's sorts, its keyword search, Hide column. Filters
+ *  live in the row above the table. */
 export type HeaderMenu = {
   sorts?: MenuItem[];
-  groups?: MenuGroup[];
   active?: boolean;
   search?: { action: string; name: string; value: string; params: Params; placeholder: string };
   hide?: { page: TablePage; key: string };
@@ -77,7 +77,6 @@ export function HeaderCell({ label, sort, menu, className, tableSettings = true 
           </summary>
           <div className="menu-body">
             {menu?.sorts?.length ? <MenuLinks groups={[{ title: "Sort", items: menu.sorts }]} /> : null}
-            {menu?.groups?.length ? <MenuLinks groups={menu.groups} /> : null}
             {menu?.search ? (
               <form action={menu.search.action} className="menu-group menu-search">
                 <Kept params={menu.search.params} except={menu.search.name} />
