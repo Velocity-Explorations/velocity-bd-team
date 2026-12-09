@@ -287,8 +287,9 @@ def generate(prompt: str, system: str = "", model: str | None = None, max_tokens
              on_usage: Callable[[Usage], None] | None = None, client: Any = None, prefix: str = "",
              effort: str | None = None) -> str:
     """The model's answer to one prompt, streamed. Raises PhaseError or DraftCancelled. A prefix, Velocity's facts
-    in the worker, goes first and the same in every call, marked for Claude's prompt cache: a call within five
-    minutes of the last one that sent it reads it at a twentieth of the input price."""
+    in the worker, goes first and the same in every call, marked for Claude's prompt cache for an hour: a call that
+    starts within the hour of the last one that sent it reads it at a twentieth of the input price. Five minutes,
+    the default, runs out before the next step starts at max effort (PRO-966)."""
     label = phase_label or "generating"
     model = model or writer_model()
     effort = effort if effort in EFFORTS else writer_effort()
@@ -311,7 +312,7 @@ def generate(prompt: str, system: str = "", model: str | None = None, max_tokens
     if betas:
         kwargs["betas"] = betas
     if prefix:
-        kwargs["system"] = [{"type": "text", "text": prefix, "cache_control": {"type": "ephemeral"}},
+        kwargs["system"] = [{"type": "text", "text": prefix, "cache_control": {"type": "ephemeral", "ttl": "1h"}},
                             *([{"type": "text", "text": system}] if system else [])]
     elif system:
         kwargs["system"] = system

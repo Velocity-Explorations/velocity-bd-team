@@ -14,7 +14,15 @@ def usage(model: str, i: int = 0, o: int = 0, cache_read: int = 0, cache_write: 
 def test_sonnet_5_5_costs_two_dollars_in_and_ten_out_per_million_tokens() -> None:
     assert costs.cost_of(usage("claude-sonnet-5-5", i=1_000_000)) == pytest.approx(2.0)
     assert costs.cost_of(usage("claude-sonnet-5-5", o=1_000_000)) == pytest.approx(10.0)
-    assert costs.cost_of(usage("claude-sonnet-5-5", cache_read=1_000_000, cache_write=1_000_000)) == pytest.approx(0.10 + 2.50)
+    assert costs.cost_of(usage("claude-sonnet-5-5", cache_read=1_000_000, cache_write=1_000_000)) == pytest.approx(0.10 + 4.0)
+
+
+def test_cache_writes_cost_the_one_hour_rate_twice_the_input_price() -> None:
+    """The Writer caches the facts for an hour (PRO-966), and a one-hour write costs twice the input price."""
+    claude = [p for m, p in costs.PRICES.items() if m.startswith("claude-")]
+    claude += [p for m, (_, p) in costs.LONG_PRICES.items() if m.startswith("claude-")]
+    assert claude and all(p.cache_write == pytest.approx(2 * p.input) for p in claude)
+    assert costs.cost_of(usage("claude-opus-5-5", cache_write=36_000)) == pytest.approx(36_000 * 8.0 / 1e6)
 
 
 def test_the_drafting_models_are_priced() -> None:
@@ -41,3 +49,6 @@ def test_haiku_5_5_prompts_over_100k_tokens_cost_more() -> None:
 
 def test_a_model_without_a_price_counts_as_the_dearest() -> None:
     assert costs.cost_of(usage("claude-unknown-9", i=1_000_000, o=1_000_000)) == pytest.approx(10.0 + 50.0)
+    listed = [*costs.PRICES.values(), *(p for _, p in costs.LONG_PRICES.values())]
+    for kind in costs.Price._fields:
+        assert getattr(costs.UNKNOWN, kind) == max(getattr(p, kind) for p in listed)
