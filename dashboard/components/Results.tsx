@@ -2,7 +2,8 @@ import { HeaderCell } from "@/components/HeaderCell";
 import { PortalLogo } from "@/components/PortalLogo";
 import { localDay } from "@/lib/format";
 import {
-  dayOf, percent, pursuitResult, registerResult, resultTone, withoutFiled, type Measures, type Quarter, type Submission,
+  dayOf, percent, pursuitResult, registerPortal, registerResult, registerType, resultTone, withoutFiled, type Measures, type Quarter,
+  type Submission,
 } from "@/lib/outcomes";
 import { resultExpected, sortIntoViews, type ProposalCall } from "@/lib/proposals";
 import type { ProposalRow, WinRate } from "@/lib/queries";
@@ -29,7 +30,8 @@ export function listSubmissions(rows: ProposalCall[], register: ProposalRow[], t
       };
     }),
     ...withoutFiled(register, here.map((r) => r.submission_id)).map((p) => ({
-      key: p.submission_id, title: p.title || p.submission_id, portal: p.portal, type: p.type, submitted: dayOf(p.submitted_date),
+      key: p.submission_id, title: p.title || p.submission_id, portal: registerPortal(p.portal), type: registerType(p.type),
+      submitted: dayOf(p.submitted_date),
       result: registerResult({ outcome: p.outcome, submitted: dayOf(p.submitted_date) }, day), source: "register" as const, reg: p,
     })),
   ];
@@ -81,7 +83,7 @@ export function WinRates({ all, rates }: { all: { label: string; won: number; de
         <table className="win-rates">
           <tbody>
             {row("all", all.label, all.won, all.decided)}
-            {shown.map((r) => row(r.portal ?? "none", r.portal ?? "no portal", r.won, r.decided))}
+            {shown.map((r) => row(r.portal ?? "none", registerPortal(r.portal) ?? "no portal", r.won, r.decided))}
           </tbody>
         </table>
         {left ? <p className="muted win-rates-note">{left} {left === 1 ? "portal" : "portals"} with nothing decided left out.</p> : null}
@@ -200,7 +202,7 @@ export function ResultsTable({ rows, sort }: { rows: Listed[]; sort: { href: str
                   </div>
                 </div>
               </td>
-              <td>{s.type ? <span className="tag type">{s.type}</span> : null}</td>
+              <td className="type">{s.type ? <span className="tag type">{s.type}</span> : null}</td>
               <td className="when">{s.submitted ?? <span className="muted">no date</span>}</td>
               <td className="result">
                 <span className={`state-word tone-${resultTone(s.result)}`}>{s.result}</span>

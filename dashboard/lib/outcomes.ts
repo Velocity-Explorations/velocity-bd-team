@@ -219,3 +219,44 @@ export function submittedLine(rows: Pick<Submission, "submitted" | "result">[], 
     : period === "90d" ? " in the last 90 days" : " in the last 12 months";
   return `${count} submitted${when}.`;
 }
+
+/** The Proposal Register's portal codes (library/register.py PORTALS) as Calls names the portals (PRO-952). */
+export const REGISTER_PORTALS: Record<string, string> = {
+  "vulcan-sof": "Vulcan SOF", "ssc-front-door": "SSC Front Door", "sam-gov": "SAM.gov", nstxl: "NSTXL", diu: "DIU", afwerx: "AFWERX",
+  iarpa: "IARPA", "space-force": "Space Force", "doe-sbir": "DOE SBIR", "bidnet-co": "BidNet Colorado", "bidnet-fl": "BidNet Florida",
+  dsip: "DSIP", apfit: "APFIT", xtech: "xTech", antx: "ANTX", tencap: "TENCAP", sofwerx: "SOFWERX", sparx: "SPARX",
+  "nasa-sbir": "NASA SBIR", "dhs-sbir": "DHS SBIR", piee: "PIEE", tacfi: "TACFI", other: "Other",
+};
+
+/** The Register's type codes (library/register.py TYPES) in words (PRO-952). */
+export const REGISTER_TYPES: Record<string, string> = {
+  sbir_1: "SBIR Phase I", sbir_2: "SBIR Phase II", sbir_3: "SBIR Phase III", sttr: "STTR", rfi: "RFI", white_paper: "White paper",
+  baa: "BAA", pitch: "Pitch", rfp: "RFP", ota: "OTA", exercise: "Exercise", commercial: "Commercial", other: "Other",
+};
+
+/** A Register row's portal as Calls names it; a name, or a code the list lacks, stays as it is. */
+export function registerPortal(code: string | null | undefined): string | null {
+  return code ? REGISTER_PORTALS[code] ?? code : null;
+}
+
+/** A Register row's type in words; anything else stays as it is. */
+export function registerType(code: string | null | undefined): string | null {
+  return code ? REGISTER_TYPES[code] ?? code : null;
+}
+
+/** A portal's name back to the Register's code, for the Portals filter; a name with no code stays as it is. */
+export function registerSlug(name: string): string {
+  return Object.entries(REGISTER_PORTALS).find(([, shown]) => shown === name)?.[0] ?? name;
+}
+
+/** Results lists decided submissions (PV6): not one still waiting, and not a Register row that was never submitted. */
+export function isDecided(word: ResultWord): boolean {
+  return word !== "waiting" && word !== "not submitted";
+}
+
+/** A Register submission waiting on a result (PRO-952): expected 90 days after it went in, and how long it has waited. */
+export function registerWaiting(submitted: string | null, today: string): { expected: string | null; days: number | null } {
+  if (!submitted) return { expected: null, days: null };
+  const expected = new Date(Date.parse(`${submitted}T00:00:00Z`) + NO_ANSWER_DAYS * 86_400_000).toISOString().slice(0, 10);
+  return { expected, days: daysBetween(submitted, today) };
+}

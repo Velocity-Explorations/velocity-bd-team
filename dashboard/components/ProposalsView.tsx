@@ -15,8 +15,7 @@ import { formatDue, formatTime, localDay } from "@/lib/format";
 import { draftTurn, homeStepLine } from "@/lib/home";
 import { drafting, labeler, timeZone } from "@/lib/me";
 import {
-  byResult, HOW_COUNTED, inPeriod, measures, periodChoices, periodStart, pickPeriod, pickResult, quarters, RESULT_FILTERS, resultCounts,
-  sortSubmissions,
+  byResult, HOW_COUNTED, inPeriod, measures, periodChoices, periodStart, pickPeriod, pickResult, quarters, RESULT_FILTERS, resultCounts, sortSubmissions, isDecided, registerSlug, registerWaiting,
 } from "@/lib/outcomes";
 import { stepProgress } from "@/lib/progress";
 import { aliasesFor, displayPerson } from "@/lib/people";
@@ -128,7 +127,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const dir = sp.dir === "asc" || sp.dir === "desc" ? sp.dir : key.first;
   const [rows, register, rates, tz, label, { readiness }, viewer] = await Promise.all([
     proposalCalls(bar),
-    listProposals(bar.portals),
+    listProposals([...new Set([...bar.portals, ...bar.portals.map(registerSlug)])]),   // the Register keeps portal codes (PRO-952)
     winRateByPortal(),
     timeZone(),
     labeler(),
@@ -144,6 +143,12 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const today = now.toISOString().slice(0, 10);
   // Overdue results come first in Submitted and waiting (P4); a reversed sort is by waiting alone. Quick filters narrow it.
   const at = { today, names };
+  // Results (OC1, OC2): every submission once, recorded here or in the Register, by the day it went in in the team's zone.
+  const day = localDay(now.toISOString(), tz);
+  const submissions = listSubmissions(rows, register, tz, day);
+  // A filed draft whose Register row records its result is decided, so it leaves Submitted and waiting for Results (PRO-952).
+  const settled = new Set(submissions.filter((s) => s.source === "here" && s.reg?.outcome && isDecided(s.result)).map((s) => s.key));
+  views.submitted = views.submitted.filter((r) => !settled.has(r.id));
   const ordered = view === "submitted" ? overdueFirst(views.submitted, today) : views[view];
   const listed = withQuick(dir === key.first ? ordered : [...views[view]].reverse(), quick, at);
   // Drafting's running steps, for their percent (PV4, as Home's Drafting card reads them).
@@ -156,9 +161,6 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const startCall = startId && !listed.some((r) => r.id === startId)
     ? rows.find((r) => r.id === startId && r.human_status === "pursue" && r.pursuit_id === null && !draftBlock(r))
     : undefined;
-  // Results (OC1, OC2): every submission once, recorded here or in the Register, by the day it went in in the team's zone.
-  const day = localDay(now.toISOString(), tz);
-  const submissions = listSubmissions(rows, register, tz, day);
   const won = submissions.filter((s) => s.result === "won").length;    // all time, as the Results card and All portals read
   const lost = submissions.filter((s) => s.result === "lost").length;
   const noAnswer = submissions.filter((s) => s.result === "no answer").length;
@@ -166,7 +168,11 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
   const resultFilter = pickResult(firstParam(sp.result, 20));
   const start = periodStart(period, day);
   // PV6: Results lists decided submissions; waiting has its own view, Submitted and waiting.
-  const decided = submissions.filter((s) => s.result !== "waiting");
+  const decided = submissions.filter((s) => isDecided(s.result));   // and never a Register row that was not submitted (PRO-952)
+  // The Register's submissions still waiting on a result, listed under Submitted and waiting as Home counts them (PRO-952); the
+  // Tag filter cannot read them, and none is ever overdue (after 90 days they are no answer).
+  const registerWaitingRows = bar.tag ? [] : submissions.filter((s) => s.source === "register" && s.result === "waiting");
+  const waitingShown = view === "submitted" && quick.length === 0 ? registerWaitingRows : [];
   const inThePeriod = decided.filter((s) => inPeriod(s.submitted, start, day));
   const results = sortSubmissions(byResult(inThePeriod, resultFilter), dir);
   const drafts = draftsStarted(rows, tz);
@@ -196,7 +202,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
     href: filterHref(path, { ...params, quick: quick.includes(q) ? quick.filter((x) => x !== q) : PROPOSAL_QUICK[view].filter((x) => x === q || quick.includes(x)) }),
   }));
   const returnTo = filterHref(path, params);   // a stage, blocker or Stop comes back to this view
-  const shown = view === "results" ? results.length : listed.length;
+  const shown = view === "results" ? results.length : listed.length + waitingShown.length;
   const kept = Object.entries(params).filter(([name]) => name !== "period")
     .flatMap(([name, value]) => (typeof value === "string" ? [value] : [...value]).filter(Boolean).map((v): [string, string] => [name, v]));
   const counts = resultCounts(inThePeriod);
@@ -217,7 +223,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
           counts: {
             "to-draft": views["to-draft"].length,
             drafting: views.drafting.length,
-            submitted: views.submitted.length,
+            submitted: views.submitted.length + registerWaitingRows.length,
             results: decided.length,
           },
           yourTurn: yourTurnCount(views.drafting, names),
@@ -413,7 +419,29 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                       </td>
                     </tr>
                   );
-                })
+                }).concat(waitingShown.map((s) => {
+                  const wait = registerWaiting(s.submitted, day);
+                  return (
+                    <tr key={`register-${s.key}`} data-submission-id={s.key} className="register-row">
+                      <td className="call">
+                        {s.reg?.drive_link ? <a className="call-title" href={s.reg.drive_link} target="_blank" rel="noreferrer">{s.title}</a>
+                          : <span className="call-title">{s.title}</span>}
+                        <div className="meta details">
+                          <span>{s.portal ?? "no portal"}</span>
+                          <span className="tag">Proposal Register</span>
+                        </div>
+                      </td>
+                      <td className="submitted when">{s.submitted ?? <span className="muted">no date</span>}</td>
+                      <td className="expected">
+                        {wait.expected ? (
+                          <span className="tip" title="90 days after it went in; the Register records its result" tabIndex={0}>{wait.expected}</span>
+                        ) : <span className="muted">no date</span>}
+                        {wait.days !== null ? <div className="meta">{wait.days} {wait.days === 1 ? "day" : "days"} waiting</div> : null}
+                      </td>
+                      <td className="result"><span className="muted">recorded in the Proposal Register</span></td>
+                    </tr>
+                  );
+                }))
               ) : (
                 listed.map((r) => {
                   const block = draftBlock(r);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksReason, decideLabel, dueLine, NOT_RELEVANT_REASONS, noteSource, readChoice, reasonNote, rowAnchor, rowOutcome, yourVote } from "./decide.ts";
+import { asksReason, decideLabel, dueLine, dueSoon, NOT_RELEVANT_REASONS, noteSource, readChoice, reasonNote, rowAnchor, rowOutcome, yourVote } from "./decide.ts";
 
 const VOTES = [
   { person: "Shaun Jones", status: "pursue", decided_at: "2026-10-27T10:00:00Z" },
@@ -92,4 +92,13 @@ test("the Decide cell of the call a decision came back to says Saved, Already sa
   assert.equal(rowOutcome({ row: "other-call", notice: "Pursue: Other." }, id), null);   // only the call that was decided
   assert.equal(rowOutcome({ notice: "Pursue: Radar study." }, id), null);
   assert.equal(rowOutcome({ row: id }, id), null);
+});
+
+test("the due line is orange only within 7 days, as closing soon is everywhere else (SV1, PRO-952)", () => {
+  assert.equal(dueSoon(0), true);
+  assert.equal(dueSoon(7), true);
+  assert.equal(dueSoon(8), false);
+  assert.equal(dueSoon(14), false);
+  assert.equal(dueSoon(null), false);
+  assert.equal(dueSoon(-1), false);
 });

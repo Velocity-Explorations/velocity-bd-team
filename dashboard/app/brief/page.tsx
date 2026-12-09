@@ -12,7 +12,7 @@ import { displayPerson } from "@/lib/people";
 import { briefRows, briefWeeks, currentDecisions, hasTopRatings, ratedPickWeeks, topPickRatings, type CallDecision } from "@/lib/queries";
 import { labeler, timeZone } from "@/lib/me";
 import { firstParam } from "@/lib/text";
-import { PICK_LABELS, PICK_TONES, reviewWeeks, type Agreement, type ReviewWeek } from "@/lib/toppicks";
+import { couldRate, PICK_LABELS, PICK_TONES, reviewWeeks, type Agreement, type ReviewWeek } from "@/lib/toppicks";
 import { isDecision, STATUS_LABELS } from "@/lib/values";
 import { allowlist } from "@/lib/viewer";
 
@@ -65,7 +65,9 @@ function PickRatings({ review, rated, nameOf }: { review: ReviewWeek; rated: str
       </div>
       {review.summary.rated === 0 ? (
         <p className="muted">
-          Nobody rated this week&apos;s picks.
+          {couldRate(review.week)
+            ? "Nobody rated this week's picks."
+            : "Home stopped taking pick ratings on 2 Dec 2026, so nobody could rate this week's picks."}
           {others.length ? (
             <>
               {" "}Weeks with ratings:{" "}

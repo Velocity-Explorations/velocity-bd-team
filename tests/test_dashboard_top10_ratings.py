@@ -36,7 +36,8 @@ WEB = f"http://localhost:{WEB_PORT}"
 DB_URL = f"postgresql://postgres@127.0.0.1:{DB_PORT}/postgres"
 PEOPLE = "David Wood,Shaun Jones"
 WEEK, LAST_WEEK = "2026-11-16", "2026-11-09"
-NEWEST = "2026-11-23"   # a week nobody rated
+UNRATED = "2026-11-23"  # a week nobody rated
+NEWEST = "2026-12-07"   # after Home stopped taking ratings on 2 Dec 2026: nobody could
 
 FIRST = "pick-first"     # this week's #1
 SECOND = "pick-second"   # this week's #2, and last week's #1
@@ -104,8 +105,9 @@ def seed() -> None:
     lq.save_brief(WEEK, None, {"top": [{"id": FIRST, "title": "First pick call", "portal": "SAM.gov"},
                                        {"id": SECOND, "title": "Second pick call", "portal": "SAM.gov"}], "watch": [],
                                "ranked_by": "seeded"}, "tests")
-    lq.save_brief(NEWEST, None, {"top": [{"id": FIRST, "title": "First pick call", "portal": "SAM.gov"}], "watch": [],
-                                 "ranked_by": "seeded"}, "tests")
+    for week in (UNRATED, NEWEST):
+        lq.save_brief(week, None, {"top": [{"id": FIRST, "title": "First pick call", "portal": "SAM.gov"}], "watch": [],
+                                   "ranked_by": "seeded"}, "tests")
     for week, call_id, by, rating, comment, at in (
         (LAST_WEEK, SECOND, "Shaun Jones", "not_a_fit", "too broad", "2026-11-10T09:00:00Z"),
         (WEEK, FIRST, "David Wood", "good_pick", "fits our C2 work", "2026-11-17T09:00:00Z"),
@@ -191,9 +193,11 @@ def test_top_10_reviews_moved_to_the_newest_briefs_pick_ratings(browser: Any) ->
     assert page.url == f"{WEB}/brief#pick-ratings"
     section = page.locator("section#pick-ratings")
     expect(section.locator("h2")).to_have_text("Pick ratings")
-    expect(section).to_contain_text("Nobody rated this week's picks")
+    expect(section).to_contain_text("Home stopped taking pick ratings on 2 Dec 2026, so nobody could rate this week's picks")
     assert [a.get_attribute("href") for a in section.locator("a").all()] == [
         f"/brief?week={WEEK}#pick-ratings", f"/brief?week={LAST_WEEK}#pick-ratings"]
+    page.goto(f"{WEB}/brief?week={UNRATED}", wait_until="load", timeout=120_000)   # a week people could have rated
+    expect(page.locator("section#pick-ratings")).to_contain_text("Nobody rated this week's picks.")
 
 
 def test_each_briefs_pick_ratings_show_every_rating_and_whether_people_agree(browser: Any) -> None:
