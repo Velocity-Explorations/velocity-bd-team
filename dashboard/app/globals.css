@@ -2441,6 +2441,11 @@ a.call-title:hover svg {
   text-decoration: none;
 }
 
+/* A tag on the details line keeps its own border, with no dot inside it (Drafting's Drive folder tag, PRO-952). */
+.meta.details > .tag::before {
+  content: none;
+}
+
 .meta.badges {
   gap: 4px;
   margin-top: 6px;
@@ -2482,7 +2487,7 @@ td.description {
   font: var(--type-label);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--caution);
+  color: var(--ink-3);   /* Members only and Scanner summary say where the words come from, not a risk (SV1, PRO-952) */
 }
 
 td.due .days-left {
@@ -2914,9 +2919,14 @@ tr[id^="call-"] {
   scroll-margin-top: 16px;
 }
 
+/* Due in N days under needs your decision: grey, orange within 7 days as closing soon is everywhere (SV1, PRO-952). */
 .due-line {
   margin-top: 3px;
   font: 500 11.5px/1.3 var(--font-label);
+  color: var(--ink-3);
+}
+
+.due-line.soon {
   color: var(--caution);
 }
 
@@ -6908,7 +6918,7 @@ button[disabled] {
 .fit-focus-bar span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--ink-2);   /* a share, nothing to act on: grey (SV1, PRO-952) */
 }
 
 .fit-focus .meta {

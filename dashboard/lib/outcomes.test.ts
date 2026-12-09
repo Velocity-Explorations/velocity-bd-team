@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   byResult, dayOf, fiscalYear, HOW_COUNTED, inPeriod, measures, percent, periodChoices, periodStart, pickPeriod, pickResult, pursuitResult,
-  quarters, registerResult, resultCounts, resultTone, sortSubmissions, submittedLine, withoutFiled, type Submission,
+  isDecided, quarters, registerPortal, registerResult, registerSlug, registerType, registerWaiting, resultCounts, resultTone, sortSubmissions,
+  submittedLine, withoutFiled, type Submission,
 } from "./outcomes.ts";
 
 const TODAY = "2026-12-02";
@@ -147,4 +148,34 @@ test("Home's results card says how many went in during the period, leaving out r
 test("a result reads as a word: won in green, lost and no answer in grey, waiting in white (SV1)", () => {
   assert.deepEqual((["won", "lost", "no answer", "waiting", "no award", "withdrawn"] as const).map(resultTone),
     ["approve", "ink-2", "ink-3", "ink", "ink-3", "ink-3"]);
+});
+
+test("the Register's portal and type codes read as Calls names them, and back for the Portals filter (PRO-952)", () => {
+  assert.equal(registerPortal("dsip"), "DSIP");
+  assert.equal(registerPortal("sam-gov"), "SAM.gov");
+  assert.equal(registerPortal("vulcan-sof"), "Vulcan SOF");
+  assert.equal(registerPortal("dhs-sbir"), "DHS SBIR");
+  assert.equal(registerPortal("SAM.gov"), "SAM.gov");   // a name already
+  assert.equal(registerPortal(null), null);
+  assert.equal(registerType("sbir_1"), "SBIR Phase I");
+  assert.equal(registerType("sbir_2"), "SBIR Phase II");
+  assert.equal(registerType("white_paper"), "White paper");
+  assert.equal(registerType("Proposal"), "Proposal");
+  assert.equal(registerType(null), null);
+  assert.equal(registerSlug("DSIP"), "dsip");
+  assert.equal(registerSlug("SAM.gov"), "sam-gov");
+  assert.equal(registerSlug("Somewhere new"), "Somewhere new");
+});
+
+test("Results lists decided submissions only: not waiting, and not a Register row that was never submitted (PV6, PRO-952)", () => {
+  assert.equal(isDecided("won"), true);
+  assert.equal(isDecided("no answer"), true);
+  assert.equal(isDecided("withdrawn"), true);
+  assert.equal(isDecided("waiting"), false);
+  assert.equal(isDecided("not submitted"), false);
+});
+
+test("a Register submission waiting on a result is expected 90 days after it went in (PRO-952)", () => {
+  assert.deepEqual(registerWaiting("2026-11-19", "2026-12-09"), { expected: "2027-02-17", days: 20 });
+  assert.deepEqual(registerWaiting(null, "2026-12-09"), { expected: null, days: null });
 });

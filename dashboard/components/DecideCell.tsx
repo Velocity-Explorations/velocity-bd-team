@@ -3,7 +3,7 @@ import { decide } from "@/app/actions";
 import { StateWord } from "@/components/bits";
 import { CallNote } from "@/components/CallNote";
 import { DecideButton, DecideLabel, DecideOutcome } from "@/components/DecideControls";
-import { decideLabel, dueLine, NOT_RELEVANT_REASONS, type VoteLike } from "@/lib/decide";
+import { decideLabel, dueLine, dueSoon, NOT_RELEVANT_REASONS, type VoteLike } from "@/lib/decide";
 import { FIT_CHOICES } from "@/lib/fitreview";
 import { listingChoice } from "@/lib/listing";
 import { formatTime } from "@/lib/format";
@@ -76,7 +76,7 @@ export function DecideCell({ call, mode, viewer, yours, eligible, decidedBy, ret
       {mode !== "waiting" && waitingForYou ? (
         <div className="your-status">
           <span className="badge tone-grey">needs your decision</span>
-          {due ? <div className="due-line">{due}</div> : null}
+          {due ? <div className={dueSoon(call.days_left) ? "due-line soon" : "due-line"}>{due}</div> : null}
         </div>
       ) : null}
       <form action={decide} className="decide-form">

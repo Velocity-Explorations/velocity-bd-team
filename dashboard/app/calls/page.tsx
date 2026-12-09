@@ -22,7 +22,7 @@ import { dayMonth } from "@/lib/home";
 import { verdictsFor, type JudgeFilter } from "@/lib/judges";
 import { aliasesFor, displayPerson } from "@/lib/people";
 import {
-  callQuickCounts,
+  callsQuickCounts,
   callsPage,
   rankingCandidates,
   decisionsOn,
@@ -117,7 +117,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
     listCalls(filters, PAGE_SIZE, offset),
     queueCounts(filters, waitingFor),
     rankingCandidates({ portals: filters.portals, tag: filters.tag }),
-    callQuickCounts(filters),
+    callsQuickCounts(filters),
     latestJudgments(onPage),
     decisionsOn(onPage),
     tagsOn(onPage),

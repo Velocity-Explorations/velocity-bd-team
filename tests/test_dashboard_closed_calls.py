@@ -191,3 +191,41 @@ def test_a_closed_call_cannot_be_drafted_and_leaves_to_draft(page: Any) -> None:
     assert hint.endswith("Cannot draft: closed."), hint
     page.keyboard.press("Escape")   # closes the menu without deciding
     assert FLAGGED not in listed(page, "/proposals", "tr[data-call-id]")
+
+
+PROBE = """(cls) => {
+  const host = document.createElement('div');
+  host.innerHTML = cls;
+  document.body.append(host);
+  const el = host.querySelector('[data-probe]');
+  const style = getComputedStyle(el), before = getComputedStyle(el, '::before');
+  const out = {color: style.color, background: style.backgroundColor, before: before.content};
+  host.remove();
+  return out;
+}"""
+
+
+def test_grey_where_nothing_is_late_and_no_dot_inside_the_drive_tag(page: Any) -> None:
+    from tests.dashboard_colors import CAUTION, INK_2, INK_3
+
+    page.goto(f"{WEB}/calls?state=all", wait_until="load", timeout=120_000)   # SV1 (PRO-952)
+    probe = lambda html: page.evaluate(PROBE, html)   # noqa: E731
+    assert probe('<div class="due-line" data-probe>due in 10 days</div>')["color"] == INK_3
+    assert probe('<div class="due-line soon" data-probe>due in 5 days</div>')["color"] == CAUTION
+    assert probe('<span class="desc-label" data-probe>Members only</span>')["color"] == INK_3
+    assert probe('<span class="fit-focus-bar"><span data-probe></span></span>')["background"] == INK_2
+    assert probe('<div class="meta details"><span>SAM.gov</span><a class="tag drive-tag" data-probe>Drive folder</a></div>')["before"] in (
+        "none", "normal")
+    line = page.locator(f"tr[data-call-id='{OPEN}'] .due-line")
+    if line.count():                                       # due in 10 days: grey
+        assert line.evaluate("el => getComputedStyle(el).color") == INK_3
+
+
+def test_all_calls_quick_counts_narrow_with_the_menus(page: Any) -> None:
+    for menus in ("state=all", "state=all&verdict=yes", "state=all&status=none", "state=all&filter_result=kept"):
+        page.goto(f"{WEB}/calls?{menus}", wait_until="load", timeout=120_000)
+        pills = {a.locator(".quick-name").inner_text().strip(): int(a.locator(".quick-count").inner_text().strip())
+                 for a in page.locator(".quick-filters a.quick").all()}
+        for name, key in (("Due soon", "due-soon"), ("New this week", "new")):
+            page.goto(f"{WEB}/calls?{menus}&quick={key}", wait_until="load", timeout=120_000)
+            assert page.locator("table.calls-table tbody tr[data-call-id]").count() == pills[name], (menus, name)

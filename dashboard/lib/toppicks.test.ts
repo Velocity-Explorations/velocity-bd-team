@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agreementOf, PICK_LABELS, reviewWeeks, type PickRow } from "./toppicks.ts";
+import { agreementOf, couldRate, PICK_LABELS, reviewWeeks, type PickRow } from "./toppicks.ts";
 
 const ROWS: PickRow[] = [
   { week_of: "2026-11-16", call_id: "a", rated_by: "David Wood", rating: "good_pick", comment: "fits our C2 work", rated_at: "2026-11-18T10:00:00Z" },
@@ -40,4 +40,10 @@ test("each week's Top 10 lists every reviewer's rating and comment per pick, wit
   assert.deepEqual(before.reviewers, ["Shaun Jones"]);
   assert.deepEqual(before.picks[0].by["Shaun Jones"], { rating: "not_a_fit", comment: "too broad" });   // each week keeps its own
   assert.equal(before.picks[0].agreement, "one");
+});
+
+test("a week's picks could be rated on Home only until 2 Dec 2026 (H5, PRO-952)", () => {
+  assert.equal(couldRate("2026-11-23"), true);
+  assert.equal(couldRate("2026-11-30"), true);    // its Monday to Wednesday 2 Dec
+  assert.equal(couldRate("2026-12-07"), false);
 });

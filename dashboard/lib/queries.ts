@@ -498,6 +498,14 @@ export async function callQuickCounts(f: BarFilters): Promise<QuickCounts> {
 }
 
 
+/** All calls' quick-filter counts under every filter in force but the quick filters themselves (PRO-952): the bar, the
+ *  header menus (Verdict, Decision, Filter result) and the keyword searches, so a pill counts the rows it would show. */
+export async function callsQuickCounts(f: CallFilters): Promise<QuickCounts> {
+  const db = sql();
+  const [row] = await db<QuickRow[]>`SELECT ${quickColumns(db)} FROM calls ${callsWhere(db, { ...f, quick: [] })}`;
+  return quickCounts(row);
+}
+
 /** All calls' count under the bar's filters, for its card. */
 export async function countCalls(f: BarFilters): Promise<number> {
   const db = sql();

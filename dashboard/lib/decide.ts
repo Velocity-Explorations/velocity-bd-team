@@ -93,3 +93,8 @@ export function reasonNote(reason: string | null, words: string): string {
 
 /** The address keys a write's answer brings back (the notice and where it applies), dropped together when it closes. */
 export const NOTICE_KEYS = ["notice", "error", "voted", "row", "rated"] as const;
+
+/** The due line is orange within 7 days, as closing soon is everywhere else (SV1); grey from 8 to 14 (PRO-952). */
+export function dueSoon(daysLeft: number | null): boolean {
+  return daysLeft !== null && daysLeft >= 0 && daysLeft <= 7;
+}

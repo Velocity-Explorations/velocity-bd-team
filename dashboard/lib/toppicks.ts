@@ -54,3 +54,9 @@ export function reviewWeeks(briefs: { week: string; picks: { id: string; title: 
     };
   });
 }
+
+/** Whether a week's picks could be rated: Home took pick ratings until Wednesday 2 Dec 2026 (H5), so the week of 30 Nov is
+ *  the last (PRO-952). */
+export function couldRate(week: string): boolean {
+  return week <= "2026-11-30";
+}

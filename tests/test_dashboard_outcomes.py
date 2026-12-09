@@ -63,6 +63,12 @@ REGISTER: dict[str, tuple[int | None, str | None, int | None]] = {
     "OC-FILED": (45, "lost", 4),         # oc-filed's own row
 }
 
+# submission_id: (submitted days ago, outcome, the Register's portal code, its type code); before this calendar year
+REGISTER_CODED: dict[str, tuple[int, str | None, str, str]] = {
+    "OC-R-DSIP": (400, None, "dsip", "sbir_1"),                  # no answer, shown as DSIP and SBIR Phase I
+    "OC-R-NOT-SUB": (420, "not_submitted", "dsip", "sbir_2"),    # never submitted: not on Results
+}
+
 
 def ago(days: int) -> str:
     return (TODAY - timedelta(days=days)).isoformat()
@@ -137,6 +143,9 @@ def seed() -> None:
         lq.upsert_proposal({"submission_id": submission_id, "title": f"Register {submission_id}", "portal": "SAM.gov",
                             "type": "Proposal", "submitted_date": ago(submitted) if submitted is not None else None,
                             "outcome": outcome, "strength_rating": strength})
+    for submission_id, (submitted, outcome, portal, kind) in REGISTER_CODED.items():
+        lq.upsert_proposal({"submission_id": submission_id, "title": f"Register {submission_id}", "portal": portal, "type": kind,
+                            "submitted_date": ago(submitted), "outcome": outcome})
 
 
 @pytest.fixture(scope="module")
@@ -247,7 +256,7 @@ def test_results_are_words_and_a_filed_draft_is_listed_once(page: Any) -> None:
     assert result_of(page, "oc-filed") == "lost"                       # the Register's outcome for the filed draft
     assert "OC-FILED" not in listed(page)                               # its Register row is the same submission
     assert "4/5" in page.locator("tr[data-call-id='oc-filed'] td.strength").inner_text()
-    assert len(listed(page)) == 9
+    assert len(listed(page)) == 10                                      # OC-R-DSIP; never OC-R-NOT-SUB (PRO-952)
     heads = [t.strip() for t in page.locator("table.results-table thead th").all_inner_texts()]
     assert heads == ["Submission", "Type", "Submitted", "Result", "Strength", "Exemplar"]   # the portal sits in Submission
 
@@ -301,8 +310,8 @@ def test_win_rate_by_portal_stays_with_the_rules_in_words_and_no_dollars(page: A
 def test_the_results_card_counts_every_submission_once(page: Any) -> None:
     page.goto(RESULTS, wait_until="load", timeout=120_000)
     card = page.locator(".vt-card", has=page.locator(".vt-card__label", has_text="Results"))
-    assert card.locator(".vt-card__number").inner_text().strip() == "9"   # waiting left Results (PV6)
-    assert card.locator(".vt-card__description").inner_text().strip() == "4 won, 2 lost, 3 no answer"   # PV1
+    assert card.locator(".vt-card__number").inner_text().strip() == "10"   # waiting and never submitted left Results (PV6, PRO-952)
+    assert card.locator(".vt-card__description").inner_text().strip() == "4 won, 2 lost, 4 no answer"   # PV1: adds up
 
 
 def test_results_read_as_words_and_record_result_is_green(page: Any) -> None:
@@ -369,3 +378,29 @@ def test_submitted_and_waiting_shows_when_it_went_in_and_when_a_result_is_due(pa
     conn.request("GET", "/proposals/results?result=waiting")
     response = conn.getresponse()
     assert response.status == 308 and (response.getheader("Location") or "").endswith("/proposals/submitted")
+
+
+def test_results_list_decided_submissions_with_the_names_calls_uses(page: Any) -> None:
+    page.goto(f"{RESULTS}?period=all", wait_until="load", timeout=120_000)
+    assert "OC-R-NOT-SUB" not in listed(page)                 # never submitted (PRO-952)
+    assert "not submitted" not in page.locator("table.results-table").inner_text()
+    row = page.locator("tr[data-submission-id='OC-R-DSIP']")
+    assert "DSIP" in row.locator("td").first.inner_text() and "dsip" not in row.locator("td").first.inner_text()
+    assert row.locator("td.type").inner_text().strip() == "SBIR Phase I"
+
+
+def test_submitted_and_waiting_lists_the_registers_waiting_submissions_as_home_counts_them(page: Any) -> None:
+    page.goto(f"{WEB}/proposals/submitted", wait_until="load", timeout=120_000)
+    fresh = page.locator("tr[data-submission-id='OC-R-FRESH']")
+    assert "Proposal Register" in fresh.inner_text()
+    assert ago(30) in fresh.locator("td.submitted").inner_text()
+    assert (TODAY - timedelta(days=30) + timedelta(days=90)).isoformat() in fresh.locator("td.expected").inner_text()
+    assert "30 days waiting" in fresh.locator("td.expected").inner_text()
+    assert fresh.locator("td.result summary").count() == 0     # its result is recorded in the Register
+    rows = page.locator("table.proposals-table tbody tr")
+    on_time = sum(1 for r in rows.all() if r.locator(".tag.overdue").count() == 0)
+    card = page.locator(".vt-card", has=page.locator(".vt-card__label", has_text="Submitted and waiting"))
+    assert card.locator(".vt-card__number").inner_text().strip() == str(rows.count())
+    page.goto(WEB, wait_until="load", timeout=120_000)
+    waiting = page.locator("tr", has=page.locator("a", has_text="Waiting on a result")).locator("td.num").inner_text().strip()
+    assert waiting == str(on_time)                              # every waiting submission Home counts is in the view
