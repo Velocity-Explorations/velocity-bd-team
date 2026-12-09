@@ -379,6 +379,15 @@ scanner and saves each scan in `slop_scans`; the page only reads the newest row 
 - **Check again (PW22):** the owner or anyone working with them queues a scan of the newest draft (a `worker_jobs` row), one at a time per pursuit. The page shows it queued or working with its start time, keeps the last result until the new one is saved, and says when a Check again did not run.
 - **Words (PW23):** the page reports writing patterns and their fixes only, never who or what wrote the text; a unit test fails if any dashboard source speaks of AI authorship or a probability of it.
 
+## How a call's text and files reach a draft
+
+What a draft reads, as of 9 Dec 2026 (PRO-957; PRO-956 plans the rest):
+
+- **The scan saves the call's page text and details.** Each portal's scanner keeps the call's page or API text, cut short on some portals (SAM.gov and DIU at 4,000 characters, NSTXL at 3,000, Vulcan SOF at 1,500 plus 1,200 of instructions), and the portal's details: SAM.gov's attachment links, Vulcan SOF's and Space Florida's document names. No scanner downloads an attachment. The one exception is DSIP's topic Word files, which a person downloads from DSIP into `data/dsip/inbox` for the next scan to read.
+- **The worker cannot open a portal or download files.** Every step reads the call's saved text and details (up to 20,000 characters), both judges' reasons, the team's votes and notes, the owner's direction, the past work chosen at Start the draft, the Proposal Register, Velocity's facts from 01 Company Reference, and what the owner adds with Add material (a note, or a link the Writer cannot open).
+- **Discovery says what it could not read.** Its tasks read the saved page, list the attachments to fetch and name the parent instructions; what needs a page, a login or a file shows under For you to fetch, and the attachments the scan kept show under "The call's attachments, not downloaded yet", with their links.
+- **The Drive folder.** A draft's folder, `02 Submissions/<date>_<portal>_<short title>/` in the BD Proposal Library, is made when its first step saves files, with `00_solicitation`, `01_submitted`, `02_working` and `03_outcome` inside. Steps save their documents to `02_working`. Nothing writes to or reads `00_solicitation` yet.
+
 ## Sign-in
 
 `/login` (U7, phase 11) is the BD Team sign-in page: the Velocity mark, Sign in with Google, Reset

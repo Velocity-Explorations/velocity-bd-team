@@ -41,7 +41,7 @@ export const STAGES: { name: StageName; label: string; doing: string }[] = [
 /** The steps in order (PW3): nine numbered steps and two gates, each with what it is for (PW4). */
 export const STEPS: { name: string; label: string; number: number | null; stage: StageName; purpose: string }[] = [
   { name: "discovery", label: "Discovery", number: 1, stage: "qualify",
-    purpose: "The Writer gathers everything about the call before anyone reads it: the page, every attachment, our past work and the team's record." },
+    purpose: "The Writer reads what the scan saved about the call (its page text and details), our past work and the team's record, and lists the pages and attachments for you to fetch: it cannot open the portal or download files yet." },
   { name: "summary", label: "Opportunity summary", number: 2, stage: "qualify",
     purpose: "A two-minute read so you can decide whether the call is worth an alignment check." },
   { name: "alignment", label: "Alignment", number: 3, stage: "qualify",
@@ -331,9 +331,9 @@ export function money(n: number): string {
 
 /** Discovery's eight tasks (PW6), as the opportunity-assessment skill lists them. */
 export const DISCOVERY_TASKS: { id: string; label: string; detail: string }[] = [
-  { id: "call_page", label: "Re-check the call page", detail: "Still open, the deadline unchanged, amendments and posted questions and answers; the page saved as a PDF." },
-  { id: "attachments", label: "Download every attachment", detail: "The solicitation or BAA, the statement of work, templates, forms and amendments." },
-  { id: "parent_instructions", label: "Find the parent instructions", detail: "The BAA or the agency's own instructions the call points to, which hold page limits and format rules." },
+  { id: "call_page", label: "Read the call's saved page", detail: "The page text the scan saved: still open, the deadline, and the amendments and questions it mentions. Checking the live page is yours." },
+  { id: "attachments", label: "List the attachments to fetch", detail: "The solicitation or BAA, the statement of work, templates, forms and amendments the call names, for you to fetch; none is downloaded yet." },
+  { id: "parent_instructions", label: "Name the parent instructions", detail: "The BAA or the agency's own instructions the call points to, which hold page limits and format rules, named for you to fetch." },
   { id: "key_facts", label: "Pull out the key facts", detail: "Number, agency, point of contact, dates in our time zone, phase, funding, eligibility, the portal, and when results are announced." },
   { id: "past_work", label: "Compare with our past work", detail: "Starting from the past work chosen at Start the draft: similar topics, the same agency, wins, losses and debriefs." },
   { id: "clashes", label: "Check for clashes", detail: "An earlier submission to this call, the same call on another portal, and other pursued calls closing near the same date." },
@@ -628,4 +628,36 @@ export function expectedDefault(input: {
   if (!deadline) return { date: "", note: "The deadline does not give a date to count from; set one." };
   const date = new Date(Date.UTC(Number(deadline[1]), Number(deadline[2]) - 1, Number(deadline[3]) + 90)).toISOString().slice(0, 10);
   return { date, note: "About 90 days after the deadline. Change it if the solicitation says otherwise." };
+}
+
+/** A call's attachments as its scan kept them (PRO-957): SAM.gov's links (unnamed, so numbered), Vulcan SOF's document names
+ *  and Space Florida's names with their links. None is downloaded; the Discovery screen lists them for the owner. */
+export function knownAttachments(extra: unknown): { name: string; url: string | null }[] {
+  let data: unknown = extra;
+  if (typeof extra === "string") {
+    try {
+      data = JSON.parse(extra);
+    } catch {
+      return [];
+    }
+  }
+  if (!data || typeof data !== "object") return [];
+  const record = data as Record<string, unknown>;
+  const found: { name: string; url: string | null }[] = [];
+  if (Array.isArray(record.samgov_attachments)) {
+    record.samgov_attachments.filter((u): u is string => typeof u === "string" && u.trim() !== "")
+      .forEach((url, i) => found.push({ name: `Attachment ${i + 1}`, url }));
+  }
+  if (Array.isArray(record.vulcan_documents)) {
+    for (const name of record.vulcan_documents) if (typeof name === "string" && name.trim()) found.push({ name: name.trim(), url: null });
+  }
+  if (Array.isArray(record.spacefl_document_links)) {
+    for (const item of record.spacefl_document_links) {
+      if (item && typeof item === "object" && typeof (item as { name?: unknown }).name === "string") {
+        const { name, url } = item as { name: string; url?: unknown };
+        found.push({ name: name.trim(), url: typeof url === "string" && url.trim() ? url.trim() : null });
+      }
+    }
+  }
+  return found;
 }

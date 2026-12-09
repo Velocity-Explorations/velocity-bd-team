@@ -18,6 +18,7 @@ import {
   changeWord,
   deficiencyList,
   DISCOVERY_TASKS,
+  knownAttachments,
   fitTone,
   parseJson,
   ratingTone,
@@ -120,7 +121,8 @@ export function Checklist({ callId, step, items, editable, label }: {
 const TASK_TONES: Record<string, string> = { done: "grey", working: "working", "for you": "accent", waiting: "grey" };
 
 /** Step 1 (PW6): the eight tasks with their states, what is left for the owner, and when the result is expected. */
-export function DiscoveryView({ row, content }: { row: StepRow; content: Content }) {
+export function DiscoveryView({ row, content, call }: { row: StepRow; content: Content; call?: WorkspaceCall }) {
+  const attachments = knownAttachments(call?.extra ?? null);
   const tasks = parseJson<Record<string, string>>(row.task_states, {}) ?? {};
   const fetch = list(content.owner_fetch);
   const expected = (content.result_expected ?? {}) as { date?: string | null; source?: string | null };
@@ -148,6 +150,19 @@ export function DiscoveryView({ row, content }: { row: StepRow; content: Content
           <ul>
             {fetch.map((item, i) => <li key={i}>{item}</li>)}
           </ul>
+        </div>
+      ) : null}
+      {attachments.length ? (
+        <div className="ws-subsection ws-attachments">
+          <h3 className="ws-heading">The call&apos;s attachments, not downloaded yet</h3>
+          <ul>
+            {attachments.map((a, i) => (
+              <li key={i}>
+                {a.url ? <a href={a.url} target="_blank" rel="noreferrer">{a.name}<ExternalLink aria-hidden="true" /></a> : a.name}
+              </li>
+            ))}
+          </ul>
+          <p className="meta">The Writer reads only the call&apos;s saved page text and what you add with Add material, so fetch these and add what matters.</p>
         </div>
       ) : null}
       {expected.date ? (

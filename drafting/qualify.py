@@ -42,9 +42,11 @@ QUESTIONS = {
     "go_no_go": "Here is the decision brief and my recommendation. Do we go, go with conditions, or pass?",
 }
 TASKS = {
-    "call_page": "Re-check the call page",
-    "attachments": "Download every attachment",
-    "parent_instructions": "Find the parent instructions",
+    # The worker cannot open the portal or download files (PRO-957, 9 Dec 2026): it reads the call's saved page text and
+    # names what the owner should fetch, so the tasks say that rather than reading as if it browses.
+    "call_page": "Read the call's saved page",
+    "attachments": "List the attachments to fetch",
+    "parent_instructions": "Name the parent instructions",
     "key_facts": "Pull out the key facts",
     "past_work": "Compare with past work",
     "clashes": "Check for clashes",

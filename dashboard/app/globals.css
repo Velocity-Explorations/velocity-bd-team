@@ -7401,3 +7401,15 @@ button[disabled] {
   width: 12px;
   height: 12px;
 }
+
+/* Discovery's list of the call's attachments as the scan kept them, none downloaded yet (PRO-957). */
+.ws-attachments ul {
+  margin: 4px 0;
+}
+
+.ws-attachments a svg {
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+}
