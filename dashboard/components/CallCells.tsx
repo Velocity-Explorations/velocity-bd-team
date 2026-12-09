@@ -29,14 +29,13 @@ type CallFields = Parameters<typeof callDetails>[0] & {
  * the badges line (with Monday brief, #N for a call in the Monday brief's Top 10, since Calls, Top 10 is the live ranking), the tags line, and, below
  * 1280px, Claude's reason folded under it.
  */
-export function CallCell({ row, tags, details, reason, topRank, draft, href, drive }: {
+export function CallCell({ row, tags, details, reason, topRank, draft, drive }: {
   row: CallFields;
   tags: TagBadge[];
   details: boolean;
   reason: string | null;
   topRank?: number;
   draft?: ReactNode;
-  href?: string;            // the title opens this page instead of the portal's (Drafting: the workspace, PV4)
   drive?: string | null;    // the draft's Drive folder, a tag beside the type (PV4)
 }) {
   const { facts, badges } = splitDetails<Detail>(withoutTags(callDetails(row), tags));
@@ -47,7 +46,7 @@ export function CallCell({ row, tags, details, reason, topRank, draft, href, dri
       <div className="call-with-logo">
         <PortalLogo portal={row.portal} />
         <div className="call-body">
-          {href ? <a className="call-title" href={href}>{row.title || row.id}</a> : <TitleLink title={row.title} url={row.url} fallback={row.id} />}
+          <TitleLink title={row.title} url={row.url} fallback={row.id} />
           <div className="meta details">
             <span>{row.portal}</span>
             {details ? <Details items={facts} /> : null}
