@@ -132,7 +132,7 @@ test("Proposals has five cards, To draft in the accent, each keeping the bar's f
       ["To draft", "/proposals?portal=NSTXL&state=open", 0, "pursued, no draft yet", false, true],
       ["Drafting", "/proposals?view=drafting&portal=NSTXL&state=open", 1, "draft started, not submitted", false, false],
       ["Submitted and waiting", "/proposals/submitted?portal=NSTXL&state=open", 2, "1 result overdue", true, true],
-      ["Results", "/proposals/results?portal=NSTXL&state=open", 2, "1 won, 1 lost, 50.0% win rate", false, false],
+      ["Results", "/proposals/results?portal=NSTXL&state=open", 2, "1 won, 1 lost, 50% win rate", false, false],
     ],
   );
   const empty = proposalCards({

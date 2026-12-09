@@ -88,7 +88,10 @@ test("the measures: win rate over won and lost, submission rate over drafts star
   ];
   const m = measures(rows, drafts, "2025-12-02", TODAY);
   assert.deepEqual(m, { won: 2, lost: 1, winRate: 2 / 3, started: 5, submitted: 2, submissionRate: 2 / 5, stopped: 1, waiting: 1 });
-  assert.equal(percent(m.winRate), "66.7%");
+  assert.equal(percent(m.winRate), "67%");   // whole percents everywhere (SV6)
+  assert.equal(percent(0.625), "63%");
+  assert.equal(percent(0), "0%");
+  assert.equal(percent(1), "100%");
   assert.equal(percent(null), "n/a");
   assert.deepEqual(measures([], [], null, TODAY), { won: 0, lost: 0, winRate: null, started: 0, submitted: 0, submissionRate: null, stopped: 0, waiting: 0 });
 });

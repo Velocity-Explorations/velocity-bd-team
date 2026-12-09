@@ -1,6 +1,7 @@
 // Small presentational pieces shared by the pages.
 
-import { ExternalLink } from "lucide-react";
+import { ArrowRight, ExternalLink } from "lucide-react";
+import type { ReactNode } from "react";
 import { Notice } from "@/components/Notice";
 import type { Detail } from "@/lib/details";
 import { fitBadge, type FitColumns } from "@/lib/fit";
@@ -138,3 +139,53 @@ export function Details({ items }: { items: Detail[] }) {
   );
 }
 
+
+/** One metric card inside a content card (sitewide v2, SV5): its label, number and line; with a detail, a link to it. */
+export type InsetCard = { key: string; label: string; value: ReactNode; line?: string; href?: string; open?: string };
+
+/**
+ * Numbers inside a card as flat cards (SV5): each row of up to `perRow` shares the house card's three rows, so labels,
+ * numbers and lines line up. A card with a detail opens it and says so to a screen reader (`open`).
+ */
+export function InsetCards({ items, perRow }: { items: InsetCard[]; perRow?: number }) {
+  const size = Math.max(1, perRow ?? items.length);
+  const rows: InsetCard[][] = [];
+  for (let i = 0; i < items.length; i += size) rows.push(items.slice(i, i + size));
+  return (
+    <div className="inset-cards">
+      {rows.map((row, i) => (
+        <div key={i} className="vt-card-row">
+          {row.map((item) => {
+            const parts = (
+              <>
+                <span className="vt-card__label">
+                  {item.label}
+                  {item.href ? <ArrowRight aria-hidden="true" /> : null}
+                </span>
+                <span className="vt-card__number">{item.value}</span>
+                <span className="vt-card__description">{item.line ?? ""}</span>
+              </>
+            );
+            return item.href ? (
+              <a key={item.key} href={item.href} className="vt-card vt-card--inset" aria-label={item.open}>{parts}</a>
+            ) : (
+              <div key={item.key} className="vt-card vt-card--inset">{parts}</div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * An explanation behind a 20 px button (sitewide v2, SV7), named by `label`. Its words show in the tooltip
+ * (TooltipController) on hover, on a click and on keyboard focus, and a screen reader hears them as its description.
+ */
+export function InfoTip({ label, text }: { label: string; text: string }) {
+  return (
+    <button type="button" className="info-tip" aria-label={label} title={text}>
+      <span aria-hidden="true">i</span>
+    </button>
+  );
+}

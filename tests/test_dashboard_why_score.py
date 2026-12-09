@@ -108,6 +108,9 @@ def seed() -> None:
     _scored(OTHER, "Why other call", 55, "possible", ["Primary focus Software: Core", "Customer Navy: Neutral"], 120)
     lq.save_brief("2026-11-16", None, {"top": [{"id": TOP, "title": "Why top call", "portal": "SAM.gov"}], "watch": [],
                                        "ranked_by": "seeded"}, "tests")
+    lq.save_brief("2026-11-16", "SAM.gov", {"portal": "SAM.gov", "waiting": 2, "new": {"total": 1, "by_verdict": {"yes": 1}},
+                                            "top_picks": [{"id": OTHER, "title": "Why other call", "portal": "SAM.gov"}],
+                                            "closing_soon": [], "decided": []}, "tests")
 
 
 @pytest.fixture(scope="module")
@@ -207,6 +210,14 @@ def test_a_call_outside_the_top_10_shows_why_it_scored_without_a_rank(page: Any)
     expect(why).to_be_visible(timeout=5_000)
     expect(why.locator(".why-headline")).to_have_text("Fit 55, possible")
     expect(why.locator(".why-rank")).to_have_count(0)
+
+
+def test_the_briefs_card_headings_read_as_sentences(page: Any) -> None:
+    page.goto(f"{WEB}/brief", wait_until="load", timeout=120_000)   # SV7: headings in card bodies take WV18's face
+    heading = page.locator(".board-card .content-card__body h3", has_text="Top picks")
+    style = heading.evaluate("(el) => { const s = getComputedStyle(el); return [s.textTransform, s.fontWeight, s.fontSize, s.fontFamily]; }")
+    assert style[0] == "none" and style[1] == "600" and style[2] == "13px" and "Inter Tight" in style[3], style
+    assert heading.inner_text().strip() == "Top picks"
 
 
 def test_the_briefs_top_10_headers_line_up_with_their_cells(page: Any) -> None:

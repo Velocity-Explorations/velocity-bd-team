@@ -216,7 +216,20 @@ def card(page: Any, key: str) -> Any:
 
 
 def cells(locator: Any) -> dict[str, str]:
-    return {c.locator("span").inner_text().strip().lower(): c.locator("b").inner_text().strip() for c in locator.locator(".stat-cells > div").all()}
+    """Each inset metric card's label and number (SV5)."""
+    return {c.locator(".vt-card__label").inner_text().strip().lower(): c.locator(".vt-card__number").inner_text().strip()
+            for c in locator.locator(".vt-card--inset").all()}
+
+
+# An inset metric card's look (SV5): its fill, border, corner and shadow, its label band's rule, and its row's gap and
+# three shared rows.
+INSET = """(el) => {
+  const s = getComputedStyle(el), band = getComputedStyle(el.querySelector('.vt-card__label'));
+  const row = getComputedStyle(el.parentElement);
+  return {fill: s.backgroundColor, border: s.borderTopColor, width: s.borderTopWidth, radius: s.borderTopLeftRadius,
+          shadow: s.boxShadow, transform: s.transform, band: band.borderBottomStyle, gap: row.columnGap,
+          rows: row.gridTemplateRows.split(' ').length};
+}"""
 
 
 def test_home_is_three_cards_each_opening_its_view(page: Any) -> None:
@@ -239,6 +252,24 @@ def test_qualified_pipeline_counts_the_pool_and_lists_the_first_five_proposals(p
     assert ranked == top   # the same order as Calls, Top 10's Proposals tab
 
 
+def test_homes_cells_are_inset_cards_and_the_pipelines_open_top_10_by_type(page: Any) -> None:
+    home(page)   # SV5: flat cards inside the card, sharing three rows 12 px apart; each with a detail opens it
+    links = card(page, "pipeline").locator("a.vt-card--inset")
+    assert [a.get_attribute("href") for a in links.all()] == [
+        "/review?view=top10", "/review?view=top10&group=rfis", "/review?view=top10&group=events"]
+    look = links.first.evaluate(INSET)
+    assert look == {"fill": "rgb(33, 33, 33)", "border": "rgb(51, 51, 51)", "width": "2px", "radius": "4px", "shadow": "none",
+                    "transform": "none", "band": "none", "gap": "12px", "rows": 3}, look
+    links.first.hover()
+    page.wait_for_timeout(400)   # the hover's transition
+    hovered = links.first.evaluate(INSET)
+    assert hovered["fill"] == "rgb(38, 38, 38)" and hovered["border"] == "rgb(117, 117, 117)", hovered
+    assert hovered["transform"] == "none" and hovered["shadow"] == "none", hovered   # no lift
+    for key in ("drafting", "results"):   # no view lists exactly these yet: plain cards, no link
+        assert card(page, key).locator(".vt-card--inset").count() > 0
+        assert card(page, key).locator("a.vt-card--inset").count() == 0
+
+
 def test_drafting_shows_each_draft_by_stage_with_its_due_date_and_blocker(page: Any) -> None:
     home(page)
     drafting = card(page, "drafting")
@@ -259,8 +290,10 @@ def test_submitted_and_results_for_the_period_with_no_dollar_figure(page: Any) -
     results = card(page, "results")
     assert page.locator("select[name=period]").input_value() == "12m"
     head = results.locator(".home-headline").inner_text()
-    assert results.locator(".home-headline b").inner_text().strip() == "66.7%" and "2 won of 3 decided" in head
-    assert cells(results) == {"submission rate, 3 of 6 started": "50.0%", "started, not finished": "0", "waiting on a result": "1", "won": "2"}
+    assert results.locator(".home-headline b").inner_text().strip() == "67%" and "2 won of 3 decided" in head
+    assert cells(results) == {"submission rate": "50%", "started, not finished": "0", "waiting on a result": "1", "won": "2"}
+    rate = results.locator(".vt-card--inset", has_text="Submission rate")
+    assert rate.locator(".vt-card__description").inner_text().strip() == "3 of 6 started"
     rows = {r.locator("th").inner_text().strip(): r.locator("td").inner_text().strip() for r in results.locator("table tbody tr").all()}
     assert rows == {"waiting": "1", "no answer": "0", "lost": "1", "won": "2"}
     assert "4 submitted in the last 12 months." in results.locator(".home-foot").inner_text()
@@ -275,7 +308,7 @@ def test_the_period_menu_changes_the_results_card(page: Any) -> None:
     expect(page).to_have_url(re.compile(r"period=all"), timeout=30_000)
     page.wait_for_selector(".home-cards", timeout=60_000)
     results = card(page, "results")
-    assert results.locator(".home-headline b").inner_text().strip() == "75.0%"
+    assert results.locator(".home-headline b").inner_text().strip() == "75%"
     assert results.locator("a.home-more").get_attribute("href") == "/proposals/results?period=all"
 
 

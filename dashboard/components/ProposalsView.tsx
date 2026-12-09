@@ -260,14 +260,14 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
         <div className="win-rates">
           <span className="win-rates-title">Win rate by portal, all time</span>
           <span>
-            <strong>{bar.portals.length ? "Chosen portals" : "All portals"}</strong> {won + lost ? `${((100 * won) / (won + lost)).toFixed(1)}%` : "n/a"}
+            <strong>{bar.portals.length ? "Chosen portals" : "All portals"}</strong> {won + lost ? `${Math.round((100 * won) / (won + lost))}%` : "n/a"}
             <span className="muted"> {won} won of {won + lost} decided</span>
           </span>
           {rates
             .filter((r) => r.decided > 0)
             .map((r) => (
               <span key={r.portal ?? "none"}>
-                <strong>{r.portal ?? "no portal"}</strong> {r.win_rate_pct === null ? "n/a" : `${r.win_rate_pct.toFixed(1)}%`}
+                <strong>{r.portal ?? "no portal"}</strong> {r.win_rate_pct === null ? "n/a" : `${Math.round(r.win_rate_pct)}%`}
                 <span className="muted">
                   {" "}
                   {r.won} won of {r.decided} decided

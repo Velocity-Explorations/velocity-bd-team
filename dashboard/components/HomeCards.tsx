@@ -6,7 +6,7 @@ import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { AutoSelect } from "@/components/AutoSelect";
 import { draftsStarted, listSubmissions } from "@/components/Results";
-import { FitBadge } from "@/components/bits";
+import { FitBadge, InsetCards } from "@/components/bits";
 import { rowAnchor } from "@/lib/decide";
 import { bandTone } from "@/lib/fit";
 import { daysLeftText, nextDueLine, unpursuedLead } from "@/lib/home";
@@ -42,19 +42,6 @@ function HomeCard(props: { id: string; label: string; href: string; foot: ReactN
   );
 }
 
-function Cells({ items, className = "stat-cells" }: { items: { key: string; value: ReactNode; label: string }[]; className?: string }) {
-  return (
-    <div className={className}>
-      {items.map((item) => (
-        <div key={item.key}>
-          <b>{item.value}</b>
-          <span>{item.label}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** H2: the ranking pool by type, the proposals' fit mix, and the first five proposals by rank (RK1 to RK3). */
 export function PipelineCard({ candidates }: { candidates: RankingCall[] }) {
   const counts = groupCounts(candidates);
@@ -67,10 +54,13 @@ export function PipelineCard({ candidates }: { candidates: RankingCall[] }) {
       <p className="home-headline">
         <b>{counts.all}</b> <span>open calls nobody has decided, ranked by fit</span>
       </p>
-      <Cells items={[
-        { key: "proposals", value: counts.proposals, label: "Proposals" },
-        { key: "rfis", value: counts.rfis, label: "RFIs" },
-        { key: "events", value: counts.events, label: "Events" },
+      <InsetCards items={[   // SV5: each opens Calls, Top 10 on its group
+        { key: "proposals", value: counts.proposals, label: "Proposals", href: "/review?view=top10",
+          open: `${counts.proposals} proposals, open them in Top 10` },
+        { key: "rfis", value: counts.rfis, label: "RFIs", href: "/review?view=top10&group=rfis",
+          open: `${counts.rfis} RFIs, open them in Top 10` },
+        { key: "events", value: counts.events, label: "Events", href: "/review?view=top10&group=events",
+          open: `${counts.events} events, open them in Top 10` },
       ]} />
       <p className="field-label home-sub">Proposal fit</p>
       <div className="home-fit">
@@ -120,7 +110,7 @@ export function DraftingCard({ rows, candidates, nameOf }: { rows: ProposalCall[
       <p className="home-headline">
         <b>{drafts.length}</b> <span>{drafts.length === 1 ? "draft" : "drafts"} started, not submitted{next ? ` · ${next}` : ""}</span>
       </p>
-      {stages.length ? <Cells items={stages.map((s) => ({ key: s.key, value: s.count, label: s.label }))} /> : null}
+      {stages.length ? <InsetCards perRow={3} items={stages.map((s) => ({ key: s.key, value: s.count, label: s.label }))} /> : null}
       {shown.length ? (
         <ul className="home-drafts">
           {shown.map((r) => (
@@ -197,11 +187,11 @@ export function ResultsCard({ rows, register, tz, day, period }: { rows: Proposa
         </p>
         <AutoSelect action="/" kept={[]} name="period" label="Period" value={period} options={periodChoices(day)} className="period-select" />
       </div>
-      <Cells className="stat-cells two" items={[
-        { key: "rate", value: percent(m.submissionRate), label: `submission rate, ${m.submitted} of ${m.started} started` },
-        { key: "stopped", value: m.stopped, label: "started, not finished" },
-        { key: "waiting", value: m.waiting, label: "waiting on a result" },
-        { key: "won", value: m.won, label: "won" },
+      <InsetCards perRow={2} items={[
+        { key: "rate", value: percent(m.submissionRate), label: "Submission rate", line: `${m.submitted} of ${m.started} started` },
+        { key: "stopped", value: m.stopped, label: "Started, not finished" },
+        { key: "waiting", value: m.waiting, label: "Waiting on a result" },
+        { key: "won", value: m.won, label: "Won" },
       ]} />
       <table className="home-results">
         <thead>

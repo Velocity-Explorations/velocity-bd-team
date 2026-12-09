@@ -148,7 +148,7 @@ export function measures(rows: Submission[], drafts: { created: string; state: s
 
 /** A rate as a percent with one decimal, or n/a when nothing is decided. */
 export function percent(rate: number | null): string {
-  return rate === null ? "n/a" : `${(100 * rate).toFixed(1)}%`;
+  return rate === null ? "n/a" : `${Math.round(100 * rate)}%`;   // whole percents everywhere (sitewide v2, SV6)
 }
 
 export const RESULT_FILTERS = [
