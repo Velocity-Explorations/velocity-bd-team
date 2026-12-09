@@ -301,6 +301,14 @@ export function materialMenu(acts: ReturnType<typeof actionsFor>, opts: { contri
   return { label: stops.length ? "Add material or stop" : "Add material", items: ["material", ...stops] };
 }
 
+/** The owner's moves in the workspace's Add material or stop menu (sitewide v2, PV4; B2, David, 9 Dec 2026): Move to the
+ *  next gate, while the color team gates are moved by hand until their agents exist, and Stop the draft (it closes and
+ *  counts as started, not finished), both moved off Proposals' Drafting rows. */
+export function draftMoves(opts: { owner: boolean; pursuitState: string; nextGate: string | null }): ("next_gate" | "stop_draft")[] {
+  if (!opts.owner || opts.pursuitState !== "working") return [];
+  return opts.nextGate ? ["next_gate", "stop_draft"] : ["stop_draft"];
+}
+
 export function checklistProgress(items: { done: number | boolean }[]): { done: number; total: number } {
   return { done: items.filter((i) => Boolean(i.done)).length, total: items.length };
 }

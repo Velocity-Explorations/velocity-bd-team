@@ -1409,6 +1409,7 @@ export async function proposalCalls(f: BarFilters): Promise<ProposalCall[]> {
            p.submitted_at, p.submitted_by, p.confirmation_number, p.result_expected_by, p.result_expected_source,
            p.result, p.result_at, p.debrief, p.next_time, p.created_at AS pursuit_created_at, p.submission_id,
            ${staged ? db`p.review_stage, p.blocker` : db`NULL AS review_stage, NULL AS blocker`}
+           , ${(await hasFitScore()) ? db`calls.fit_score, calls.fit_band, calls.fit_why` : db`NULL::int AS fit_score, NULL AS fit_band, NULL AS fit_why`}
            , ${phased ? db`s.phase AS step_phase, s.phase_index AS step_phase_index, s.phase_count AS step_phase_count`
              : db`NULL AS step_phase, NULL AS step_phase_index, NULL AS step_phase_count`}
     FROM calls

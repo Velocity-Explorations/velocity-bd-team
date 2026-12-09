@@ -1,28 +1,6 @@
 import { Fragment } from "react";
-import {
-  Check,
-  ChevronRight,
-  CircleX,
-  FileText,
-  History,
-  MessageSquare,
-  Paperclip,
-  RefreshCw,
-  RotateCcw,
-  Send,
-  Users,
-} from "lucide-react";
-import {
-  addMaterialAction,
-  approveStepAction,
-  askChangesAction,
-  checkAgainAction,
-  markSubmittedAction,
-  noGoAction,
-  raiseCapAction,
-  retryStepAction,
-  setCollaboratorsAction,
-} from "@/app/actions";
+import { Check, ChevronRight, CircleX, FileText, History, MessageSquare, Paperclip, RefreshCw, RotateCcw, Send, Users, ArrowRight } from "lucide-react";
+import { addMaterialAction, approveStepAction, askChangesAction, checkAgainAction, markSubmittedAction, noGoAction, raiseCapAction, retryStepAction, setCollaboratorsAction, moveStageAction, stopDraftAction } from "@/app/actions";
 import { GateReviews } from "@/components/GateReview";
 import { Diamond } from "@/components/bits";
 import { HeaderActions, type HeaderAction } from "@/components/HeaderActions";
@@ -49,38 +27,8 @@ import {
 import { formatDue, formatTime, isoNow, localDay, localInput } from "@/lib/format";
 import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
-import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag } from "@/lib/stages";
-import {
-  actionsFor,
-  approveLabel,
-  changeCounts,
-  checklistProgress,
-  driveFolderPath,
-  expectedDefault,
-  factsFormat,
-  gateResult,
-  headerChoices,
-  locked,
-  materialMenu,
-  money,
-  openChangesReason,
-  openChecklistItems,
-  parseJson,
-  shortDay,
-  stageDate,
-  stageFill,
-  stageStates,
-  STAGES,
-  stateTone,
-  stateWord,
-  statusTag,
-  stepInfo,
-  STEPS,
-  type ChangeRow,
-  type GateResult,
-  type StepRow,
-  type Viewer,
-} from "@/lib/workspace";
+import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag, nextStage, nextStageLabel } from "@/lib/stages";
+import { actionsFor, approveLabel, changeCounts, checklistProgress, driveFolderPath, expectedDefault, factsFormat, gateResult, headerChoices, locked, materialMenu, money, openChangesReason, openChecklistItems, parseJson, shortDay, stageDate, stageFill, stageStates, STAGES, stateTone, stateWord, statusTag, stepInfo, STEPS, type ChangeRow, type GateResult, type StepRow, type Viewer, draftMoves } from "@/lib/workspace";
 
 type Label = (name: string) => string;
 type Can = { decide: boolean; contribute: boolean };
@@ -672,14 +620,46 @@ function headerActions({ call, pursuit, row, content, waiting, expected, tz, can
       ),
     });
   }
-  const menu = materialMenu(acts, { contribute: can.contribute, pursuitState: pursuit.state });
-  if (menu) actions.push({ kind: "node", key: "menu", node: <MaterialMenu callId={call.id} row={row} menu={menu} /> });
+  const base = materialMenu(acts, { contribute: can.contribute, pursuitState: pursuit.state });
+  const moves = draftMoves({ owner: can.decide, pursuitState: pursuit.state, nextGate: nextStage(pursuit.review_stage) });
+  const menu = base ? { label: moves.length ? "Add material or stop" : base.label, items: [...base.items, ...moves] } : null;
+  if (menu) {
+    actions.push({ kind: "node", key: "menu", node: <MaterialMenu callId={call.id} row={row} menu={menu} reviewStage={pursuit.review_stage ?? null} /> });
+  }
   return actions;
 }
 
 /** Add material or stop (WV12, B4): the app's menu with Add material for anyone working on the draft, and the stop the
  *  step allows its owner (Stop here, no-go) or the gate's No-go, each a form that opens inside it. */
-function MaterialMenu({ callId, row, menu }: { callId: string; row: StepRow; menu: NonNullable<ReturnType<typeof materialMenu>> }) {
+type MenuItemKey = "material" | "stop_no_go" | "no_go" | "next_gate" | "stop_draft";
+
+function MaterialMenu({ callId, row, menu, reviewStage }: {
+  callId: string;
+  row: StepRow;
+  menu: { label: string; items: MenuItemKey[] };
+  reviewStage: string | null;
+}) {
+  const here = `/proposals/${encodeURIComponent(callId)}`;
+  const next = nextStage(reviewStage);
+  // B2: the owner moves the draft past a gate by hand until that gate's agent exists.
+  const nextGate = (
+    <form action={moveStageAction} className="ws-more-form">
+      <input type="hidden" name="call_id" value={callId} />
+      <input type="hidden" name="expected" value={reviewStage ?? ""} />
+      <input type="hidden" name="stage" value={next ?? ""} />
+      <input type="hidden" name="return_to" value={here} />
+      <p className="hint">Until the color team agents run this gate, its owner moves the draft past it.</p>
+      <button type="submit" className="btn ws-outline">{nextStageLabel(reviewStage)}</button>
+    </form>
+  );
+  const stopDraft = (
+    <form action={stopDraftAction} className="ws-more-form">
+      <input type="hidden" name="call_id" value={callId} />
+      <input type="hidden" name="return_to" value={here} />
+      <p className="hint">It closes and counts as started, not finished. The workspace keeps its history.</p>
+      <button type="submit" className="btn btn-destructive">Stop the draft</button>
+    </form>
+  );
   const material = (
     <form action={addMaterialAction} className="ws-more-form">
       <Fields callId={callId} row={row} />
@@ -707,11 +687,13 @@ function MaterialMenu({ callId, row, menu }: { callId: string; row: StepRow; men
       <summary className="btn ws-outline" aria-haspopup="menu"><Paperclip aria-hidden="true" />{menu.label}</summary>
       <div className="menu-body">
         {menu.items.length === 1 ? material : menu.items.map((item) => (
-          <details key={item} className={`reason-menu${item === "material" ? "" : " ws-stop"}`}>
+          <details key={item} className={`reason-menu${item === "material" || item === "next_gate" ? "" : " ws-stop"}`}>
             <summary>
-              {item === "material" ? <><Paperclip aria-hidden="true" />Add material</> : <><CircleX aria-hidden="true" />{item === "no_go" ? "No-go" : "Stop here, no-go"}</>}
+              {item === "material" ? <><Paperclip aria-hidden="true" />Add material</>
+                : item === "next_gate" ? <><ArrowRight aria-hidden="true" />{nextStageLabel(reviewStage)}</>
+                  : <><CircleX aria-hidden="true" />{item === "no_go" ? "No-go" : item === "stop_draft" ? "Stop the draft" : "Stop here, no-go"}</>}
             </summary>
-            {item === "material" ? material : stop(item === "no_go")}
+            {item === "material" ? material : item === "next_gate" ? nextGate : item === "stop_draft" ? stopDraft : stop(item === "no_go")}
           </details>
         ))}
       </div>

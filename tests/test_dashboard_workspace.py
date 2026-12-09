@@ -786,7 +786,10 @@ def test_a_working_step_says_so_and_asks_nothing(page: Any, site: dict[str, int]
     expect(card.locator(".ws-head-line p").first).to_have_text(re.compile(r"Working\. .+ so far"))   # live (WV13)
     assert "Nothing to decide until it is saved." in card.locator(".ws-phases").inner_text()
     assert card.get_by_role("button", name="Approve and continue").count() == 0   # no decisions while it works (WV13)
-    assert card.locator(".ws-act-menu > summary").inner_text().strip() == "Add material"   # holds nothing else
+    menu = card.locator(".ws-act-menu")
+    assert menu.locator(":scope > summary").inner_text().strip() == "Add material or stop"   # the owner's draft moves (B2)
+    items = [t.strip() for t in menu.locator(".menu-body > details > summary").all_text_contents()]
+    assert items[0] == "Add material" and items[-1] == "Stop the draft" and items[1].startswith("Move to")
 
 
 def test_people_working_with_the_owner_add_material_and_tick_items_but_do_not_decide(page: Any, site: dict[str, int]) -> None:

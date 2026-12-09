@@ -19,6 +19,11 @@ test("Proposals' Closing in 14 days opens Drafting with its quick filter (PV1)",
   assert.equal(movedTo("/proposals", "?view=closing&portal=NSTXL"), "/proposals?view=drafting&portal=NSTXL&quick=closing");
 });
 
+test("Results' Waiting opens Submitted and waiting, its own view (PV6)", () => {
+  assert.equal(movedTo("/proposals/results", "?result=waiting&portal=NSTXL&period=all"), "/proposals/submitted?portal=NSTXL");
+  assert.equal(movedTo("/proposals/results", "?result=won"), null);
+});
+
 test("a current address stays where it is", () => {
   const current: [string, string][] = [["/review", ""], ["/review", "?view=top10"], ["/review", "?quick=new"], ["/calls", "?state=all"],
     ["/calls", "?judges="], ["/proposals", "?view=drafting"], ["/proposals/abc", "?view=closing"], ["/", ""]];

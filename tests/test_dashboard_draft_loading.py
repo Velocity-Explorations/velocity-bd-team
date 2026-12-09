@@ -294,3 +294,9 @@ def test_start_the_draft_is_green_before_any_hover(page: Any) -> None:
     start = page.locator(f"tr button.fn-approve[data-start-draft='{BROKEN}']")   # never started: still in To draft
     assert start.evaluate(LOOK)["fill"] == APPROVE
     assert page.evaluate(BLUE) == []
+
+
+def test_to_draft_shows_the_fit_in_place_of_the_judges(page: Any) -> None:
+    page.goto(f"{WEB}/proposals", wait_until="load", timeout=120_000)   # PV3
+    heads = [t.strip() for t in page.locator("table.proposals-table thead th").all_inner_texts()]
+    assert heads == ["Call", "Due", "Fit", "Pursued", "Draft"]

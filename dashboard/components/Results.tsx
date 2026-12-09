@@ -1,10 +1,11 @@
 import { HeaderCell } from "@/components/HeaderCell";
+import { PortalLogo } from "@/components/PortalLogo";
 import { localDay } from "@/lib/format";
 import {
-  dayOf, HOW_COUNTED, percent, pursuitResult, registerResult, resultTone, withoutFiled, type Measures, type Quarter, type Submission,
+  dayOf, percent, pursuitResult, registerResult, resultTone, withoutFiled, type Measures, type Quarter, type Submission,
 } from "@/lib/outcomes";
 import { resultExpected, sortIntoViews, type ProposalCall } from "@/lib/proposals";
-import type { ProposalRow } from "@/lib/queries";
+import type { ProposalRow, WinRate } from "@/lib/queries";
 
 /** One submission on Results, with the call it came from here or its Register row (a filed draft has both). */
 export type Listed = Submission & { call?: ProposalCall; reg?: ProposalRow };
@@ -39,26 +40,53 @@ export function draftsStarted(rows: ProposalCall[], tz: string): { created: stri
   return rows.filter((r) => r.pursuit_id !== null).map((r) => ({ created: localDay(r.pursuit_created_at, tz), state: r.pursuit_state ?? "" }));
 }
 
-function Tile({ label, value, line }: { label: string; value: string; line: string }) {
+/** This period's three measures as house cards (PV6): Win rate, Submission rate and Not finished, whole percents. */
+export function ResultCards({ m }: { m: Measures }) {
+  const card = (label: string, value: string, line: string) => (
+    <div className="vt-card" key={label}>
+      <span className="vt-card__label">{label}</span>
+      <span className="vt-card__number">{value}</span>
+      <span className="vt-card__description">{line}</span>
+    </div>
+  );
   return (
-    <div className="tile">
-      <div className="label">{label}</div>
-      <div className="value num">{value}</div>
-      <div className="tile-line muted">{line}</div>
+    <div className="vt-card-row result-cards">
+      {card("Win rate", percent(m.winRate), `${m.won} won of ${m.won + m.lost} decided`)}
+      {card("Submission rate", percent(m.submissionRate), `${m.submitted} submitted of ${m.started} started`)}
+      {card("Not finished", String(m.stopped), "drafts closed with Stop")}
     </div>
   );
 }
 
-/** OC1: the period's measures, counts only (no dollar figure until a value source exists). */
-export function ResultTiles({ m }: { m: Measures }) {
+/** Win rate by portal, all time (PV6, C4): the chosen portals or all first, then each portal with something decided, its
+ *  bar, whole percent and "N of M"; portals with nothing decided are left out, and a line says so. */
+export function WinRates({ all, rates }: { all: { label: string; won: number; decided: number }; rates: WinRate[] }) {
+  const shown = rates.filter((r) => r.decided > 0);
+  const left = rates.length - shown.length;
+  const row = (key: string, label: string, won: number, decided: number) => {
+    const rate = decided ? Math.round((100 * won) / decided) : null;
+    return (
+      <tr key={key}>
+        <th scope="row">{label}</th>
+        <td className="rate-bar" aria-hidden="true"><span style={{ width: `${rate ?? 0}%` }} /></td>
+        <td className="num">{rate === null ? "n/a" : `${rate}%`}</td>
+        <td className="num muted">{won} of {decided}</td>
+      </tr>
+    );
+  };
   return (
-    <div className="tiles result-tiles">
-      <Tile label="Win rate" value={percent(m.winRate)} line={`${m.won} won of ${m.won + m.lost} decided`} />
-      <Tile label="Submission rate" value={percent(m.submissionRate)} line={`${m.submitted} submitted of ${m.started} started`} />
-      <Tile label="Started, not finished" value={String(m.stopped)} line="drafts closed with Stop" />
-      <Tile label="Waiting on a result" value={String(m.waiting)} line="submitted, no result yet" />
-      <Tile label="Won" value={String(m.won)} line="in this period" />
-    </div>
+    <section className="content-card win-rate-card" aria-labelledby="win-rates-title">
+      <h2 id="win-rates-title" className="content-card__label">Win rate by portal, all time</h2>
+      <div className="content-card__body">
+        <table className="win-rates">
+          <tbody>
+            {row("all", all.label, all.won, all.decided)}
+            {shown.map((r) => row(r.portal ?? "none", r.portal ?? "no portal", r.won, r.decided))}
+          </tbody>
+        </table>
+        {left ? <p className="muted win-rates-note">{left} {left === 1 ? "portal" : "portals"} with nothing decided left out.</p> : null}
+      </div>
+    </section>
   );
 }
 
@@ -134,19 +162,6 @@ export function QuarterChart({ quarters, year }: { quarters: Quarter[]; year: nu
 }
 
 /** OC1: the rules, in words beside the measures. */
-export function HowCounted() {
-  return (
-    <section className="content-card how-counted" aria-labelledby="how-counted">
-      <h2 id="how-counted" className="content-card__label">How these are counted</h2>
-      <div className="content-card__body">
-        <ul>
-          {HOW_COUNTED.map((rule) => <li key={rule}>{rule}</li>)}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
 /** OC2: each submission in the period with its result in words, newest first unless the Submitted column is turned. */
 export function ResultsTable({ rows, sort }: { rows: Listed[]; sort: { href: string; active: boolean; dir: "asc" | "desc" } }) {
   return (
@@ -155,7 +170,6 @@ export function ResultsTable({ rows, sort }: { rows: Listed[]; sort: { href: str
         <thead>
           <tr>
             <th>Submission</th>
-            <th>Portal</th>
             <th>Type</th>
             <HeaderCell label="Submitted" tableSettings={false} sort={sort} />
             <th>Result</th>
@@ -167,28 +181,32 @@ export function ResultsTable({ rows, sort }: { rows: Listed[]; sort: { href: str
           {rows.map((s) => (
             <tr key={`${s.source}-${s.key}`} {...(s.call ? { "data-call-id": s.key } : { "data-submission-id": s.key })}>
               <td className="call">
+                <div className="call-with-logo">
+                  {s.portal ? <PortalLogo portal={s.portal} /> : null}
+                  <div className="call-body">
                 {s.reg?.drive_link && !s.call ? (
                   <a href={s.reg.drive_link} target="_blank" rel="noreferrer">{s.title}</a>
                 ) : (
                   s.title
                 )}
+                <div className="meta">{[s.portal, s.reg?.agency].filter(Boolean).join(" \u00b7 ")}</div>
                 {s.call?.debrief ? <div className="meta">Debrief: {s.call.debrief}</div> : null}
                 {s.call?.next_time ? <div className="meta">Next time: {s.call.next_time}</div> : null}
                 {s.reg && !s.call ? (
                   <div className="meta">
                     <code>{s.reg.submission_id}</code>
-                    {s.reg.agency ? <span>{s.reg.agency}</span> : null}
                   </div>
                 ) : null}
+                  </div>
+                </div>
               </td>
-              <td>{s.portal ?? ""}</td>
-              <td>{s.type ?? ""}</td>
+              <td>{s.type ? <span className="tag type">{s.type}</span> : null}</td>
               <td className="when">{s.submitted ?? <span className="muted">no date</span>}</td>
               <td className="result">
                 <span className={`state-word tone-${resultTone(s.result)}`}>{s.result}</span>
               </td>
               <td className="num strength">{s.reg?.strength_rating == null ? "" : `${s.reg.strength_rating}/5`}</td>
-              <td>{s.reg?.use_as_exemplar ? <span className="badge tone-grey">exemplar</span> : s.reg ? "no" : ""}</td>
+              <td className="muted">{s.reg?.use_as_exemplar ? "yes" : s.reg ? "no" : ""}</td>
             </tr>
           ))}
         </tbody>

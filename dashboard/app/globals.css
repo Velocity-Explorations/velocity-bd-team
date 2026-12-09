@@ -1504,6 +1504,127 @@ td.held-by .who {
   outline-offset: 2px;
 }
 
+/* Proposals (sitewide v2, PV3 to PV6). */
+.drive-tag {
+  gap: 4px;
+  margin-left: 6px;
+  text-decoration: none;
+}
+
+.drive-tag svg {
+  width: 12px;
+  height: 12px;
+}
+
+td.blocker .none {
+  color: var(--ink-4);
+}
+
+.blocker-edit {
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.blocker-edit > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  color: var(--ink-3);
+  list-style: none;
+  cursor: pointer;
+}
+
+.blocker-edit > summary::-webkit-details-marker {
+  display: none;
+}
+
+.blocker-edit > summary svg {
+  width: 12px;
+  height: 12px;
+}
+
+.blocker-edit[open] {
+  display: block;
+  margin: 6px 0 0;
+}
+
+td.gates .home-gates {
+  margin-left: 0;
+}
+
+.tag.overdue {
+  display: inline-flex;
+  margin-top: 4px;
+  border-color: var(--caution-line);
+  color: var(--caution);
+}
+
+.results-period {
+  margin: 0 0 16px;
+}
+
+.results-period-head {
+  display: flex;
+  align-items: center;
+  margin: 0 0 8px;
+}
+
+.result-cards {
+  margin: 0;
+}
+
+.win-rates {
+  width: 100%;
+  table-layout: fixed;   /* the bar keeps its column in the narrow side column */
+  border-collapse: collapse;
+}
+
+.win-rates th {
+  width: 34%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.win-rates td.num {
+  width: 18%;
+  white-space: nowrap;
+}
+
+.win-rates th,
+.win-rates td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+  font: var(--type-small);
+  text-align: left;
+}
+
+.win-rates th {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.win-rates .rate-bar {
+  width: 30%;
+}
+
+.win-rates .rate-bar span {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ink-4);
+}
+
+.win-rates-note {
+  margin: 8px 0 0;
+  font: var(--type-small);
+}
+
 /* ------------------------------------------------------------------ settings dialog */
 
 dialog.settings {
@@ -3571,23 +3692,6 @@ a.content-card__label:hover {
 
 /* ------------------------------------------------------------------ Proposals */
 
-/* Results' win rates: all portals first, then each portal with a decided result. */
-.win-rates {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 28px;
-  margin: 0 0 12px;
-  font: var(--type-small);
-}
-
-.win-rates strong {
-  font: var(--type-label);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-2);
-  margin-right: 6px;
-}
-
 /* Results' measures (Shaun's round, OC1 and OC2, PRO-896): the period menu and result filter in the bar, five tiles,
    the list beside a side column holding the quarter chart and the rules in words. */
 .period-select label {
@@ -3606,20 +3710,6 @@ a.content-card__label:hover {
 
 .result-filter a.active .count {
   color: var(--ink);
-}
-
-.result-tiles {
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  margin-top: 16px;
-}
-
-.result-tiles .tile-line {
-  padding: 0 14px 12px;
-  font: var(--type-detail);
-}
-
-.win-rates-title {
-  color: var(--ink-3);
 }
 
 .with-side {
