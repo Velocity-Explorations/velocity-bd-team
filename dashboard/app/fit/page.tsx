@@ -7,7 +7,7 @@ import { FitSlider } from "@/components/FitSlider";
 import { PersonName } from "@/components/PersonName";
 import { preloadShell, Shell } from "@/components/Shell";
 import { TopTabs } from "@/components/TopTabs";
-import { Badge, Flash } from "@/components/bits";
+import { Flash, StateWord } from "@/components/bits";
 import { arrangeFitRows, buildFitRows, FIT_POSSIBLE, FIT_STRONG, FIT_VALUES, FIT_WEIGHTS, pickFitSort, SECTIONS, SLIDER, type FitRow, type FitSort, type Mix } from "@/lib/fitratings";
 import { formatTime } from "@/lib/format";
 import { timeZone } from "@/lib/me";
@@ -87,7 +87,7 @@ export default async function FitRatingsPage({ searchParams }: { searchParams: S
                 key: s.key,
                 label: s.label,
                 count: own.length,
-                badge: open ? <span className="badge tone-warn">{open} not rated</span> : undefined,
+                badge: open ? <span className="badge tone-accent">{open} not rated</span> : undefined,   // a not rated count: yellow (SV1)
                 note: `Each rating counts ${s.question.charAt(0).toLowerCase()}${s.question.slice(1)}. ${s.hint ?? ""}`.trim(),
                 panel: <FitSectionTable section={s} rows={own} tz={tz} query={query} sort={sort} />,
               };
@@ -166,7 +166,7 @@ function FitRatingRow({ row, tz, focus }: { row: FitRow; tz: string; focus: bool
       <td className="fit-item">
         <span className="fit-name">{row.name}</span>
         {row.kind === "notice" ? <span className="badge tone-none">notice type</span> : null}
-        {row.rating ? null : <span className="badge tone-warn">not rated</span>}
+        {row.rating ? null : <span className="badge tone-grey">not rated</span>}
         {row.covers ? <div className="meta">{row.covers}</div> : null}
         {row.codes.length ? (
           <ul className="fit-codes">
@@ -181,7 +181,7 @@ function FitRatingRow({ row, tz, focus }: { row: FitRow; tz: string; focus: bool
                 <li key={x.id}>
                   {x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.title}</a> : x.title}
                   <span className="muted"> Claude {x.claude ?? "not yet"}, Grok {x.grok ?? "not yet"}</span>
-                  {x.team ? <> <Badge value={x.team} /></> : null}
+                  {x.team ? <> <StateWord value={x.team} /></> : null}
                 </li>
               ))}
             </ul>

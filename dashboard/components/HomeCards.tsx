@@ -6,9 +6,8 @@ import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { AutoSelect } from "@/components/AutoSelect";
 import { draftsStarted, listSubmissions } from "@/components/Results";
-import { FitBadge, InsetCards } from "@/components/bits";
+import { FitText, InsetCards } from "@/components/bits";
 import { rowAnchor } from "@/lib/decide";
-import { bandTone } from "@/lib/fit";
 import { daysLeftText, nextDueLine, unpursuedLead } from "@/lib/home";
 import {
   inPeriod, measures, percent, periodChoices, periodStart, resultCounts, resultTone, submittedLine, type Period, type ResultWord,
@@ -17,6 +16,11 @@ import { sortIntoViews, type ProposalCall } from "@/lib/proposals";
 import type { ProposalRow, RankingCall } from "@/lib/queries";
 import { bandMix, DROP_DAYS, groupCounts, rankPool } from "@/lib/ranking";
 import { stageCounts, stageLabel, stageTrack } from "@/lib/stages";
+
+/** A band as a class name: "ruled out" becomes ruled-out. The fit bar's parts take SV1's greys from it. */
+function bandSlug(band: string): string {
+  return band.replace(/\s+/g, "-");
+}
 
 /** A draft due within this many days wears a warning badge. */
 const SOON_DAYS = 7;
@@ -65,10 +69,10 @@ export function PipelineCard({ candidates }: { candidates: RankingCall[] }) {
       <p className="field-label home-sub">Proposal fit</p>
       <div className="home-fit">
         <div className="home-fit-bar" role="img" aria-label={`Proposals by fit: ${mix.map((b) => `${b.count} ${b.band}`).join(", ")}`}>
-          {mix.filter((b) => b.count).map((b) => <span key={b.band} className={`tone-${bandTone(b.band)}`} style={{ flexGrow: b.count }} />)}
+          {mix.filter((b) => b.count).map((b) => <span key={b.band} className={`fit-${bandSlug(b.band)}`} style={{ flexGrow: b.count }} />)}
         </div>
         <p className="home-fit-keys">
-          {mix.map((b) => <span key={b.band} className={`badge tone-${bandTone(b.band)}`}>{b.count} {b.band}</span>)}
+          {mix.map((b) => <span key={b.band} className={`badge fit-key fit-${bandSlug(b.band)}`}>{b.count} {b.band}</span>)}
         </p>
       </div>
       <p className="field-label home-sub">Top 5 proposals</p>
@@ -84,7 +88,7 @@ export function PipelineCard({ candidates }: { candidates: RankingCall[] }) {
                   {c.days_left !== null ? ` · ${daysLeftText(c.days_left)}` : ""}
                 </div>
               </div>
-              <FitBadge row={c} />
+              <FitText row={c} />
             </li>
           ))}
         </ol>
@@ -205,7 +209,7 @@ export function ResultsCard({ rows, register, tz, day, period }: { rows: Proposa
             <tr key={r.key}>
               <th scope="row">
                 <a href={results({ result: r.key })}>
-                  <span className={`badge tone-${resultTone(r.word)}`}>{r.word}</span>
+                  <span className={`state-word tone-${resultTone(r.word)}`}>{r.word}</span>
                 </a>
               </th>
               <td className="num">{counts[r.key]}</td>

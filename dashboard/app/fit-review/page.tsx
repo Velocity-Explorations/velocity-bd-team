@@ -3,7 +3,7 @@ import { fitReviewAction } from "@/app/actions";
 import { AutomationCards } from "@/components/AutomationCards";
 import { PortalLogo } from "@/components/PortalLogo";
 import { preloadShell, Shell } from "@/components/Shell";
-import { FitBadge, Flash, TitleLink } from "@/components/bits";
+import { FitText, Flash, TitleLink } from "@/components/bits";
 import { descriptionCell } from "@/lib/description";
 import { whyThisScore } from "@/lib/fit";
 import { choiceLabel, currentCall, disagreements, FIT_CHOICES, FIT_NOTE_MAX, nextUnrated, place, progress, weekCounts } from "@/lib/fitreview";
@@ -95,7 +95,7 @@ export default async function FitReviewPage({ searchParams }: { searchParams: Se
                 <div className="fit-facts">
                   <div>
                     <p className="field-label">Fit</p>
-                    <FitBadge row={call} />
+                    <FitText row={call} />
                   </div>
                   <div>
                     <p className="field-label">Why it scored this</p>
@@ -167,7 +167,7 @@ export default async function FitReviewPage({ searchParams }: { searchParams: Se
                       <li key={`${r.call_id}-${r.given_by}`} data-call-id={r.call_id} data-person={r.given_by}>
                         <a href={`/fit-review?call=${encodeURIComponent(r.call_id)}`}>{rated?.title || r.call_id}</a>
                         <div className="meta">
-                          {rated ? <FitBadge row={rated} /> : null}
+                          {rated ? <FitText row={rated} /> : null}
                           <span>
                             {nameOf(r.given_by)}: {choiceLabel(r.rating)}
                           </span>

@@ -8,7 +8,7 @@ import { HeaderCell } from "@/components/HeaderCell";
 import { ReasonsPanel } from "@/components/RowPanels";
 import { preloadShell, Shell } from "@/components/Shell";
 import { ViewCards } from "@/components/ViewCards";
-import { Badge, Flash, PageLinks } from "@/components/bits";
+import { Flash, PageLinks, StateWord } from "@/components/bits";
 import { shows } from "@/lib/columns";
 import { asksReason, rowAnchor, yourVote } from "@/lib/decide";
 import { callDetails, deadlineNote } from "@/lib/details";
@@ -279,7 +279,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
                       />
                       {show("filter") ? (
                         <td>
-                          <Badge value={r.filter_result} />
+                          <StateWord value={r.filter_result} />
                           {r.match_tier ? <div className="meta">{r.match_tier} tier</div> : null}
                           {r.filter_result === "rejected" && r.filter_reason ? <div className="meta">{r.filter_reason}</div> : null}
                         </td>

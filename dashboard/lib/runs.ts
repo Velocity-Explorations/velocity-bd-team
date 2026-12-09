@@ -50,7 +50,7 @@ type PortalRun = RunTimes & { portal: string; stage_counts: string | null };
  * Nothing found is not always wrong (APFIT and Space Florida often have nothing open), so it is a look, not a failure.
  */
 export function portalScan(run: PortalRun, now: Date): {
-  fetched: number | null; filtered: number | null; reviewed: number | null; added: number | null; flag: string; tone: "good" | "warn" | "bad";
+  fetched: number | null; filtered: number | null; reviewed: number | null; added: number | null; flag: string; tone: "grey" | "warn" | "bad";
 } {
   let counts: Record<string, unknown> = {};
   try {
@@ -65,8 +65,8 @@ export function portalScan(run: PortalRun, now: Date): {
   if (run.status === "error") return { ...base, flag: "failed", tone: "bad" };
   if (run.status === "skipped_timeout") return { ...base, flag: "timed out", tone: "bad" };
   if (isStale(run, now)) return { ...base, flag: "no finish recorded", tone: "bad" };
-  if (run.status === "running") return { ...base, flag: "running now", tone: "warn" };
-  if (base.fetched === 0) return { ...base, flag: "found nothing", tone: "warn" };
-  if (days > SCAN_GAP_DAYS) return { ...base, flag: `no scan for ${days} days`, tone: "warn" };
-  return { ...base, flag: "", tone: "good" };
+  if (run.status === "running") return { ...base, flag: "running now", tone: "grey" };   // working is grey (SV1)
+  if (base.fetched === 0) return { ...base, flag: "found nothing", tone: "grey" };
+  if (days > SCAN_GAP_DAYS) return { ...base, flag: `no scan for ${days} days`, tone: "warn" };   // at risk: orange
+  return { ...base, flag: "", tone: "grey" };
 }

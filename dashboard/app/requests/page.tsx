@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { decideRequestAction } from "@/app/actions";
 import { AutomationCards } from "@/components/AutomationCards";
 import { preloadShell, Shell } from "@/components/Shell";
-import { Badge, Flash } from "@/components/bits";
+import { Flash, StateWord } from "@/components/bits";
 import { formatTime } from "@/lib/format";
 import { decidedRequests, waitingRequests, type RequestRow } from "@/lib/queries";
 import { APPLY_WHEN, kindLabel, nextStep, previewText } from "@/lib/requests";
@@ -20,7 +20,7 @@ function WaitingCard({ req, tz }: { req: RequestRow; tz: string }) {
     <section className="latest edge-warn request" aria-label={`Request ${req.id}`} data-request-id={req.id}>
       <div className="meta">
         <span className="num">#{req.id}</span>
-        <span className="badge tone-info">{kindLabel(req.kind)}</span>
+        <span className="badge tone-grey">{kindLabel(req.kind)}</span>
         <span>
           asked by {req.requested_by}, <span className="when">{formatTime(req.requested_at, tz)}</span>
         </span>
@@ -115,7 +115,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Sea
                     </div>
                   </td>
                   <td>
-                    <Badge value={req.status} />
+                    <StateWord value={req.status} />
                   </td>
                   <td className="nowrap">{req.requested_by}</td>
                   <td>

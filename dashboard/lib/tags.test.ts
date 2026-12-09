@@ -17,12 +17,12 @@ const ROWS: TagRow[] = [
 test("a call shows one type first, then its other tags in the list's order, each saying who set it", () => {
   const shown = tagsByCall(ROWS);
   assert.deepEqual(shown.get("a"), [
-    { text: "OTA", tone: "info", title: "Type, set by the call's data. Claude picked White paper. Grok picked Demo or exercise." },
+    { text: "OTA", tone: "type", title: "Type, set by the call's data. Claude picked White paper. Grok picked Demo or exercise." },
     { text: "Software", tone: "grey", title: "Set by Claude and Grok" },
     { text: "SOCOM", tone: "grey", title: "Set by the call's data" },
     { text: "Legacy", tone: "grey", title: "Set by Claude" },   // no longer on the list: last
   ]);
-  assert.deepEqual(shown.get("b"), [{ text: "RFI", tone: "info", title: "Type, set by Claude and Grok." }]);
+  assert.deepEqual(shown.get("b"), [{ text: "RFI", tone: "type", title: "Type, set by Claude and Grok." }]);
   assert.equal(shown.get("c"), undefined);
 });
 
@@ -40,7 +40,7 @@ test("without the call's data, Claude's type shows and Grok's other pick is name
     { call_id: "c", tag: "Proposal", source: "grok", tag_group: "type", position: 1 },
     { call_id: "c", tag: "OTA", source: "claude", tag_group: "type", position: 3 },
   ]);
-  assert.deepEqual(shown.get("c"), [{ text: "OTA", tone: "info", title: "Type, set by Claude. Grok picked Proposal." }]);
+  assert.deepEqual(shown.get("c"), [{ text: "OTA", tone: "type", title: "Type, set by Claude. Grok picked Proposal." }]);
 });
 
 test("the Tag filter groups the list by type, work, customer, access and listing (PRO-929)", () => {

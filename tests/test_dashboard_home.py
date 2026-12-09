@@ -319,3 +319,14 @@ def test_the_status_line_and_brief_link_stay_and_home_records_nothing(page: Any)
     assert page.locator("main section.top-ten").count() == 0
     assert page.locator("main .pick-form, main details.decide, main button[name=rating]").count() == 0
     assert page.locator("main form:not([method=get])").count() == 0   # the period menu is the only form, and it only reads
+
+
+def test_homes_colors_say_one_thing_each(page: Any) -> None:
+    from tests.dashboard_colors import APPROVE, BLUE, INK, INK_2, INK_4, LINE, LOOK
+
+    home(page)   # SV1: the fit bar strong white, possible grey, weak a line; results as words
+    parts = card(page, "pipeline").locator(".home-fit-bar span")
+    assert [p.evaluate(LOOK)["fill"] for p in parts.all()] == [INK, INK_4, LINE]
+    words = {w.inner_text().strip(): w.evaluate(LOOK)["color"] for w in card(page, "results").locator(".home-results .state-word").all()}
+    assert words == {"waiting": INK, "no answer": "rgb(149, 149, 149)", "lost": INK_2, "won": APPROVE}, words
+    assert page.evaluate(BLUE) == []

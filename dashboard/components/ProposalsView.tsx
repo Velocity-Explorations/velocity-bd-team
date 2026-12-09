@@ -9,7 +9,7 @@ import { HeaderCell } from "@/components/HeaderCell";
 import { draftsStarted, HowCounted, listSubmissions, QuarterChart, ResultsTable, ResultTiles } from "@/components/Results";
 import { preloadShell, Shell } from "@/components/Shell";
 import { ViewCards } from "@/components/ViewCards";
-import { Badge, Flash } from "@/components/bits";
+import { Flash, Verdict } from "@/components/bits";
 import { filterHref, pickMany, pickState, stateParam, type Params } from "@/lib/filters";
 import { formatDue, formatTime, localDay } from "@/lib/format";
 import { dayMonth } from "@/lib/home";
@@ -76,11 +76,11 @@ function Judges({ verdicts }: { verdicts: Verdicts }) {
     <div className="judges">
       <div className="judge">
         <span className="who">Claude</span>
-        <Badge value={verdicts.claude?.verdict} empty="not reviewed" />
+        <Verdict value={verdicts.claude?.verdict} empty="not reviewed" />
       </div>
       <div className="judge">
         <span className="who">Grok</span>
-        <Badge value={verdicts.grok?.verdict} empty="not yet" />
+        <Verdict value={verdicts.grok?.verdict} empty="not yet" />
       </div>
     </div>
   );
@@ -465,7 +465,7 @@ export async function ProposalsView({ view, sp }: { view: ProposalView; sp: Sear
                                   <button type="submit" className="btn">{nextStageLabel(r.review_stage)}</button>
                                 </form>
                               ) : (
-                                <a className="btn stage-move" href={`/proposals/${encodeURIComponent(r.id)}?step=submit`}>Mark submitted</a>
+                                <a className="btn stage-move fn-approve" href={`/proposals/${encodeURIComponent(r.id)}?step=submit`}>Mark submitted</a>
                               )
                             ) : null}
                           </td>

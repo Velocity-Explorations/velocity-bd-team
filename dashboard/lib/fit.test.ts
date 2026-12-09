@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bandTone, fitBadge, fitReasons, rankReason, whyThisScore } from "./fit.ts";
+import { bandTone, fitBadge, fitReasons, fitWord, rankReason, whyThisScore } from "./fit.ts";
 
 test("the fit badge gives the score and band, toned by band, with the reasons on hover", () => {
   assert.deepEqual(fitBadge({ fit_score: 88, fit_band: "strong", fit_why: '["Primary focus Software: Core","Customer USSF: Core"]' }),
@@ -64,4 +64,12 @@ test("the Top 10's ranking line follows its rule: the judges' yeses, then closin
 
 test("each band's tone matches the fit badge's", () => {
   assert.deepEqual(["strong", "possible", "weak", "ruled out", "odd"].map(bandTone), ["good", "warn", "grey", "bad", "grey"]);
+});
+
+test("a call's fit reads as text: the score in bold and the band, strong in white, the rest grey (SV1)", () => {
+  assert.deepEqual(fitWord({ fit_score: 88, fit_band: "strong", fit_why: '["Primary focus Software: Core"]' }),
+    { score: 88, band: "strong", strong: true, why: "Primary focus Software: Core" });
+  assert.deepEqual(fitWord({ fit_score: 60, fit_band: "possible", fit_why: "[]" }), { score: 60, band: "possible", strong: false, why: "" });
+  assert.equal(fitWord({ fit_score: 0, fit_band: "ruled out", fit_why: "[]" })?.score, null);   // the band alone
+  assert.equal(fitWord({ fit_score: null, fit_band: null, fit_why: null }), null);
 });

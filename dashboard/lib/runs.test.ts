@@ -41,7 +41,7 @@ const scan = (status: string, started: string, counts: string | null, finished: 
 
 test("a portal's newest scan gives its counts, and a scan that read something and finished needs nothing", () => {
   assert.deepEqual(portalScan(scan("completed", "2026-10-26T05:00:00Z", '{"fetched": 290, "filtered": 90, "reviewed": 75, "new": 15}'), NOW),
-    { fetched: 290, filtered: 90, reviewed: 75, added: 15, flag: "", tone: "good" });
+    { fetched: 290, filtered: 90, reviewed: 75, added: 15, flag: "", tone: "grey" });
 });
 
 test("a failed, timed out or unfinished scan, one that found nothing, or no scan for over a week is flagged", () => {
@@ -50,9 +50,11 @@ test("a failed, timed out or unfinished scan, one that found nothing, or no scan
     ["failed", "bad"]);
   assert.equal(portalScan(scan("skipped_timeout", "2026-10-26T05:00:00Z", null), NOW).flag, "timed out");
   assert.equal(portalScan(scan("running", "2026-10-28T09:00:00Z", null, null), NOW).flag, "no finish recorded");
-  assert.equal(portalScan(scan("running", "2026-10-28T11:30:00Z", null, null), NOW).flag, "running now");
+  const running = portalScan(scan("running", "2026-10-28T11:30:00Z", null, null), NOW);
+  assert.deepEqual([running.flag, running.tone], ["running now", "grey"]);   // working is grey (SV1)
   const nothing = portalScan(scan("completed", "2026-10-26T05:00:00Z", '{"fetched": 0, "filtered": 0, "reviewed": 0, "new": 0}'), NOW);
-  assert.deepEqual([nothing.flag, nothing.tone, nothing.fetched], ["found nothing", "warn", 0]);
-  assert.equal(portalScan(scan("completed", "2026-10-18T05:00:00Z", counts), NOW).flag, "no scan for 10 days");
+  assert.deepEqual([nothing.flag, nothing.tone, nothing.fetched], ["found nothing", "grey", 0]);
+  const quiet = portalScan(scan("completed", "2026-10-18T05:00:00Z", counts), NOW);
+  assert.deepEqual([quiet.flag, quiet.tone], ["no scan for 10 days", "warn"]);   // at risk: orange
   assert.equal(portalScan(scan("completed", "2026-10-26T05:00:00Z", "not json"), NOW).fetched, null);   // counts unreadable
 });

@@ -114,7 +114,7 @@ def test_each_vote_and_each_note_shows_the_person_beside_their_name(page: Any) -
 
 def test_needs_review_shows_the_fit_score_with_its_reasons_and_opens_best_fit_first(page: Any) -> None:
     open_page(page, "/review")
-    badges = page.locator("table.calls-table tbody td.votes-cell .judge.fit .badge")
+    badges = page.locator("table.calls-table tbody td.votes-cell .judge.fit .fit-text")
     if badges.count() == 0:
         pytest.skip("no call on this page has a fit score yet")
     assert badges.first.get_attribute("title")   # what the score rests on
@@ -143,7 +143,7 @@ def test_an_umbrella_cannot_be_drafted_and_its_decide_menu_says_why(page: Any) -
     """PRO-922 (David, 7 Dec 2026): an umbrella's calls are drafted one by one, so its Decide menu holds Start back."""
     open_page(page, "/calls?tag=Umbrella&state=open")
     rows = page.locator("table.calls-table tbody tr[data-call-id]").filter(
-        has=page.locator(".badge.tone-info", has_text=re.compile(r"^umbrella$")))
+        has=page.locator(".type", has_text=re.compile(r"^umbrella$")))
     if rows.count() == 0:
         pytest.skip("no open umbrella on the first page")
     menu = rows.first.locator("details.decide-menu")
@@ -286,11 +286,11 @@ def test_needs_review_leaves_out_umbrellas_and_announcements(page: Any) -> None:
     """David, 16 Nov 2026: umbrellas and announcements are not rated, so Needs review has none, whoever tagged them;
     All calls still lists them."""
     open_page(page, "/review")
-    kinds = page.locator("table.calls-table tbody .badge", has_text=re.compile(r"^(umbrella|announcement)$"))
+    kinds = page.locator("table.calls-table tbody .type", has_text=re.compile(r"^(umbrella|announcement)$"))
     assert kinds.count() == 0
     open_page(page, "/calls?q=Release 2")
-    if page.locator("table.calls-table tbody .badge", has_text=re.compile(r"^umbrella$")).count():
-        row = page.locator("table.calls-table tbody tr", has=page.locator(".badge", has_text=re.compile(r"^umbrella$"))).first
+    if page.locator("table.calls-table tbody .type", has_text=re.compile(r"^umbrella$")).count():
+        row = page.locator("table.calls-table tbody tr", has=page.locator(".type", has_text=re.compile(r"^umbrella$"))).first
         row.locator("details.decide-menu > summary").click()
         assert row.locator(".menu-body > button", has_text="This is a call").count() == 1
         page.keyboard.press("Escape")

@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { preloadShell, Shell } from "@/components/Shell";
 import { TopTenTable } from "@/components/TopTenTable";
-import { Badge, TitleLink } from "@/components/bits";
+import { StateWord, TitleLink } from "@/components/bits";
 import { boardHref, closesText, judgesSentence, parseBrief, parseTop, weekLabel, type BriefCall, type PortalBrief } from "@/lib/brief";
 import { formatTime } from "@/lib/format";
 import { displayPerson } from "@/lib/people";
@@ -32,7 +32,7 @@ function DecisionNow({ decision, nameOf }: { decision: CallDecision | undefined;
   if (!decision?.status) return <span className="muted">undecided</span>;
   return (
     <span>
-      <Badge value={decision.status} /> <span className="muted">{nameOf(decision.by)}</span>
+      <StateWord value={decision.status} /> <span className="muted">{nameOf(decision.by)}</span>
     </span>
   );
 }

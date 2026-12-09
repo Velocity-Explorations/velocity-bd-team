@@ -2,7 +2,7 @@ import { cache } from "react";
 import { DraftBadge } from "@/components/DraftBadge";
 import { PersonName } from "@/components/PersonName";
 import { PortalLogo } from "@/components/PortalLogo";
-import { Badge, FitBadge, TitleLink } from "@/components/bits";
+import { FitText, StateWord, TitleLink, Verdict } from "@/components/bits";
 import { rowAnchor } from "@/lib/decide";
 import { formatDue } from "@/lib/format";
 import { daysLeftText, topTenOrder } from "@/lib/home";
@@ -74,7 +74,7 @@ export async function TopTenTable({ ids, tz, nameOf, watch = false }: {
                     <div>
                       <TitleLink title={call.title} url={call.url} fallback={call.id} />
                       <div className="meta">{call.portal}</div>
-                      {kind ? <div className="meta badges"><span className="badge tone-info" title={kind.title}>{kind.text}</span></div> : null}
+                      {kind ? <div className="meta badges"><span className="tag type" title={kind.title}>{kind.text}</span></div> : null}
                       {draft ? <DraftBadge draft={draft} nameOf={nameOf} /> : null}
                     </div>
                   </div>
@@ -87,18 +87,18 @@ export async function TopTenTable({ ids, tz, nameOf, watch = false }: {
                   ) : null}
                 </td>
                 <td className="fit">
-                  {fitBadge(call) ? <FitBadge row={call} /> : <span className="muted">not yet</span>}
+                  {fitBadge(call) ? <FitText row={call} /> : <span className="muted">not yet</span>}
                 </td>
                 <td>
-                  <Badge value={verdicts.claude?.verdict} empty="not reviewed" />
+                  <Verdict value={verdicts.claude?.verdict} empty="not reviewed" />
                 </td>
                 <td>
-                  <Badge value={verdicts.grok?.verdict} empty="not yet" />
+                  <Verdict value={verdicts.grok?.verdict} empty="not yet" />
                 </td>
                 <td>
                   {call.human_status ? (
                     <>
-                      <Badge value={call.human_status} />
+                      <StateWord value={call.human_status} />
                       <div className="meta"><PersonName by={call.human_by}>{nameOf(call.human_by)}</PersonName></div>
                     </>
                   ) : (

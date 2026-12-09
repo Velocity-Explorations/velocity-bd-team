@@ -107,3 +107,22 @@ export function pickAllowed<T extends string>(raw: string | string[] | undefined
   const value = Array.isArray(raw) ? raw[0] : raw;
   return value !== undefined && (allowed as readonly string[]).includes(value) ? (value as T) : "";
 }
+
+/** A status word's color (sitewide v2, SV1): grey by default; white for a decision that moves a call on; green only
+ *  for a win; red only for a failure. A tone names a color, not a meaning. */
+export type WordTone = "ink-strong" | "ink" | "ink-2" | "ink-3" | "ink-4" | "approve" | "caution" | "conflict" | "accent";
+
+const WORD_TONES: Record<string, WordTone> = {
+  pursue: "ink-strong", submitted: "ink-strong",                       // decisions (All calls): white 600
+  not_relevant: "ink-2", dismissed: "ink-2", unsure: "ink-2",
+  completed: "ink-3", running: "ink-2", skipped_timeout: "conflict", error: "conflict",   // scans
+  kept: "ink-2", pending: "ink-3", rejected: "ink-4",                  // the filter's result
+  won: "approve", lost: "ink-2", shortlisted: "ink", no_award: "ink-3", withdrawn: "ink-3", cancelled_by_agency: "ink-3",
+  proposed: "ink", approved: "ink", applying: "ink-2", applied: "ink", failed: "conflict",   // agent update requests
+};
+
+/** The color of a status word; nothing at all is the faintest grey. */
+export function wordTone(value: string | null | undefined): WordTone {
+  if (!value) return "ink-4";
+  return WORD_TONES[value] ?? "ink-2";
+}
