@@ -212,17 +212,58 @@ def test_a_save_that_fails_says_why_at_its_row(page: Any) -> None:
     assert rating_of("autonomy") == "good"   # nothing changed
 
 
-def test_the_scans_card_never_breaks_its_date(page: Any) -> None:
-    page.set_viewport_size({"width": 1024, "height": 800})
+def test_fit_settings_has_a_heading_one_lead_line_and_the_rules_behind_its_tip(page: Any) -> None:
+    from tests.dashboard_colors import INK_3, LOOK
+
     log_in(page, "David Wood")
     page.goto(f"{WEB}/fit", wait_until="load", timeout=120_000)
-    line = page.locator(".view-cards a", has_text="Scans").locator(".vt-card__description")
-    text = line.inner_text()
-    assert text.startswith("last completed\n"), text
-    date = text.split("\n", 1)[1]
-    assert re.match(r"\d{4}-\d{2}-\d{2} ", date), date
-    # The date sits on one line: a range around it has a single box.
-    boxes = line.evaluate("""el => { const node = [...el.childNodes].find((n) => n.nodeType === 3);
-      const at = node.textContent.indexOf('\\n') + 1; const range = document.createRange();
-      range.setStart(node, at); range.setEnd(node, at + 10); return range.getClientRects().length; }""")
-    assert boxes == 1
+    head = page.locator("h1.fit-head")
+    assert head.evaluate("h => [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim()") == "Fit settings"
+    tip = head.locator("button.info-tip").get_attribute("title") or ""
+    for words in ("primary focus", "Slide a rating from Never to Core", "Bands: strong is", "Ruled out (score 0): ", "Caps: "):
+        assert words in tip, words
+    assert page.locator("details.fit-rules").count() == 0
+    lead = page.locator(".lead-line p")
+    assert lead.count() == 1 and "within about a minute" in lead.inner_text()
+    scale = page.locator("p.fit-scale")
+    assert scale.inner_text().startswith("Core +2, we want nearly every call like this \u00b7 Good +1, usually worth a look")
+    assert scale.evaluate(LOOK)["color"] == INK_3
+
+
+def test_the_sections_are_a_switch_with_counts_and_not_rated_tags(page: Any) -> None:
+    from tests.dashboard_colors import ACCENT, LOOK
+
+    log_in(page, "David Wood")
+    page.goto(f"{WEB}/fit", wait_until="load", timeout=120_000)
+    tabs = page.locator(".fit-tabs.segmented-tabs [role=tab]")
+    assert tabs.count() == 6
+    total = 0
+    for tab in tabs.all():
+        assert re.fullmatch(r"\d+", tab.locator(".top-tab-count").inner_text().strip())
+        tag = tab.locator(".ws-tag")
+        if tag.count():
+            words = (tag.text_content() or "").strip()
+            assert re.fullmatch(r"\d+ not rated", words), words
+            assert tag.evaluate(LOOK)["color"] == ACCENT
+            total += int(words.split()[0])
+    card = page.locator(".view-cards .vt-card", has_text="Fit settings")
+    assert card.get_attribute("aria-current") == "page"
+    assert card.locator(".vt-card__number").inner_text().strip() == str(total)
+    assert card.locator(".vt-card__description").inner_text().strip() == ("tags and codes not rated yet" if total else "everything is rated")
+    if total:
+        assert card.locator(".vt-card__number").evaluate(LOOK)["color"] == ACCENT
+
+
+def test_the_slider_stops_are_neutral_with_the_chosen_one_filled(page: Any) -> None:
+    from tests.dashboard_colors import INK, LOOK
+
+    log_in(page, "David Wood")
+    page.goto(f"{WEB}/fit?section=keyword", wait_until="load", timeout=120_000)
+    page.wait_for_timeout(1000)
+    row = page.locator("section#keyword tbody tr", has=page.locator(".fit-name", has_text="radar"))   # rated Never
+    assert row.locator(".fit-slider-value").evaluate(LOOK)["color"] == INK
+    chosen = row.locator(".fit-stops li.on")
+    assert chosen.inner_text().strip() == "Never"
+    assert chosen.evaluate("el => getComputedStyle(el).backgroundColor") == INK
+    for stop in row.locator(".fit-stops li:not(.on)").all():
+        assert stop.evaluate("el => getComputedStyle(el).backgroundColor") in ("rgba(0, 0, 0, 0)", "transparent")

@@ -153,6 +153,7 @@ def test_weekly_summary_message_reads_as_a_brief(monkeypatch: pytest.MonkeyPatch
     _, with_judges = sink.weekly_summary_message([summary], health, now=datetime(2026, 10, 21, tzinfo=timezone.utc), judges=judges)
     assert ("Judges against your decisions, counting only verdicts given before you decided: "
             "Claude matched 2 of 3 (0 misses, 1 false alarm); Grok matched 0 of 1 (1 miss, 0 false alarms).") in block_texts(with_judges)
+    assert "<https://bd.example.invalid/health#judges|See the judges on Health.>" in block_texts(with_judges)   # AV3: Judges is part of Health
 
 
 # ---------------------------------------------------------------------- feedback

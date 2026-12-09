@@ -373,17 +373,19 @@ One Linear ticket, branch and pull request each (AGENTS.md), tests first:
 
 ## Acceptance checklist
 
-- [ ] Nothing the live pages do today is missing unless this file names it as removed or moved.
-- [ ] Green appears only on forward actions, Done, won; yellow only where someone must act, plus selection and focus;
+Ticked on 9 Dec 2026 with the last ticket of the build (PRO-944 to PRO-950); the pull requests' bodies hold each check's result.
+
+- [x] Nothing the live pages do today is missing unless this file names it as removed or moved.
+- [x] Green appears only on forward actions, Done, won; yellow only where someone must act, plus selection and focus;
       orange only for late or at risk; red only for failed or blocked; no blue for states or types.
-- [ ] Every dropdown has 12 px padding on both sides and its chevron 12 px from the right edge.
-- [ ] Calls has four cards and the quick filters; old view addresses land on the right filter.
-- [ ] Any active filter shows as a removable chip; Clear all resets to the view's defaults.
-- [ ] Column header menus hold only sort and search.
-- [ ] Deciding a call can record its fit rating in the same save, and the weekly review reads it.
-- [ ] Calls stay in the Top 10 until their closing day.
-- [ ] Proposals has four cards; Closing in 14 days is a quick filter; Drafting rows show the work, not the gate track.
-- [ ] Automation has Requests, Health and Fit settings; every old route still lands somewhere sensible.
-- [ ] Percentages are whole everywhere.
-- [ ] `pytest`, `npm test`, `npm run build` and the browser suites pass; docs/DASHBOARD.md and the design spec describe
+- [x] Every dropdown has 12 px padding on both sides and its chevron 12 px from the right edge.
+- [x] Calls has four cards and the quick filters; old view addresses land on the right filter.
+- [x] Any active filter shows as a removable chip; Clear all resets to the view's defaults.
+- [x] Column header menus hold only sort and search.
+- [x] Deciding a call can record its fit rating in the same save, and the weekly review reads it.
+- [x] Calls stay in the Top 10 until their closing day.
+- [x] Proposals has four cards; Closing in 14 days is a quick filter; Drafting rows show the work, not the gate track.
+- [x] Automation has Requests, Health and Fit settings; every old route still lands somewhere sensible.
+- [x] Percentages are whole everywhere.
+- [x] `pytest`, `npm test`, `npm run build` and the browser suites pass; docs/DASHBOARD.md and the design spec describe
       the new pages.

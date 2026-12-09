@@ -2605,10 +2605,8 @@ ul.votes {
   margin: 4px 0;
 }
 
+/* A run's stage counts as one line, separated by dots (sitewide v2, AV3). */
 .counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
   font-family: var(--font-label);
   font-weight: 500;
 }
@@ -2617,34 +2615,6 @@ ul.votes {
   color: var(--conflict);
   white-space: pre-wrap;
   font: var(--type-small);
-}
-
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-  gap: 12px;
-  margin-bottom: 20px;
-}
-
-.tile {
-  background: var(--card-fill);
-  border: 2px solid var(--card-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--card-shadow);
-}
-
-.tile .label {
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--card-band-line);
-  font: var(--type-label);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-2);
-}
-
-.tile .value {
-  padding: 12px 14px 14px;
-  font: 700 30px/1 var(--font-body);
 }
 
 /* View cards (handoff card.css): label band, number and description share the row's grid rows. */
@@ -3363,34 +3333,6 @@ a.top-tab {
   grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
 }
 
-/* Small numbers in ruled cells across a card. */
-.stat-cells {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 12px -14px 0;
-  border-top: 1px solid var(--card-band-line);
-  border-bottom: 1px solid var(--card-band-line);
-}
-
-.stat-cells > div {
-  padding: 10px 14px;
-}
-
-.stat-cells > div + div {
-  border-left: 1px solid var(--card-band-line);
-}
-
-.stat-cells b {
-  display: block;
-  font: 700 20px/1.15 var(--font-body);
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-cells span {
-  font: 400 12px/1.4 var(--font-label);
-  color: var(--ink-3);
-}
-
 .pool-window {
   margin: 10px 0 0;
   font: var(--type-small);
@@ -3607,18 +3549,6 @@ a.content-card__label:hover {
 .content-card__body ul {
   margin: 4px 0;
   padding-left: 20px;
-}
-
-.latest-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  margin: 0 0 6px;
-}
-
-.latest-line > strong {
-  font: var(--type-row-title);
 }
 
 .bar-lead {
@@ -4210,116 +4140,17 @@ a.home-band:focus-visible {
   margin-top: 16px;
 }
 
-/* ------------------------------------------------------------------ Automation, Fit review
-   Shaun's round (FR1 to FR3, PRO-898): one call at a time beside the week's counts and the disagreements, in the
-   with-side layout Results uses. */
-.fit-review .main-col > .content-card {
-  margin-bottom: 0;
-}
-
-.fit-call .call-with-logo {
-  margin-bottom: 12px;
-}
-
-.fit-call .call-title {
-  font: var(--type-dialog);
-}
-
-.fit-call-summary {
-  margin: 0 0 14px;
-  max-width: 60rem;
-  font: var(--type-body);
-  color: var(--ink-2);
-}
-
-.fit-facts {
-  display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr);
-  margin: 0 -14px 14px;
-  border-top: 1px solid var(--card-band-line);
-  border-bottom: 1px solid var(--card-band-line);
-}
-
-.fit-facts > div {
-  padding: 10px 14px;
-}
-
-.fit-facts > div + div {
-  border-left: 1px solid var(--card-band-line);
-}
-
-.fit-facts .why-parts {
-  margin: 0;
-  padding-left: 18px;
-  font: var(--type-small);
-  color: var(--ink-2);
-}
-
+/* ------------------------------------------------------------------ Fit settings' form, and Disagreements to review
+   (Shaun's round, FR2, PRO-898; moved from the Fit review page to Fit settings, sitewide v2, AV4). */
 .fit-form {
   display: grid;
   gap: 14px;
   max-width: 44rem;
 }
 
-.fit-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.fit-choices legend {
-  width: 100%;
-}
-
-.fit-choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--control-height);
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--field);
-  color: var(--ink-2);
-  font: var(--type-small);
-  cursor: pointer;
-}
-
-.fit-choice:hover {
-  border-color: var(--line-hover);
-  color: var(--ink);
-}
-
-.fit-choice:has(input:checked) {
-  border-color: var(--tone-line);
-  background: var(--tone-wash);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.fit-choice:has(input:focus-visible) {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
 .fit-form textarea {
   width: 100%;
   resize: vertical;
-}
-
-.fit-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.fit-week .stat-cells {
-  margin-bottom: -14px;
-  border-bottom: 0;
 }
 
 .content-card__body ul.fit-against {
@@ -7002,33 +6833,16 @@ button[disabled] {
   background: linear-gradient(90deg, #f2c94c, #8fd3a8, #22c7ef, #0b7fd9, #1747b5);
 }
 
-/* Fit ratings (/fit, PRO-487): the scale, a jump to each section, and one table a section. */
+/* Fit settings (/fit, PRO-487; sitewide v2, AV4): the scale as one line of grey text, then one table a section. */
 .fit-scale {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
   margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
+  color: var(--ink-3);
   font: var(--type-detail);
-  color: var(--ink-2);
-}
-
-.fit-scale li {
-  padding-top: 6px;
-  border-top: 3px solid var(--tone-line);
 }
 
 .fit-scale b {
-  display: block;
-  font: var(--type-row-title);
-  color: var(--tone);
-}
-
-.fit-scale b span {
-  margin-left: 4px;
-  font-weight: 400;
-  opacity: 0.8;
+  color: var(--ink-2);
+  font-weight: 600;
 }
 
 /* Fit ratings shows one section at a time, as tabs that keep their not-rated counts (David, 9 Nov 2026). */
@@ -7156,16 +6970,17 @@ button[disabled] {
   min-width: 2px;
 }
 
+/* The judges' yes, maybe and no in greys, as the fit bar on Home (sitewide v2, SV1). */
 .fit-mix .seg-0 {
-  background: var(--good-line);
+  background: var(--ink);
 }
 
 .fit-mix .seg-1 {
-  background: var(--caution-line);
+  background: var(--ink-4);
 }
 
 .fit-mix .seg-2 {
-  background: var(--conflict-line);
+  background: var(--line-strong);
 }
 
 .fit-team {
@@ -7194,7 +7009,7 @@ button[disabled] {
 
 .fit-slider-value {
   font-weight: 600;
-  color: var(--tone);
+  color: var(--ink);
 }
 
 .fit-slider-wrap.unrated .fit-slider-value {
@@ -7225,7 +7040,7 @@ button[disabled] {
 .fit-slider {
   width: 100%;
   margin: 2px 0 0;
-  accent-color: var(--tone);
+  accent-color: var(--ink-2);
   cursor: pointer;
 }
 
@@ -7244,8 +7059,14 @@ button[disabled] {
   color: var(--ink-4);
 }
 
+.fit-stops li {
+  padding: 0 5px;
+  border-radius: var(--radius-chip);
+}
+
 .fit-stops li.on {
-  color: var(--tone);
+  background: var(--ink);
+  color: var(--ground);
   font-weight: 600;
 }
 
@@ -7270,12 +7091,6 @@ button[disabled] {
   min-height: 1em;
   color: var(--ink-3);
   font: var(--type-detail);
-}
-
-@media (max-width: 900px) {
-  .fit-scale {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* Fit ratings: find and sort (Task 3, 18 Nov 2026), a saved rating that says so, and a failed save at its row. */
@@ -7359,29 +7174,6 @@ button[disabled] {
   }
 }
 
-/* Automation's Top 10 reviews (Task 5): one table per week, a column per reviewer. */
-.review-week {
-  margin: 0 0 28px;
-}
-
-.review-week h2 {
-  margin: 0 0 4px;
-  font: var(--type-section);
-}
-
-.review-week .review-summary {
-  margin: 0 0 10px;
-}
-
-.review-week td.agreement .badge {
-  white-space: nowrap;
-}
-
-.review-week td[data-person] .muted {
-  display: block;
-  margin-top: 4px;
-}
-
 /* Scans: the newest scan of each portal (Task 6, 18 Nov 2026). */
 .portal-scans {
   margin-bottom: 20px;
@@ -7402,34 +7194,176 @@ button[disabled] {
   color: var(--caution);
 }
 
-/* Fit ratings: how the fit score works (David, 18 Nov 2026). */
-.fit-rules {
-  margin: 0 0 16px;
-  border: 1px solid var(--line);
-}
+/* ------------------------------------------------------------------ Automation, layout v2 (sitewide v2, AV1 to AV4)
+   Requests' switch, Health's question and measures, folds for the run history and the judges, Fit settings' heading,
+   its sections as a segmented switch, and the briefs' Pick ratings. */
 
-.fit-rules > summary {
-  padding: 8px 12px;
+/* A page's heading as a sentence with its explanation behind an info button (Health's question, Fit settings; SV7). */
+.health-head,
+.fit-head {
+  display: flex;
+  align-items: center;
+  margin: 0 0 12px;
   color: var(--ink);
-  font: var(--type-row-title);
-  cursor: pointer;
+  font: 600 16px/1.4 var(--font-body);
 }
 
-.fit-rules-body {
-  padding: 0 12px 12px;
+.health-cards {
+  margin: 0 0 16px;
+}
+
+/* A failure count in red: Health's Scan problems above zero (SV1). */
+.vt-card__number--conflict {
+  color: var(--conflict);
+}
+
+.view-switch {
+  margin: 0 0 12px;
+}
+
+/* A folded section in a card of its own: a chevron, the name, and a count or hint at the right (AV3, AV4). */
+.fold {
+  scroll-margin-top: 72px;
+}
+
+.fold > summary {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary:hover {
+  background: var(--surface-raised);
+}
+
+.fold[open] > summary {
+  border-bottom: 1px solid var(--card-band-line);
+}
+
+.fold-chev {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-2);
+  transition: transform 120ms ease-out;
+}
+
+.fold[open] > summary .fold-chev {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold-chev {
+    transition: none;
+  }
+}
+
+.fold-name {
+  color: var(--ink);
+  font: 600 13px/1.4 var(--font-body);
+}
+
+.fold-hint {
+  color: var(--ink-3);
+  font: var(--type-small);
+}
+
+/* Pursued calls a judge said no to, above zero (AV3). */
+.fold-hint.caution {
+  color: var(--caution);
+  font-weight: 600;
+}
+
+.fold .filter-bar {
+  margin: 0 0 12px;
+}
+
+.fold .content-card__body > p.muted {
+  font: var(--type-small);
+}
+
+.judge-records td.num strong {
+  margin-right: 6px;
+}
+
+/* Fit settings' sections as a segmented switch with counts (AV4); TopTabs keeps the keys and the address. */
+.top-tabs.segmented-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin: 4px 0 0;
+  overflow: hidden;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.segmented-tabs .top-tab,
+.segmented-tabs .top-tab:hover {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-height);
+  margin: 0;
+  padding: 0 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
   color: var(--ink-2);
   font: var(--type-small);
 }
 
-.fit-rules-body p,
-.fit-rules-body ul {
-  margin: 8px 0;
+.segmented-tabs .top-tab:hover {
+  background: var(--surface);
+  color: var(--ink);
 }
 
-.fit-rules-body li + li {
-  margin-top: 4px;
+.segmented-tabs .top-tab + .top-tab {
+  border-left: 1px solid var(--line);
 }
 
-.fit-rules .fit-weights td:last-child {
+.segmented-tabs .top-tab[aria-selected="true"] {
+  background: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.segmented-tabs .top-tab-count {
+  margin-left: 0;
+  padding: 0;
+  background: none;
   color: var(--ink-3);
+  font: 600 12px/1 var(--font-label);
+}
+
+.fit-disagreements {
+  margin: 0 0 12px;
+}
+
+.fit-week {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+  font: var(--type-small);
+}
+
+/* The briefs' Pick ratings (AV6): a column per reviewer, as Top 10 reviews had. */
+.pick-ratings .review-summary {
+  margin: 0 0 10px;
+}
+
+.pick-ratings td.agreement .state-word {
+  white-space: nowrap;
+}
+
+.pick-ratings td[data-person] .muted {
+  display: block;
+  margin-top: 4px;
 }

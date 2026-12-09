@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { automationCards, callViewCards, lastRunLine, pickCallView, pickQuick, quickJudges, quickPills, VIEW_QUICK, type CallCard } from "./views.ts";
+import { automationCards, callViewCards, pickCallView, pickQuick, quickJudges, quickPills, VIEW_QUICK, type CallCard } from "./views.ts";
 
 const PARAMS = {
   portal: ["SAM.gov", "NSTXL"],
@@ -77,41 +77,29 @@ test("each quick filter is a toggle with its count that keeps the rest of the vi
   );
 });
 
-test("Automation has eight cards, Fit review first (FR3, 2 Dec 2026), then Fit ratings and Top 10 reviews, each linking its view and marking the open one", () => {
+test("Automation has three cards, Requests, Health and Fit settings, each linking its page and marking the open one (AV1)", () => {
   const row = automationCards({
-    current: "problems", waiting: 2, kinds: "a keyword change, a scan", decided: 3, runs: 26,
-    lastRun: "last completed 2026-10-24 08:07 MDT", problems: 4, agree: { both: 62, agree: 48 }, ratings: 116,
-    reviews: { ratings: 5, people: 2 }, review: { rated: 4, total: 11, viewer: true },
+    current: "health", waiting: 2, kinds: "a keyword change, a scan", scans: { clean: 6, total: 8 }, match: 81, unrated: 15,
   });
   assert.deepEqual(
-    row.map((c) => [c.label, c.href, c.count, c.description, c.current, c.needsYou]),
+    row.map((c) => [c.key, c.label, c.href, c.count, c.description, c.current, c.needsYou]),
     [
-      ["Fit review", "/fit-review", 4, "rated of 11 new this week", false, false],
-      ["Fit ratings", "/fit", 116, "what every call's fit score is built from", false, false],
-      ["Top 10 reviews", "/top10-reviews", 5, "past weeks' picks rated, by 2 people", false, false],
-      ["Agent update requests", "/requests", 2, "a keyword change, a scan", false, true],
-      ["Decided requests", "/requests?view=decided", 3, "the last 50, with their result", false, false],
-      ["Scans", "/runs", 26, "last completed 2026-10-24 08:07 MDT", false, false],
-      ["Scan problems", "/runs?view=problems", 4, "timeouts and errors", true, false],
-      ["Judges agree", "/judges", "77%", "48 of 62 calls", false, false],
+      ["requests", "Requests", "/requests", 2, "waiting: a keyword change, a scan", false, true],
+      ["health", "Health", "/health", "6 of 8", "portals scanned cleanly; judges match the team 81%", true, false],
+      ["fit", "Fit settings", "/fit", 15, "tags and codes not rated yet", false, true],
     ],
-  );
-  const none = automationCards({ current: "judges", waiting: 0, kinds: "", decided: 0, runs: 0, lastRun: "", problems: 0, agree: null, ratings: null });
-  assert.deepEqual(
-    none.map((c) => [c.count, c.description]),
-    [[0, "no new call this week"], ["none", "nothing rated yet"], ["none", "no pick was rated"], [0, "nothing waiting"], [0, "none decided yet"],
-      [0, "no scans yet"], [0, "no timeouts or errors"], ["none", "no call judged by both yet"]],
   );
 });
 
-test("Fit review's card counts the viewer's ratings of this week's new calls, or the new calls when nobody is chosen", () => {
-  const base = { current: "fit-review" as const, waiting: 0, kinds: "", decided: 0, runs: 0, lastRun: "", problems: 0, agree: null, ratings: null };
-  const mine = automationCards({ ...base, review: { rated: 0, total: 9, viewer: true } })[0];
-  assert.deepEqual([mine.count, mine.description, mine.current], [0, "rated of 9 new this week", true]);
-  const nobody = automationCards({ ...base, review: { rated: 0, total: 9, viewer: false } })[0];
-  assert.deepEqual([nobody.count, nobody.description], [9, "new this week, to rate"]);
-  const empty = automationCards({ ...base, review: { rated: 0, total: 0, viewer: true } })[0];
-  assert.deepEqual([empty.count, empty.description], [0, "no new call this week"]);
+test("Automation's cards when nothing waits, nothing is scanned or judged, and everything is rated", () => {
+  const quiet = automationCards({ current: "requests", waiting: 0, kinds: "", scans: { clean: 0, total: 0 }, match: null, unrated: 0 });
+  assert.deepEqual(
+    quiet.map((c) => [c.count, c.description, c.needsYou]),
+    [[0, "nothing waiting", false], ["none", "no scans yet", false], [0, "everything is rated", false]],
+  );
+  const unjudged = automationCards({ current: "fit", waiting: 0, kinds: "", scans: { clean: 3, total: 4 }, match: null, unrated: null });
+  assert.deepEqual(unjudged.map((c) => [c.count, c.description]).slice(1), [["3 of 4", "portals scanned cleanly"], ["none", "not set up yet"]]);
+  assert.equal(unjudged[2].current, true);
 });
 
 test("Unsure is the second card: the calls someone held for the team, which nobody has decided (David, 16 Nov 2026)", () => {
@@ -122,15 +110,4 @@ test("Unsure is the second card: the calls someone held for the team, which nobo
   assert.equal(card.count, 3);
   assert.equal(card.current, true);
   assert.equal(card.description, "held for the team to settle");
-});
-
-test("the Scans card puts the last scan's time on a line of its own, so its date never breaks at a hyphen (Task 3, 18 Nov 2026)", () => {
-  assert.equal(lastRunLine("2026-11-16 11:46 MST"), "last completed\n2026-11-16 11:46 MST");
-  assert.equal(lastRunLine(""), "none completed yet");
-});
-
-test("one person's past ratings say so in the singular", () => {
-  const row = automationCards({ current: "reviews", waiting: 0, kinds: "", decided: 0, runs: 0, lastRun: "", problems: 0, agree: null,
-    ratings: null, reviews: { ratings: 1, people: 1 } });
-  assert.deepEqual([row[2].count, row[2].description, row[2].current], [1, "past weeks' picks rated, by 1 person", true]);
 });

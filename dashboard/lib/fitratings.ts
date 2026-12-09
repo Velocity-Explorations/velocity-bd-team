@@ -389,3 +389,34 @@ export const FIT_WEIGHTS: { part: string; key: string; percent: number; takes: s
 export const FIT_VALUES: Record<Rating, number> = { core: 1, good: 0.75, neutral: 0.5, poor: 0.25, never: 0 };
 export const FIT_STRONG = 70;
 export const FIT_POSSIBLE = 50;
+
+/** The scale as one line of grey text, best first (sitewide v2, AV4): each stop's name, its points and what it means. */
+export function scaleLine(): { label: string; text: string }[] {
+  return SCALE.map((s) => {
+    const means = s.means.replace(/\.$/, "");
+    const said = means.charAt(0).toLowerCase() + means.slice(1);
+    return { label: s.label, text: s.points ? `${s.points}, ${said}` : said };
+  });
+}
+
+/**
+ * How the fit score works (David, 18 Nov 2026), as lines for the \u24d8 beside Fit settings' heading (AV4): the weights, how
+ * each part reads the ratings, the bands, what rules a call out and the caps, from the numbers tests/test_fit.py holds equal
+ * to review/fit.py's.
+ */
+export function fitRulesLines(): string[] {
+  const v = FIT_VALUES;
+  return [
+    `Each call scores 0 to 100. Every part counts the rating of what the call holds (Core ${v.core}, Good ${v.good}, Neutral ${v.neutral}, ` +
+      `Poor ${v.poor}, Never ${v.never}) times the part's weight, so the primary focus counts most. Anything nobody rated counts as ` +
+      `Neutral, so a call with nothing rated scores ${FIT_POSSIBLE}.`,
+    ...FIT_WEIGHTS.map((w) => `${w.part}, ${w.percent}%: ${w.takes}`),
+    `Bands: strong is ${FIT_STRONG} and up, possible is ${FIT_POSSIBLE} to ${FIT_STRONG - 1}, and weak is below ${FIT_POSSIBLE}.`,
+    "Ruled out (score 0): a Never on the call's primary focus (only when every judge's choice is rated Never), on its type, or on its " +
+      "NAICS code. A Never on a customer, an access tag or a keyword only lowers the score.",
+    `Caps: when both judges say no, the score stops at ${FIT_POSSIBLE - 1}, weak, since a verdict reads the whole call. A Direct to ` +
+      `Phase II topic stops at ${FIT_STRONG - 1}, possible: it is open only with Phase I-level work Velocity did itself.`,
+    "No score yet: until a judge names the call's primary focus.",
+    "Each call's reasons panel shows its own parts under Why this score. Calls, Top 10 ranks the open calls by this score, highest first.",
+  ];
+}

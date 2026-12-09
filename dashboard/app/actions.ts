@@ -9,7 +9,7 @@ import { MAX_QUESTION, threadIdOk } from "@/lib/ask";
 import { NOTICE_KEYS, readChoice, reasonNote, rowAnchor } from "@/lib/decide";
 import { readListingChoice } from "@/lib/listing";
 import { isRating, sectionOfKey } from "@/lib/fitratings";
-import { checkRating, FIT_NOTE_MAX, isFitChoice, ratedNotice } from "@/lib/fitreview";
+import { FIT_NOTE_MAX, isFitChoice } from "@/lib/fitreview";
 import { isoNow, zonedToIso } from "@/lib/format";
 import { safeFrom, SIGNED_IN_COOKIE } from "@/lib/signin";
 import { timeZone } from "@/lib/me";
@@ -159,34 +159,6 @@ export async function rankFeedbackAction(formData: FormData): Promise<void> {
   if (!result.ok) backToRow(returnTo, "error", result.reason, id);
   revalidatePath("/review");
   backToRow(returnTo, "notice", `Feedback saved on ${result.title}. The team reads it each week with the fit ratings.`, id);
-}
-
-/**
- * Rate one of the week's new calls on Fit review (FR1, PRO-898): anyone in DASHBOARD_USERS, Good fit, Not a fit or Unsure
- * with a reason, kept per call and person in call_feedback (kind fit) and dated to this week (a Monday in the dashboard's
- * time zone). Rating again replaces the person's rating. Then the next call the person has not rated, which the page sent.
- */
-export async function fitReviewAction(formData: FormData): Promise<void> {
-  const id = String(formData.get("call_id") ?? "").trim();
-  const rating = String(formData.get("rating") ?? "").trim();
-  const note = String(formData.get("note") ?? "").trim();
-  const next = String(formData.get("next") ?? "").trim();
-  if (!id) backTo("/fit-review", "error", "Choose a call first.");
-  const here = `/fit-review?call=${encodeURIComponent(id)}`;
-  const problem = checkRating(rating, note);
-  if (problem) backTo(here, "error", problem);
-  const viewer = await currentViewer();
-  if (!viewer) backTo(here, "error", "Choose who you are (top right) before rating.");
-  let result: Awaited<ReturnType<typeof saveFitReview>>;
-  try {
-    result = await saveFitReview({ callId: id, by: viewer, rating, note, weekOf: weekStart(new Date(), displayTimeZone()).day });
-  } catch (err) {
-    const detail = err instanceof Error ? err.message.slice(0, 160) : "database error";
-    backTo(here, "error", `Could not save the rating: ${detail}`);
-  }
-  if (!result.ok) backTo(here, "error", result.reason);
-  revalidatePath("/fit-review");
-  backTo(next ? `/fit-review?call=${encodeURIComponent(next)}` : "/fit-review", "notice", ratedNotice(result.title, rating));
 }
 
 /**

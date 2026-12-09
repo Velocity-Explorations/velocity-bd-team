@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isProblem, isStale, pickRunsSort, portalScan, runHeadline } from "./runs.ts";
+import { isProblem, isStale, pickRunsSort, pickRunsView, portalScan, portalsScanned, runHeadline } from "./runs.ts";
 
 const NOW = new Date("2026-10-28T12:00:00Z");
 const run = (status: string, started: string, finished: string | null = null) => ({ status, started_at: started, finished_at: finished });
@@ -57,4 +57,27 @@ test("a failed, timed out or unfinished scan, one that found nothing, or no scan
   const quiet = portalScan(scan("completed", "2026-10-18T05:00:00Z", counts), NOW);
   assert.deepEqual([quiet.flag, quiet.tone], ["no scan for 10 days", "warn"]);   // at risk: orange
   assert.equal(portalScan(scan("completed", "2026-10-26T05:00:00Z", "not json"), NOW).fetched, null);   // counts unreadable
+});
+
+test("Portals scanned counts the portals whose newest scan completed within the weekly scan's 8 days (AV3, C2 as built)", () => {
+  const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3600 * 1000).toISOString();
+  const latest = [
+    { status: "completed", started_at: hoursAgo(6), finished_at: hoursAgo(5.9) },
+    { status: "completed", started_at: hoursAgo(23), finished_at: hoursAgo(22.9) },
+    { status: "completed", started_at: hoursAgo(25), finished_at: hoursAgo(24.9) },   // a day ago: the weekly scan
+    { status: "completed", started_at: hoursAgo(9 * 24), finished_at: hoursAgo(9 * 24 - 0.1) },   // over 8 days ago
+    { status: "skipped_timeout", started_at: hoursAgo(2), finished_at: hoursAgo(1.9) },
+    { status: "error", started_at: hoursAgo(2), finished_at: hoursAgo(2) },
+    { status: "running", started_at: hoursAgo(1), finished_at: null },
+  ];
+  assert.deepEqual(portalsScanned(latest, NOW), { clean: 3, total: 7 });
+  assert.deepEqual(portalsScanned([], NOW), { clean: 0, total: 0 });
+});
+
+test("the run history shows every run unless Problems is chosen (AV3)", () => {
+  assert.equal(pickRunsView("problems"), "problems");
+  assert.equal(pickRunsView(["problems", "all"]), "problems");
+  assert.equal(pickRunsView("all"), "all");
+  assert.equal(pickRunsView(undefined), "all");
+  assert.equal(pickRunsView("anything"), "all");
 });

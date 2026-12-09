@@ -1,8 +1,11 @@
-"""Each portal's newest scan on Scans (Task 6 of the 9 Nov call, 18 Nov 2026), in a browser against a throwaway Postgres,
-never the live ledger.
+"""Automation, Health (sitewide v2, AV3, PRO-950; each portal's newest scan since Task 6 of the 9 Nov call), in a browser
+against a throwaway Postgres, never the live ledger.
 
-One row per portal from its newest scan that wrote to the ledger (no dry runs, no calls added by hand), with what it
-read and how many of this week's Top 10 came from it; a failure, nothing found, or no scan for over a week is flagged.
+Four metric cards (portals scanned cleanly in the last day, scan problems in the last 7 days, Claude's match with the
+team, Claude and Grok's agreement); Latest scan by portal, one row per portal from its newest scan that wrote to the
+ledger (no dry runs, no calls added by hand), with what it read and how many of this week's Top 10 came from it, a
+failure, nothing found, or no scan for over a week flagged; then folds for the run history and the judges' sections.
+The Scans and Judges addresses answer permanent redirects to Health.
 
 Opt in with WORKSPACE_TESTS=1 after `npm run build` in dashboard/. The tests start a postgres:17-alpine container
 (Docker) and the built dashboard on port 8013 against it, and remove both at the end.
@@ -10,6 +13,7 @@ Opt in with WORKSPACE_TESTS=1 after `npm run build` in dashboard/. The tests sta
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -106,6 +110,7 @@ def seed() -> None:
     _run("DIU", "diu", "completed", {"fetched": 9, "filtered": 1, "reviewed": 1, "new": 1}, 0.5, dry=True)   # a dry run: left out
     _run("NSTXL", "nstxl", "completed", {"fetched": 16, "filtered": 0, "reviewed": 0, "new": 0}, 10)
     _run("dsip", "dsip_manual", "completed", {"added": 3}, 0.2)   # calls added by hand: left out
+    _run("SpaceWERX", "spacewerx", "completed", {"fetched": 7, "filtered": 3, "reviewed": 3, "new": 1}, 0.3)   # clean, in the last day
     for call_id, portal, run_id in (("scan-sam-1", "SAM.gov", sam), ("scan-sam-2", "SAM.gov", sam), ("scan-diu-1", "DIU", diu)):
         _call(call_id, portal, run_id)
     lq.save_brief("2026-11-16", None, {"top": [{"id": c, "title": f"Call {c}", "portal": p} for c, p in
@@ -159,13 +164,31 @@ def row(page: Any, portal: str) -> Any:
     return page.locator(f"section.portal-scans tr[data-portal='{portal}']")
 
 
-def test_scans_show_each_portals_newest_scan_with_what_to_look_at(page: Any) -> None:
+def moved(path: str) -> tuple[int, str]:
+    """The status and Location of a request, without following it."""
+    import http.client
+
+    conn = http.client.HTTPConnection("localhost", WEB_PORT, timeout=60)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        return response.status, response.getheader("Location") or ""
+    finally:
+        conn.close()
+
+
+HEALTH = f"{WEB}/health"
+RUNS = 8        # every run seeded, dry runs and calls added by hand included
+PROBLEMS = 2    # SAM.gov's older failure and DIU's
+
+
+def test_health_shows_each_portals_newest_scan_with_what_to_look_at(page: Any) -> None:
     from playwright.sync_api import expect
 
-    page.goto(f"{WEB}/runs", wait_until="load", timeout=120_000)
+    page.goto(HEALTH, wait_until="load", timeout=120_000)
     rows = page.locator("section.portal-scans tbody tr")
-    expect(rows).to_have_count(4)   # SAM.gov, APFIT, DIU, NSTXL: no dry run, no calls added by hand
-    assert [r.get_attribute("data-portal") for r in rows.all()] == ["APFIT", "DIU", "NSTXL", "SAM.gov"]
+    expect(rows).to_have_count(5)   # SAM.gov, APFIT, DIU, NSTXL, SpaceWERX: no dry run, no calls added by hand
+    assert [r.get_attribute("data-portal") for r in rows.all()] == ["APFIT", "DIU", "NSTXL", "SAM.gov", "SpaceWERX"]
     sam = row(page, "SAM.gov")
     assert [t.strip() for t in sam.locator("td.num").all_inner_texts()] == ["290", "90", "75", "15", "2"]   # and 2 in the Top 10
     expect(sam.locator("td.look-at")).to_have_text("nothing")   # the newest is fine; the older failure is not it
@@ -173,26 +196,89 @@ def test_scans_show_each_portals_newest_scan_with_what_to_look_at(page: Any) -> 
     expect(row(page, "DIU").locator("td.look-at")).to_have_text("failed")
     expect(row(page, "DIU").locator("td.num").last).to_have_text("1")
     expect(row(page, "NSTXL").locator("td.look-at")).to_have_text("no scan for 10 days")
+    for when in rows.locator("td.when").all():   # one line, "Dec 8, 06:06", with how long ago on hover
+        assert re.fullmatch(r"[A-Z][a-z]{2} \d{1,2}, \d{2}:\d{2}", when.inner_text().strip()), when.inner_text()
+        assert "ago" in (when.get_attribute("title") or "")
 
 
-def test_scan_problems_keeps_to_the_problem_runs(page: Any) -> None:
+def test_health_opens_with_its_question_and_four_measures(page: Any) -> None:
+    from tests.dashboard_colors import CONFLICT, LOOK
+
+    page.goto(HEALTH, wait_until="load", timeout=120_000)
+    head = page.locator("h1.health-head")
+    assert head.evaluate("h => [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim()") == "Can we trust what the dashboard shows?"
+    tip = head.locator("button.info-tip").get_attribute("title") or ""
+    assert "within the last 8 days" in tip and "last 7 days" in tip and "before anyone decided" in tip
+    cards = page.locator(".health-cards .vt-card")
+    text = lambda el: (el.text_content() or "").strip()   # noqa: E731 (the labels are capitals through CSS only)
+    seen = [(text(c.locator(".vt-card__label")), text(c.locator(".vt-card__number")), text(c.locator(".vt-card__description")))
+            for c in cards.all()]
+    assert seen == [
+        ("Portals scanned", "3 of 5", "ran cleanly in the last 8 days"),
+        ("Scan problems", str(PROBLEMS), "failed or timed out, last 7 days"),
+        ("Claude matches the team", "none", "no decided call judged yet"),
+        ("Claude and Grok agree", "none", "no call both judged yet"),
+    ]
+    assert cards.nth(1).locator(".vt-card__number").evaluate(LOOK)["color"] == CONFLICT
+    assert page.locator("section.latest-run").count() == 0   # the Most recent run card is gone
+    card = page.locator(".view-cards .vt-card", has_text="Health")
+    assert card.get_attribute("aria-current") == "page"
+    assert card.locator(".vt-card__number").inner_text().strip() == "3 of 5"   # SAM.gov, APFIT and SpaceWERX
+    assert card.locator(".vt-card__description").inner_text().strip() == "portals scanned cleanly"
+
+
+def test_the_run_history_is_a_fold_with_all_runs_and_problems(page: Any) -> None:
     from playwright.sync_api import expect
 
+    page.goto(HEALTH, wait_until="load", timeout=120_000)
+    fold = page.locator("details#runs")
+    assert not fold.evaluate("d => d.open")
+    assert fold.locator("summary .fold-name").inner_text().strip() == "Run history"
+    assert fold.locator("summary .fold-hint").inner_text().strip() == f"{RUNS} runs, {PROBLEMS} problems"
+    fold.locator(":scope > summary").click()
+    switch = fold.locator("nav.segmented[aria-label='Runs']")
+    assert [(a.locator(".seg-name").inner_text(), a.locator(".seg-count").inner_text()) for a in switch.locator("a").all()] == [
+        ("All runs", str(RUNS)), ("Problems", str(PROBLEMS))]
+    expect(fold.locator("tbody tr")).to_have_count(RUNS)
+    counts = fold.locator("td .counts", has_text="fetched").first.inner_text()   # a run with several counts
+    assert " \u00b7 " in counts, counts
+    switch.locator("a", has_text="Problems").click()
+    page.wait_for_url("**/health?runs=problems#runs", timeout=30_000)
+    fold = page.locator("details#runs")
+    assert fold.evaluate("d => d.open")
+    expect(fold.locator("tbody tr")).to_have_count(PROBLEMS)
+    assert fold.locator("nav.segmented a[aria-current=page]").inner_text().startswith("Problems")
+    assert fold.locator("details.menu", has_text="Portals").count() == 1
+
+
+def test_scans_and_judges_moved_to_health(page: Any) -> None:
+    for old, new in (("/runs", "/health?runs=all#runs"), ("/runs?view=problems", "/health?runs=problems#runs"),
+                     ("/runs?portal=DIU&dir=asc", "/health?runs=all&portal=DIU&dir=asc#runs"), ("/judges", "/health#judges")):
+        status, location = moved(old)
+        assert status == 308 and location.endswith(new), (old, status, location)
     page.goto(f"{WEB}/runs?view=problems", wait_until="load", timeout=120_000)
-    expect(page.locator("section.portal-scans")).to_have_count(0)
+    assert page.url == f"{WEB}/health?runs=problems#runs"
+    assert page.locator("details#runs").evaluate("d => d.open")
+    page.goto(f"{WEB}/judges", wait_until="load", timeout=120_000)
+    assert page.url == f"{WEB}/health#judges"
+    judges = page.locator("details.judges-fold")
+    assert [j.locator("summary .fold-name").inner_text().strip() for j in judges.all()] == [
+        "Judges against the team's decisions", "By person", "Between people", "Calls where people disagree", "Pursued calls a judge said no to"]
+    assert judges.first.get_attribute("id") == "judges"
+    page.wait_for_function("document.getElementById('judges').open", timeout=10_000)   # the address's #judges opens it
 
 
 def test_scans_are_grey_unless_they_failed_or_went_quiet(page: Any) -> None:
     from tests.dashboard_colors import BLUE, CAUTION, CONFLICT, INK_3, LOOK
 
-    page.goto(f"{WEB}/runs", wait_until="load", timeout=120_000)   # SV1: completed grey, failed red, quiet orange
+    page.goto(HEALTH, wait_until="load", timeout=120_000)   # SV1: completed grey, failed red, quiet orange
     status = lambda portal: row(page, portal).locator("td .state-word").first.evaluate(LOOK)["color"]   # noqa: E731
     flag = lambda portal: row(page, portal).locator("td.look-at .state-word").evaluate(LOOK)["color"]   # noqa: E731
     assert status("SAM.gov") == INK_3 and status("DIU") == CONFLICT
     assert flag("DIU") == CONFLICT and flag("NSTXL") == CAUTION and flag("APFIT") == INK_3
-    for path in ("/runs", "/runs?view=problems"):
+    for path in ("/health?runs=all", "/health?runs=problems"):
         page.goto(f"{WEB}{path}", wait_until="load", timeout=120_000)
         assert page.evaluate(BLUE) == [], path
-        errors = page.locator(".error-text")
-        if errors.count():
-            assert errors.first.evaluate(LOOK)["color"] == CONFLICT
+        errors = page.locator("details#runs .error-text")
+        assert errors.count() >= 1, path
+        assert errors.first.evaluate(LOOK)["color"] == CONFLICT

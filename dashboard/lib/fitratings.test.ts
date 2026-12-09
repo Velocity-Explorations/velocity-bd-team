@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrangeFitRows, buildFitRows, isRating, pickFitSort, ratingAt, sectionOfKey, sectorOf, slug, SLIDER, stopOf, type EvidenceCall, type FitRow, type RatingRow } from "./fitratings.ts";
+import {
+  arrangeFitRows, buildFitRows, FIT_POSSIBLE, FIT_STRONG, FIT_WEIGHTS, fitRulesLines, isRating, pickFitSort, ratingAt, scaleLine, sectionOfKey, sectorOf,
+  slug, SLIDER, stopOf, type EvidenceCall, type FitRow, type RatingRow,
+} from "./fitratings.ts";
 
 function rated(key: string, section: string, name: string, rating: string, extra: Partial<RatingRow> = {}): RatingRow {
   return { key, section, name, rating, note: null, loaded_at: "2026-11-06T12:00:00Z", changed_by: null, ...extra };
@@ -181,4 +184,25 @@ test("only the sorts the page offers are taken from the address", () => {
   assert.equal(pickFitSort("name"), "name");
   assert.equal(pickFitSort("bogus"), "list");
   assert.equal(pickFitSort(undefined), "list");
+});
+
+test("the scale reads as one line, best first: each stop's name, its points and what it means (AV4)", () => {
+  assert.deepEqual(scaleLine(), [
+    { label: "Core", text: "+2, we want nearly every call like this" },
+    { label: "Good", text: "+1, usually worth a look" },
+    { label: "Neutral", text: "0, tells us nothing either way" },
+    { label: "Poor", text: "-1, usually not for us" },
+    { label: "Never", text: "we don't pursue it, whatever else the call has" },
+  ]);
+});
+
+test("the rules behind Fit settings' \u24d8 hold every weight, the bands, what rules a call out and the caps (AV4)", () => {
+  const lines = fitRulesLines();
+  assert.match(lines[0], /^Each call scores 0 to 100\./);
+  for (const w of FIT_WEIGHTS) assert.ok(lines.some((l) => l.startsWith(`${w.part}, ${w.percent}%: `)), w.part);
+  assert.ok(lines.includes(`Bands: strong is ${FIT_STRONG} and up, possible is ${FIT_POSSIBLE} to ${FIT_STRONG - 1}, and weak is below ${FIT_POSSIBLE}.`));
+  assert.ok(lines.some((l) => l.startsWith("Ruled out (score 0): ")));
+  assert.ok(lines.some((l) => l.startsWith("Caps: ")));
+  assert.ok(lines.some((l) => l.startsWith("No score yet: ")));
+  for (const line of lines) assert.doesNotMatch(line, /[\u2013\u2014]/);
 });

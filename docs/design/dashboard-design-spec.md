@@ -35,35 +35,29 @@ Four sections share one top bar: Home, Calls, Proposals and Automation. Pages ha
 | Section | View card | Address | What it shows |
 | --- | --- | --- | --- |
 | Home | none | / | Three content cards: qualified pipeline, drafting, and submitted and results (section Home) |
-| Calls | Needs review | /review | Calls rated yes or maybe that wait for the viewer |
+| Calls | Needs review | /review | Calls rated yes or maybe that wait for the viewer, with the quick filters Due soon, New this week, Judges agree and Judges disagree (sitewide v2, CV1, SV4) |
+| Calls | Unsure | /review?view=unsure | Calls someone held for the team to settle, with who held each (CV7) |
 | Calls | Top 10 | /review?view=top10 | Every open call nobody has decided or pursued, ranked by fit score; the first N, 10 by default (section Calls: Top 10 ranking) |
-| Calls | Due soon | /review?view=due-soon | Waiting calls closing within 14 days, soonest first |
-| Calls | Judges agree, Judges disagree | /review?view=judges-agree, /review?view=judges-disagree | Waiting calls where Claude and Grok agree, or disagree |
-| Calls | New this week | /review?view=new | Waiting calls first seen this week |
 | Calls | All calls | /calls | Every call scanned, rejected ones too, 100 rows a page with Previous and Next, and Showing N of M |
-| Proposals | Closing in 14 days | /proposals?view=closing | Pursued and drafting calls closing within 14 days |
-| Proposals | To draft | /proposals | Pursued calls with no draft yet |
-| Proposals | Drafting | /proposals?view=drafting | Pursuits under way, with their current step |
+| Proposals | To draft | /proposals | Pursued calls with no draft yet, with the quick filter Closing in 14 days (PV1) |
+| Proposals | Drafting | /proposals?view=drafting | Pursuits under way: where each stands, its color team gates and its blocker, with the quick filters Closing in 14 days and Your turn (PV4) |
 | Proposals | Submitted and waiting | /proposals/submitted | Submitted calls waiting on a result |
-| Proposals | Results | /proposals/results | Results recorded here and from the Proposal Register, with win rate by portal |
+| Proposals | Results | /proposals/results | Decided submissions, recorded here and from the Proposal Register, with win rate by portal (PV6) |
 | Proposals | none | /proposals/{call id} | The proposal workspace for one call (section Proposal workspace) |
-| Automation | Fit review | /fit-review | This week's new calls, rated by the team one at a time (section Automation: Fit review) |
-| Automation | Fit ratings | /fit | What every call's fit score is built from, each part rated by the team |
-| Automation | Top 10 reviews | /top10-reviews | Past weeks' ratings of the Monday Top 10 picks, and where people agreed |
-| Automation | Agent update requests | /requests | Waiting requests with Approve and Reject with a note |
-| Automation | Decided requests | /requests?view=decided | The last 50 decided requests with their result |
-| Automation | Scans | /runs | The latest run on top, then the last 100 runs |
-| Automation | Scan problems | /runs?view=problems | Runs that failed or timed out |
-| Automation | Judges agree | /judges | Judge scores against people, by person, between people |
+| Automation | Requests | /requests | Waiting requests with Approve and Reject with a note; Decided (?view=decided), the last 50 with their result (AV2) |
+| Automation | Health | /health | Portals scanned, scan problems and the judges against the team; each portal's latest scan, then the run history and the judges' sections as folds (AV3) |
+| Automation | Fit settings | /fit | What every call's fit score is built from, each part rated by the team, with Disagreements to review (AV4) |
 
-Past weekly briefs keep a page at /brief, outside the top bar and linked from Home (H4), because Monday's Slack post links there. It shows the week as the Monday 9:00 job posted it: the brief's frozen Top 10 and Top 10 to watch, then one board per portal, each a content card whose label band links to that portal's calls, with earlier weeks linked at the top.
+Past weekly briefs keep a page at /brief, outside the top bar and linked from Home (H4), because Monday's Slack post links there. It shows the week as the Monday 9:00 job posted it: the brief's frozen Top 10, then Pick ratings (#pick-ratings; sitewide v2, AV6), how each person rated that week's picks while Home took ratings, until 2 Dec 2026, and whether they agree, then the Top 10 to watch, then one board per portal, each a content card whose label band links to that portal's calls, with earlier weeks linked at the top.
+
+Addresses that moved answer a permanent redirect, 308, to where their content lives (B4, David, 9 Dec 2026; `lib/moved.ts`): Calls' old views (/review?view=due-soon, new, judges-agree and judges-disagree) and the old judges filter open Needs review or All calls with that quick filter; /proposals?view=closing opens Drafting with Closing in 14 days; /proposals/results?result=waiting opens Submitted and waiting; /runs and /runs?view=problems open Health with the run history unfolded on All runs or Problems; /judges opens Health at the judges; /fit-review opens Needs review with New this week; /top10-reviews opens the newest brief's Pick ratings.
 
 | ID | Requirement |
 | --- | --- |
-| N1 | The top bar shows four sections: Home, Calls, Proposals and Automation. The current section is highlighted whichever view is open, including the proposal workspace under Proposals. Automation opens on Fit ratings (David, 9 Nov 2026). |
+| N1 | The top bar shows four sections: Home, Calls, Proposals and Automation. The current section is highlighted whichever view is open, including the proposal workspace under Proposals. Automation opens on Requests (sitewide v2, AV1, 9 Dec 2026; it opened on Fit ratings from 9 Nov 2026). |
 | N2 | Each section opens on a row of view cards in place of tabs (VC1). Each view has its own address, so a link opens the right view (table above). |
 | N3 | Count badges on the section links: Calls, calls waiting for the viewer; Proposals, pursued calls with no draft plus workspace steps ready for the viewer; Automation, requests waiting. Each badge has a label saying what it counts. |
-| N4 | Old addresses keep working: /review, /calls with its filters, /brief, /judges, /requests, /runs, /proposals, /proposals/submitted and /proposals/results each open their view. |
+| N4 | Old addresses keep working: /review, /calls with its filters, /brief, /requests, /fit, /proposals, /proposals/submitted and /proposals/results each open their view, and an address that moved answers a permanent redirect to where its content lives (Pages). |
 | N5 | The account menu sits at the right of the top bar on every page (U1). |
 | N6 | Switching view cards within a section keeps the portal, tag and open or closed filters, and resets the column filters and sort to the view's own. |
 
@@ -90,11 +84,11 @@ Home is the landing page: three content cards and the status line (Shaun's round
 | H2 | Qualified pipeline shows the ranking pool's size split into proposals, RFIs and events (RK1, RK2), the proposals' fit mix by band, and the first five proposals by rank (RK3). Drafting shows the drafts by review stage (RS1), each with its due date, stage and blocker, and names the top-ranked calls nobody has pursued. Submitted and results shows win rate, submission rate, started not finished and waiting on a result (OC1, OC2), with the period menu, and no dollar figure. Before 2 Dec, H2 was the Top 10 table. |
 | H3 | A status line under the cards: requests waiting, the last scan's result in words and when it ran, and how often Claude and Grok agree, each linked to its view. |
 | H4 | A link to this week's brief and the past weekly briefs (/brief). |
-| H5 | Home records nothing (David, 2 Dec 2026). The Top 10 table, its Decide menus and its Good pick ratings left Home: rating new calls moved to Fit review (FR1), and the Top 10 to watch stays on /brief. Was: Home records the Top 10's decisions, through the Decide menu on each row (David, 5 Nov 2026). |
+| H5 | Home records nothing (David, 2 Dec 2026). The Top 10 table, its Decide menus and its Good pick ratings left Home: rating new calls moved to Fit review (FR1), and since 9 Dec to the Decide menu, and the Top 10 to watch stays on /brief. Was: Home records the Top 10's decisions, through the Decide menu on each row (David, 5 Nov 2026). |
 
 ## Calls: To review
 
-Needs review (/review) is the queue. It lists the calls Claude rated yes or maybe that the keyword filter kept and the viewer has not decided, newest first, up to 500; Due soon, Judges agree, Judges disagree and New this week are views of the same calls (Pages), and Top 10 is the live ranking (section Calls: Top 10 ranking). Its columns, in order: Call, Votes (each judge's verdict and each person's latest vote: Q3, Q4 and Q8), Description (Q13), AI reason, Due, First seen (hidden by default), Decide. The Tier column is gone; All calls' Filter cell still shows the tier.
+Needs review (/review) is the queue. It lists the calls Claude rated yes or maybe that the keyword filter kept and the viewer has not decided, newest first, up to 500; Due soon, New this week, Judges agree and Judges disagree are quick filters on the same calls (sitewide v2, CV1; views until 9 Dec 2026), and Top 10 is the live ranking (section Calls: Top 10 ranking). Its columns, in order: Call, Votes (each judge's verdict and each person's latest vote: Q3, Q4 and Q8), Description (Q13), AI reason, Due, First seen (hidden by default), Decide. The Tier column is gone; All calls' Filter cell still shows the tier.
 
 | ID | Requirement |
 | --- | --- |
@@ -126,7 +120,7 @@ Calls, Top 10 is a live ranking by fit score (Shaun's round, David, 2 Dec 2026).
 | RK2 | The pool splits into Proposals, RFIs and Events by type, from one mapping table that Shaun refines (David, 2 Dec 2026). Proposals are solicitations, SBIR and STTR Phase I, Direct to Phase II and solicitations, RFPs, CSOs, BAAs, OTAs, FAR acquisitions and challenges; RFIs are RFIs, sources sought and market research; Events are industry days, webinars, conferences and events. Presolicitations, special notices and the SBIR and STTR cycles are in no group and rank under All only. Tabs show each group with its count, and All. |
 | RK3 | The chosen group ranks by fit score, highest first; ties go to the nearest deadline, then the newest. The view shows the first N: Show top offers 5, 10, 15 and 20, kept in the address (?top=), 10 by default. |
 | RK4 | Each row shows the rank, logo, title linked to its portal page, portal and agency, type, deadline and days left, one fit badge and the reasons behind the score. No judge verdicts, votes or Decide menu on this view; Needs review and All calls keep them. |
-| RK5 | Each row has an options menu: Give feedback on this rank (a note kept per call and person, in the same table as Fit review's ratings, read in the weekly review of the fit ratings), Pursue (records the Pursue decision; the call moves to Proposals, To draft, and no draft starts) and Open on the portal. |
+| RK5 | Each row has an options menu: Give feedback on this rank (a note kept per call and person, in the same table as the fit ratings of calls (FR1), read in the weekly review of the fit ratings), Pursue (records the Pursue decision; the call moves to Proposals, To draft, and no draft starts) and Open on the portal. |
 | RK6 | Under the table: how the rank is built, in words, and this week's pool over the last 7 days, as the New this week card counts them (the weekly scan runs Sunday night, so a week from Monday would count its calls as carried over; David, 2 Dec 2026): carried over (in the pool and first seen before them), new (first seen in them), closed (every call that would be in the pool but has reached its closing day) and pursued (pursued in them). |
 
 ## Calls: All
@@ -156,15 +150,15 @@ A call being worked or submitted says so wherever it appears (27 Oct).
 
 ## Proposals
 
-Proposals follows a call from Pursue to its result: five view cards (P1), the Start the draft dialog (P6) and the proposal workspace (section Proposal workspace).
+Proposals follows a call from Pursue to its result: four view cards (P1), the Start the draft dialog (P6) and the proposal workspace (section Proposal workspace).
 
 | ID | Requirement |
 | --- | --- |
-| P1 | Five view cards: Closing in 14 days, To draft, Drafting, Submitted and waiting, Results. The filter bar (portals, tag, open or closed) and a sortable key column work as on Calls. |
+| P1 | Four view cards: To draft, Drafting, Submitted and waiting, Results (sitewide v2, PV1). Closing in 14 days, a view until 9 Dec 2026, is a quick filter, beside Your turn and Result overdue where they apply. The filter bar (portals, tag, open or closed, the quick filters and removable chips) and a sortable key column work as on Calls. |
 | P2 | To draft: pursued calls that are still open and have no pursuit, nearest deadline first, each with Start the draft. A call that cannot be drafted says why in place of the button: an umbrella or an announcement (PRO-922), closed, or needs the solicitation first (a members-only page the worker cannot read). |
-| P3 | Drafting: each pursuit with its current step, its state in words (working, ready for the owner, failed), the owner, Open workspace and the Drive folder. |
+| P3 | Drafting: each pursuit's call (the title opens the workspace; a tag opens the Drive folder), where it stands (its state word and step, with a moving bar while Claude works), its five built color team gates as diamonds with how many passed, its blocker (the owner edits it), and the owner (sitewide v2, PV4). Move to the next gate and Stop the draft sit in the workspace's Add material or stop menu, for the owner (B2). |
 | P4 | Submitted and waiting: who submitted it and when, the confirmation number, days waiting and the result expected by date: the date Discovery found in the call for when results are announced, with its source, or 90 days after the deadline when the call does not say. The owner can change it at the Submit gate. Once that date passes the row says result overdue. No news yet moves the date 30 days on. Record result: Won, Lost, Withdrawn or Cancelled by the agency, with an optional debrief note and an optional What to do differently next time, which Results shows and the next alignment check reads; the call moves to Results. |
-| P5 | Results: results recorded here and past submissions from the Proposal Register, with win rate by portal. Since 2 Dec each submission is listed once (a draft filed in the Register shows as its pursuit), with the measures, the result filter and the quarter chart (OC1, OC2). |
+| P5 | Results: decided results recorded here and past submissions from the Proposal Register, with win rate by portal as a small table; waiting submissions are in Submitted and waiting (sitewide v2, PV6). Since 2 Dec each submission is listed once (a draft filed in the Register shows as its pursuit), with the measures, the result filter and the quarter chart (OC1, OC2). |
 | P6 | Start the draft opens a dialog: the format read from the call's type (changeable when the call allows more than one), user approval required (every step, or key gates only), the owner (the viewer), the deadline, optional people to work with (PW24), an optional direction, and optional past work to build on. Its Start button is the person's approval to spend, since a draft takes 20 to 60 minutes and costs money. It creates the Drive folder and starts Discovery. A second pursuit of the same call, an umbrella or an announcement (PRO-922), or a call marked Not relevant, is refused with the reason. |
 | P7 | Two workspace actions record the call's decision, through the same guard as All calls (C8): Mark submitted records Submitted, and No-go records Not relevant with its note. Choosing Submitted in a Decide menu on a call with an open pursuit opens its Submit gate instead. |
 | P8 | Starting a draft needs the worker (build-plan, Worker). Until it exists, Start the draft says Drafting is not set up yet. |
@@ -217,13 +211,13 @@ One page per pursued call, where Claude does each step's work and the owner appr
 | PW19 | Each pursuit has a spending cap, $200 by default. When the next step would pass it, the worker stops and the step says budget reached, with Raise the cap for the owner. The header shows what has been spent. |
 | PW18 | Slack, in the call's thread: a step is ready, a step is behind its target (targets worked back from the internal submit-by date, PW9), and a daily 08:00 digest per owner of steps waiting on them. A call with no Slack card gets one posted when its pursuit starts. |
 
-## Automation: Fit review
+## Fit ratings of calls
 
 | ID | Requirement |
 | --- | --- |
-| FR1 | Automation, Fit review (/fit-review) shows this week's new calls (first seen in the last 7 days, as New this week counts them, kept by the filter, with a fit score; David, 2 Dec 2026: the weekly scan runs Sunday night, so a week from Monday held none) one at a time, with the fit badge and the reasons behind the score. A person rates each Good fit, Not a fit or Unsure, with a reason, then saves and moves on, or skips. Anyone signed in may rate, as with rank feedback and decisions (David, 2 Dec 2026; A29). Ratings are kept per call and person in the same table as RK5's rank feedback (David, 2 Dec 2026). |
-| FR2 | The page counts the week's ratings and lists disagreements: Good fit on a weak or ruled out call, or Not a fit on a strong call. Disagreements feed the weekly review of the fit ratings; nothing changes a score on its own. |
-| FR3 | Fit review is the first Automation card, and Automation still opens on Fit ratings (N1). Top 10 reviews stays for past weeks' pick ratings; nothing new is rated there (David, 2 Dec 2026). |
+| FR1 | A person rates a call's fit, Good fit, Not a fit or Unsure with a reason, in the Decide menu as they decide it, and the rating is optional (sitewide v2, CV4 and B3, 9 Dec 2026). From 2 Dec to 9 Dec, Automation, Fit review (/fit-review) showed the week's new calls one at a time for rating. Anyone signed in may rate, as with rank feedback and decisions (David, 2 Dec 2026; A29). Ratings are kept per call and person in the same table as RK5's rank feedback (David, 2 Dec 2026). |
+| FR2 | Fit settings lists Disagreements to review (AV4): the ratings given in the last 7 days that the fit score contradicts, Good fit on a weak or ruled out call, or Not a fit on a strong call, under the week's counts. Disagreements feed the weekly review of the fit ratings; nothing changes a score on its own. |
+| FR3 | Automation has three cards, Requests, Health and Fit settings, and opens on Requests (AV1, N1). The Fit review page is gone, and its address opens Needs review with New this week (AV5). Past weeks' pick ratings moved from Top 10 reviews to the briefs, under each week's Top 10 (AV6); nothing new is rated there (David, 2 Dec 2026). |
 
 ## Details, tags and badges
 
@@ -389,7 +383,7 @@ What it gives: near-black ground (#1E1E1E) with surface #262626, ink #F5F5F5 dow
 | Theme rule | What the dashboard did before the redesign | Decided (27 and 28 Oct) |
 | --- | --- | --- |
 | No table, form field, button, menu, dialog, top bar or notice components | Uses all of them on every page | The app theme defines them (handoff/velocity-theme/components) |
-| The palette has no status colours; say status in words | Colours verdicts, disagreement and caution (green, amber, red, blue, grey), always with the word written | Five tones (good, caution, conflict, info, neutral), each always with its word |
+| The palette has no status colours; say status in words | Colours verdicts, disagreement and caution (green, amber, red, blue, grey), always with the word written | Five tones (good, caution, conflict, info, neutral), each always with its word. Since 9 Dec, grey by default and color only where it says something (sitewide v2, SV1): yellow needs someone, green moves it forward or marks a win, orange is late or at risk, red failed or blocked, the gate colors only on the diamonds; always with its word |
 | Dark ground only | Follows the system's light or dark setting | Dark only (L6) |
 | One accent, filling at most one block per slide | Highlights the active page, the sort, set filters and the type tag | The accent marks what needs you, the current selection and focus; never a status |
 | Dates as 21 July 2026 | 2026-10-24 05:54 MDT; deadlines as each portal wrote them | A date format for tables, where width is tight |
@@ -418,7 +412,7 @@ Each call is one row in the ledger's calls table, with its judgments, decisions,
 | call_tags | Each tag with who set it (rule, claude, grok) | Tags line |
 | extra | Portal fields: closed flag, contacts, attachments, documents, services, open and pre-release dates, deadline sentences, members-only flag | Details line, badges, due hover |
 
-The other tables behind the other pages: briefs (past weekly briefs), change_requests (Automation, Requests, and Home's status line), runs (Automation, Scans, and Home's status line), proposals (Proposals, Results), tag_list (the Tag filter).
+The other tables behind the other pages: briefs (past weekly briefs), change_requests (Automation, Requests, and Home's status line), runs (Automation, Health, and Home's pipeline card), proposals (Proposals, Results), tag_list (the Tag filter).
 
 ## Not built yet and open questions
 
@@ -470,6 +464,7 @@ Every decision that shaped the dashboard, newest first.
 
 | Date | Decision | Ticket |
 | --- | --- | --- |
+| 9 Dec | Sitewide v2: grey by default with color only where it says something; one filter row with quick filters and removable chips in place of Calls' and Proposals' extra views; Home's cards say whose turn each draft is; a call stays in the Top 10 until its closing day, in place of 7 days before; the Decide menu takes an optional fit rating; Proposals' rows show where each draft stands and its color team gates; Automation becomes Requests, Health and Fit settings, and every old address redirects; the package is in sitewide-v2/ | PRO-944 to PRO-950 |
 | 2 Dec | Shaun's round: Home becomes three cards and records nothing; Calls, Top 10 becomes a live ranking by fit score with Show top and a row menu, while /brief keeps the Monday list; drafts get a review stage in the order of Shaun's color team white paper, and a blocker; Results gains win rate, submission rate and started not finished, with no dollar figure yet; Automation gains Fit review, and Top 10 reviews stays for past weeks; the package is in shaun-round/ | PRO-889 |
 | 28 Oct | The app is BD Team; sign-in is Google inside the dashboard, with IAP dropped; Profile settings are kept in the ledger per person; the handoff package is committed to docs/design/handoff | PRO-566 |
 | 28 Oct | From the complete skills: a six-part submission checklist with an internal submit-by date; a decision brief with Go with conditions at go or no-go; seven final checks. Submitting stays with the owner on the portal | PRO-566 |

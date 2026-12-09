@@ -2,8 +2,9 @@
 never the live ledger.
 
 Until 2 Dec 2026 each pick in the week's Top 10 took Good pick, Not a fit or Unsure on Home. Home records nothing since
-Shaun's round (H5, PRO-899): new calls are rated in Automation, Fit review. Top 10 reviews still lists each past week's
-Top 10 with every reviewer's rating and comment, and whether they agree; each week keeps its own.
+Shaun's round (H5, PRO-899). Each week's brief shows its Top 10's ratings under Pick ratings (#pick-ratings; sitewide v2,
+AV6, PRO-950): every reviewer's rating and comment, and whether they agree; each week keeps its own. The Top 10 reviews
+page is gone and its address answers a permanent redirect to the newest brief's Pick ratings.
 
 Opt in with WORKSPACE_TESTS=1 after `npm run build` in dashboard/. The tests start a postgres:17-alpine container
 (Docker) and the built dashboard on port 8012 against it, and remove both at the end.
@@ -35,6 +36,7 @@ WEB = f"http://localhost:{WEB_PORT}"
 DB_URL = f"postgresql://postgres@127.0.0.1:{DB_PORT}/postgres"
 PEOPLE = "David Wood,Shaun Jones"
 WEEK, LAST_WEEK = "2026-11-16", "2026-11-09"
+NEWEST = "2026-11-23"   # a week nobody rated
 
 FIRST = "pick-first"     # this week's #1
 SECOND = "pick-second"   # this week's #2, and last week's #1
@@ -102,6 +104,8 @@ def seed() -> None:
     lq.save_brief(WEEK, None, {"top": [{"id": FIRST, "title": "First pick call", "portal": "SAM.gov"},
                                        {"id": SECOND, "title": "Second pick call", "portal": "SAM.gov"}], "watch": [],
                                "ranked_by": "seeded"}, "tests")
+    lq.save_brief(NEWEST, None, {"top": [{"id": FIRST, "title": "First pick call", "portal": "SAM.gov"}], "watch": [],
+                                 "ranked_by": "seeded"}, "tests")
     for week, call_id, by, rating, comment, at in (
         (LAST_WEEK, SECOND, "Shaun Jones", "not_a_fit", "too broad", "2026-11-10T09:00:00Z"),
         (WEEK, FIRST, "David Wood", "good_pick", "fits our C2 work", "2026-11-17T09:00:00Z"),
@@ -164,23 +168,54 @@ def test_home_takes_no_pick_rating(browser: Any) -> None:
     assert page.locator("main .pick-form, main button[name=rating]").count() == 0
 
 
-def test_top_10_reviews_lists_each_week_with_every_rating_and_whether_people_agree(browser: Any) -> None:
+def moved(path: str) -> tuple[int, str]:
+    """The status and Location of a request, without following it."""
+    import http.client
+
+    conn = http.client.HTTPConnection("localhost", WEB_PORT, timeout=60)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        return response.status, response.getheader("Location") or ""
+    finally:
+        conn.close()
+
+
+def test_top_10_reviews_moved_to_the_newest_briefs_pick_ratings(browser: Any) -> None:
+    from playwright.sync_api import expect
+
+    status, location = moved("/top10-reviews")
+    assert status == 308 and location.endswith("/brief#pick-ratings"), (status, location)
+    page = as_person(browser, "David Wood")
+    page.goto(f"{WEB}/top10-reviews", wait_until="load", timeout=120_000)
+    assert page.url == f"{WEB}/brief#pick-ratings"
+    section = page.locator("section#pick-ratings")
+    expect(section.locator("h2")).to_have_text("Pick ratings")
+    expect(section).to_contain_text("Nobody rated this week's picks")
+    assert [a.get_attribute("href") for a in section.locator("a").all()] == [
+        f"/brief?week={WEEK}#pick-ratings", f"/brief?week={LAST_WEEK}#pick-ratings"]
+
+
+def test_each_briefs_pick_ratings_show_every_rating_and_whether_people_agree(browser: Any) -> None:
     from playwright.sync_api import expect
 
     page = as_person(browser, "David Wood")
-    page.goto(f"{WEB}/top10-reviews", wait_until="load", timeout=120_000)
-    expect(page.locator(".view-cards a[aria-current=page]")).to_contain_text("Top 10 reviews")
-    weeks = page.locator("section.review-week")
-    expect(weeks).to_have_count(2)
-    now = weeks.nth(0)
-    expect(now).to_contain_text("week of 16 Nov")
-    first = now.locator(f"tr[data-call-id='{FIRST}']")
+    page.goto(f"{WEB}/brief?week={WEEK}#pick-ratings", wait_until="load", timeout=120_000)
+    section = page.locator("section#pick-ratings")
+    expect(section).to_contain_text("1 of 2 picks rated")
+    first = section.locator(f"tr[data-call-id='{FIRST}']")
+    expect(first.locator("td.num").first).to_have_text("1")
     expect(first.locator("td[data-person='David Wood']")).to_contain_text("Good pick")
     expect(first.locator("td[data-person='David Wood']")).to_contain_text("fits our C2 work")
     expect(first.locator("td[data-person='Shaun Jones']")).to_contain_text("Not a fit")
     expect(first.locator("td.agreement")).to_contain_text("split")
-    before = weeks.nth(1)
-    expect(before).to_contain_text("week of 9 Nov")
-    expect(before.locator(f"tr[data-call-id='{SECOND}'] td[data-person='Shaun Jones']")).to_contain_text("too broad")
-    page.reload(wait_until="load")
-    expect(page.locator("section.review-week").nth(0).locator(f"tr[data-call-id='{FIRST}'] td.agreement")).to_contain_text("split")
+    expect(section.locator(f"tr[data-call-id='{SECOND}'] td.agreement")).to_contain_text("not rated")
+    from tests.dashboard_colors import BLUE, INK, LOOK   # SV1: ratings and agreement are grey words, no tone colors
+    assert first.locator("td[data-person='David Wood'] .state-word").evaluate(LOOK)["color"] == INK
+    assert first.locator("td.agreement .state-word").evaluate(LOOK)["color"] == INK
+    assert section.locator(".badge").count() == 0 and page.evaluate(BLUE) == []
+    assert page.locator("main input[name=rating]").count() == 0
+    page.goto(f"{WEB}/brief?week={LAST_WEEK}", wait_until="load", timeout=120_000)
+    section = page.locator("section#pick-ratings")
+    expect(section.locator(f"tr[data-call-id='{SECOND}'] td[data-person='Shaun Jones']")).to_contain_text("too broad")
+    expect(section.locator(f"tr[data-call-id='{FIRST}']")).to_have_count(0)

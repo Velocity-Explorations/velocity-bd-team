@@ -39,6 +39,13 @@ export function agreementText(both: number, agree: number): string {
   return `Claude and Grok agree on ${agree} of ${both} call${both === 1 ? "" : "s"} (${Math.round((100 * agree) / both)}%).`;
 }
 
+/** A judge's match with the team's decisions, as a whole percent (Health, AV3, C3): its matches over the decided calls it
+ *  judged before anyone decided them; null when it has none. */
+export function matchPercent(records: { judge: string; decided: number; matches: number }[] | null, judge: string): number | null {
+  const own = records?.find((r) => r.judge === judge);
+  return own && own.decided ? Math.round((100 * own.matches) / own.decided) : null;
+}
+
 export function pickJudgeFilter(raw: string | string[] | undefined): JudgeFilter {
   const value = Array.isArray(raw) ? raw[0] : raw;
   return value === "agree" || value === "disagree" ? value : "";

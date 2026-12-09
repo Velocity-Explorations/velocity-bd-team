@@ -4,7 +4,7 @@ import { AutomationCards } from "@/components/AutomationCards";
 import { preloadShell, Shell } from "@/components/Shell";
 import { Flash, StateWord } from "@/components/bits";
 import { formatTime } from "@/lib/format";
-import { decidedRequests, waitingRequests, type RequestRow } from "@/lib/queries";
+import { countDecidedRequests, decidedRequests, waitingRequests, type RequestRow } from "@/lib/queries";
 import { APPLY_WHEN, kindLabel, nextStep, previewText } from "@/lib/requests";
 import { timeZone } from "@/lib/me";
 import { firstParam } from "@/lib/text";
@@ -45,20 +45,36 @@ function WaitingCard({ req, tz }: { req: RequestRow; tz: string }) {
 }
 
 /**
- * Agent update requests and Decided requests (PRO-570, PRO-573): the requests waiting for approval,
- * oldest first, or (`?view=decided`) the last 50 decided, newest first, with their result.
+ * Automation, Requests (PRO-570, PRO-573; sitewide v2, AV2): a Waiting and Decided switch, the requests waiting for
+ * approval, oldest first, or (`?view=decided`) the last 50 decided, newest first, with their result.
  */
 export default async function RequestsPage({ searchParams }: { searchParams: SearchParams }) {
   preloadShell("automation");   // the frame's queries run beside this page's
   const sp = await searchParams;
   const view = firstParam(sp.view, 20) === "decided" ? "decided" : "requests";
-  const [waiting, decided] = await Promise.all([waitingRequests(), view === "decided" ? decidedRequests(50) : Promise.resolve([])]);
+  const [waiting, decidedCount, decided] = await Promise.all([
+    waitingRequests(),
+    countDecidedRequests(),
+    view === "decided" ? decidedRequests(50) : Promise.resolve([]),
+  ]);
   const tz = await timeZone();
 
   return (
     <Shell section="automation">
-      <h1 className="sr-only">{view === "decided" ? "Decided requests" : "Agent update requests"}</h1>
-      <AutomationCards current={view} />
+      <h1 className="sr-only">Requests</h1>
+      <AutomationCards current="requests" />
+      <div className="view-switch">
+        <nav className="segmented" aria-label="Requests">
+          {([["requests", "Waiting", "/requests", waiting.length], ["decided", "Decided", "/requests?view=decided", decidedCount]] as const).map(
+            ([key, label, href, n]) => (
+              <a key={key} href={href} className={view === key ? "active" : undefined} aria-current={view === key ? "page" : undefined}>
+                <span className="seg-name">{label}</span>
+                <span className="seg-count">{n}</span>
+              </a>
+            ),
+          )}
+        </nav>
+      </div>
       <div className="lead-line">
         <p className="muted">
           Changes the portal assistant was asked to make. Nothing changes until someone approves a request here; the scan machine
@@ -115,7 +131,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Sea
                     </div>
                   </td>
                   <td>
-                    <StateWord value={req.status} />
+                    <StateWord value={req.status} tone={req.status === "rejected" ? "ink-2" : undefined} />
                   </td>
                   <td className="nowrap">{req.requested_by}</td>
                   <td>

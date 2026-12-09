@@ -1,11 +1,9 @@
-"""Automation, Fit review (Shaun's round, spec FR1 to FR3, PRO-898), in a browser against a throwaway Postgres, never the
-live ledger.
+"""The team's fit ratings of calls after the Fit review page (sitewide v2, AV4 and AV5, PRO-950), in a browser against a
+throwaway Postgres, never the live ledger.
 
-The week's new calls (first seen in the last 7 days, kept by the filter, with a fit score; David, 2 Dec 2026) show one at
-a time with the fit badge and the reasons behind the score. Anyone on the team rates each Good fit, Not a fit or Unsure
-with a reason, kept in call_feedback (kind fit, one per call and person), then saves and moves on, or skips. The page
-counts the week's ratings and lists the ratings the fit score contradicts. Fit review is Automation's first card, and
-Automation still opens on Fit ratings.
+Ratings come from the Decide menu now (CV4), kept in call_feedback (kind fit, one per call and person). The Fit review
+page and its card are gone: its address answers a permanent redirect to Calls, Needs review with New this week on.
+Disagreements to review, the ratings the fit score contradicts, moved to Fit settings as a fold, with the week's counts.
 
 Opt in with WORKSPACE_TESTS=1 after `npm run build` in dashboard/. The tests start a postgres:17-alpine container
 (Docker) and the built dashboard on port 8019 against it, and remove both at the end.
@@ -14,7 +12,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -41,7 +38,7 @@ WEB = f"http://localhost:{WEB_PORT}"
 DB_URL = f"postgresql://postgres@127.0.0.1:{DB_PORT}/postgres"
 PEOPLE = "David Wood,Shaun Jones"
 ZONE = "America/Denver"
-REVIEW = f"{WEB}/fit-review"
+FIT = f"{WEB}/fit"
 NOW = datetime.now(timezone.utc)
 
 # id: (first seen hours ago, filter result, fit score, fit band, listing). The first five are this week's queue, oldest first.
@@ -174,127 +171,59 @@ def mine() -> dict[str, tuple[str, str | None, str]]:
         "SELECT call_id, rating, note, week_of FROM call_feedback WHERE kind = 'fit' AND given_by = 'David Wood'")}
 
 
-def shown(page: Any) -> str:
-    return page.locator(".fit-call").get_attribute("data-call-id") or ""
+def moved(path: str) -> tuple[int, str]:
+    """The status and Location of a request, without following it."""
+    import http.client
+
+    conn = http.client.HTTPConnection("localhost", WEB_PORT, timeout=60)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        return response.status, response.getheader("Location") or ""
+    finally:
+        conn.close()
 
 
-def open_review(page: Any, query: str = "") -> None:
-    page.goto(f"{REVIEW}{query}", wait_until="load", timeout=120_000)
-    page.wait_for_selector(".fit-review", timeout=60_000)
+def test_fit_review_moved_to_needs_review_with_new_this_week_on(page: Any) -> None:
+    for query in ("", "?call=fr-strong"):
+        status, location = moved(f"/fit-review{query}")
+        assert status == 308 and location.endswith("/review?quick=new"), (query, status, location)
+    page.goto(f"{WEB}/fit-review", wait_until="load", timeout=120_000)
+    assert page.url == f"{WEB}/review?quick=new"
+    assert page.locator(".quick-filters a.quick[aria-pressed=true]").inner_text().startswith("New this week")
 
 
-def test_fit_review_is_the_first_automation_card_and_automation_still_opens_on_fit_ratings(page: Any) -> None:
-    open_review(page)
-    first = page.locator(".view-cards .vt-card").first
-    assert first.locator(".vt-card__label").inner_text().strip().lower() == "fit review"
-    assert first.locator(".vt-card__number").inner_text().strip() == str(len(mine()))
-    assert first.locator(".vt-card__description").inner_text().strip() == f"rated of {len(QUEUE)} new this week"
-    assert page.locator(".topbar a", has_text="Automation").first.get_attribute("href") == "/fit"
+def test_automation_has_no_fit_review_card(page: Any) -> None:
+    page.goto(FIT, wait_until="load", timeout=120_000)
+    labels = [t.strip().lower() for t in page.locator(".view-cards .vt-card__label").all_inner_texts()]
+    assert labels == ["requests", "health", "fit settings"]
 
 
-def test_one_call_at_a_time_with_its_fit_badge_and_the_reasons_behind_it(page: Any) -> None:
-    open_review(page, "?call=fr-strong")
-    card = page.locator(".fit-call")
-    assert card.locator(".content-card__label").inner_text().strip().lower() == f"call 1 of {len(QUEUE)} new this week"
-    assert "Call fr-strong" in card.locator(".call-title").inner_text()
-    meta = card.locator(".fit-call-meta").inner_text()
-    assert "SAM.gov" in meta and "Seeded agency" in meta and "closes" in meta
-    assert "Solicitation" in card.locator(".fit-call-badges").inner_text()
-    assert card.locator(".fit-facts .fit-text").inner_text().strip() == "82 strong"
-    reasons = card.locator(".fit-facts .why-parts").inner_text()
-    assert "Seeded reason one for fr-strong" in reasons and "Seeded reason two for fr-strong" in reasons
-
-
-def test_an_umbrella_says_so(page: Any) -> None:
-    open_review(page, "?call=fr-umbrella")
-    assert "umbrella" in page.locator(".fit-call .fit-call-badges").inner_text().lower()
-
-
-def test_last_weeks_and_unkept_and_unscored_calls_are_not_in_the_queue(page: Any) -> None:
-    for outside in ("fr-old", "fr-dropped", "fr-unscored"):
-        open_review(page, f"?call={outside}")
-        assert shown(page) in QUEUE, outside
-
-
-def test_skip_moves_on_without_saving(page: Any) -> None:
-    from playwright.sync_api import expect
-
-    open_review(page, "?call=fr-strong")
-    page.locator(".fit-call a", has_text="Skip").click()
-    expect(page.locator(".fit-call")).to_have_attribute("data-call-id", "fr-possible", timeout=30_000)
-    assert "fr-strong" not in mine()
-
-
-def test_a_rating_needs_a_reason(page: Any) -> None:
-    open_review(page, "?call=fr-possible")
-    page.locator(".fit-call label", has_text="Good fit").click()
-    page.locator(".fit-call button", has_text="Save and next").click()
-    page.wait_for_timeout(1000)
-    assert shown(page) == "fr-possible"                     # the browser asks for the reason; nothing is sent
-    assert "fr-possible" not in mine()
-
-
-def test_save_and_next_keeps_the_rating_and_shows_the_next_call(page: Any) -> None:
-    from playwright.sync_api import expect
-
-    open_review(page, "?call=fr-weak")
-    page.locator(".fit-call label", has_text="Not a fit").click()
-    page.locator(".fit-call textarea[name=note]").fill("Seeded test: outside our work")
-    page.locator(".fit-call button", has_text="Save and next").click()
-    expect(page.locator(".notice[role=status]")).to_contain_text("Saved: Call fr-weak, not a fit.", timeout=30_000)
-    assert mine()["fr-weak"] == ("not_a_fit", "Seeded test: outside our work", monday())
-    assert shown(page) == "fr-ruled"                        # the next one David has not rated
-    assert _sql("SELECT rating FROM call_feedback WHERE call_id = 'fr-weak' AND given_by = 'Shaun Jones'") == [("good_fit",)]
-
-
-def test_a_rated_call_opens_with_its_rating_to_change(page: Any) -> None:
-    from playwright.sync_api import expect
-
-    open_review(page, "?call=fr-ruled")
-    page.locator(".fit-call label", has_text="Good fit").click()
-    page.locator(".fit-call textarea[name=note]").fill("Seeded test: a fit despite the score")
-    page.locator(".fit-call button", has_text="Save and next").click()
-    expect(page.locator(".notice[role=status]")).to_contain_text("Saved: Call fr-ruled, good fit.", timeout=30_000)
-    open_review(page, "?call=fr-ruled")
-    assert page.locator(".fit-call input[name=rating][value=good_fit]").is_checked()
-    assert page.locator(".fit-call textarea[name=note]").input_value() == "Seeded test: a fit despite the score"
-
-
-def test_the_weeks_counts_and_the_disagreements(page: Any) -> None:
+def test_disagreements_to_review_sit_on_fit_settings_with_the_weeks_counts(page: Any) -> None:
     with ledger():   # each rating this test reads, so it stands on its own
         lq.save_call_feedback("fr-strong", "David Wood", "fit", rating="not_a_fit", note="Seeded test: strong but not ours", week_of=monday())
         lq.save_call_feedback("fr-ruled", "David Wood", "fit", rating="good_fit", note="Seeded test: a fit despite the score", week_of=monday())
         lq.save_call_feedback("fr-possible", "Shaun Jones", "fit", rating="unsure", note="Seeded test: cannot tell", week_of=monday())
-    open_review(page)
-    rows = _sql("SELECT call_id, given_by, rating FROM call_feedback WHERE kind = 'fit'")
-    held = [r for r in rows if r[0] in QUEUE]
-    counts = {c: str(sum(1 for r in held if r[2] == c)) for c in ("good_fit", "not_a_fit", "unsure")}
-    cells = {s.locator("span").inner_text().strip(): s.locator("b").inner_text().strip() for s in page.locator(".fit-week .stat-cells > div").all()}
-    assert cells == {"good fit": counts["good_fit"], "not a fit": counts["not_a_fit"], "unsure": counts["unsure"]}
+        # an older call rated this week counts too: ratings come from Decide on any call now
+        lq.save_call_feedback("fr-old", "Shaun Jones", "fit", rating="not_a_fit", note="Seeded test: older and not ours", week_of=monday())
+    page.goto(FIT, wait_until="load", timeout=120_000)
+    rows = _sql("SELECT call_id, given_by, rating FROM call_feedback WHERE kind = 'fit'")   # all given within the week
     bands = {k: v[3] for k, v in CALLS.items()}
-    wanted = sorted((r[0], r[1]) for r in held if (r[2] == "good_fit" and bands[r[0]] in ("weak", "ruled out"))
+    wanted = sorted((r[0], r[1]) for r in rows if (r[2] == "good_fit" and bands[r[0]] in ("weak", "ruled out"))
                     or (r[2] == "not_a_fit" and bands[r[0]] == "strong"))
-    listed = sorted((li.get_attribute("data-call-id"), li.get_attribute("data-person")) for li in page.locator(".fit-disagreements li").all())
+    fold = page.locator("details.fit-disagreements")
+    assert fold.locator("summary .fold-name").inner_text().strip() == "Disagreements to review"
+    assert fold.locator("summary .fold-hint").inner_text().strip() == str(len(wanted))
+    if not fold.evaluate("d => d.open"):
+        fold.locator(":scope > summary").click()
+    listed = sorted((li.get_attribute("data-call-id"), li.get_attribute("data-person")) for li in fold.locator("li").all())
     assert listed == wanted
-    assert ("fr-weak", "Shaun Jones") in listed and ("fr-ruled", "David Wood") in listed and ("fr-strong", "David Wood") in listed
-    link = page.locator(".fit-disagreements li[data-call-id='fr-ruled'] a").first.get_attribute("href")
-    assert link == "/fit-review?call=fr-ruled"
-    assert page.locator(".fit-disagreements a", has_text="Open Fit ratings").get_attribute("href") == "/fit"
-
-
-def test_top10_reviews_still_shows_past_weeks_and_takes_no_rating(page: Any) -> None:
-    page.goto(f"{WEB}/top10-reviews", wait_until="load", timeout=120_000)
-    page.wait_for_selector(".lead-line", timeout=60_000)
-    assert page.locator("main input[name=rating]").count() == 0
-
-
-def test_once_every_call_is_rated_the_page_says_so(page: Any) -> None:
-    with ledger():
-        for call_id in QUEUE:
-            if call_id not in mine():
-                lq.save_call_feedback(call_id, "David Wood", "fit", rating="unsure", note="Seeded test: rated to finish", week_of=monday())
-    open_review(page)
-    assert "You have rated every new call this week." in page.locator(".fit-review").inner_text()
-    first = page.locator(".view-cards .vt-card").first
-    assert first.locator(".vt-card__number").inner_text().strip() == str(len(QUEUE))
-    assert re.search(rf"{len(QUEUE)} rated, 0 to go", page.locator(".fit-progress").inner_text())
+    assert ("fr-weak", "Shaun Jones") in listed and ("fr-ruled", "David Wood") in listed and ("fr-old", "Shaun Jones") in listed
+    weak = fold.locator("li[data-call-id='fr-weak'][data-person='Shaun Jones']")
+    assert weak.locator("a").first.get_attribute("href") == "https://example.invalid/fr-weak"
+    assert "34 weak" in weak.locator(".fit-text").inner_text()
+    assert "Shaun Jones: good fit" in weak.inner_text() and "Seeded: Shaun sees a fit" in weak.inner_text()
+    counts = {c: sum(1 for r in rows if r[2] == c) for c in ("good_fit", "not_a_fit", "unsure")}
+    assert fold.locator(".fit-week").inner_text().strip() == (
+        f"This week: {counts['good_fit']} good fit, {counts['not_a_fit']} not a fit, {counts['unsure']} unsure.")
+    assert page.locator("a[href^='/fit-review']").count() == 0

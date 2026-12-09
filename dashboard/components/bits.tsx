@@ -1,12 +1,12 @@
 // Small presentational pieces shared by the pages.
 
-import { ArrowRight, ExternalLink } from "lucide-react";
+import { ArrowRight, ChevronRight, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { Notice } from "@/components/Notice";
 import type { Detail } from "@/lib/details";
 import { fitWord, type FitColumns } from "@/lib/fit";
 import { PAGE_SIZE, type Pager } from "@/lib/filters";
-import { wordTone } from "@/lib/values";
+import { wordTone, type WordTone } from "@/lib/values";
 
 const LABELS: Record<string, string> = {
   kept: "passed",   // the keyword filter kept it (CV7)
@@ -23,9 +23,34 @@ const LABELS: Record<string, string> = {
  * in white, won in green, failures in red (lib/values.ts, wordTone). Since 8 Dec 2026 this replaces David's 5 Nov red
  * for not relevant and 16 Nov amber for Unsure: decisions are greys.
  */
-export function StateWord({ value, empty = "none" }: { value: string | null | undefined; empty?: string }) {
+export function StateWord({ value, empty = "none", tone }: { value: string | null | undefined; empty?: string; tone?: WordTone }) {
   if (!value) return <span className="state-word tone-ink-4">{empty}</span>;
-  return <span className={`state-word tone-${wordTone(value)}`}>{LABELS[value] ?? value}</span>;
+  return <span className={`state-word tone-${tone ?? wordTone(value)}`}>{LABELS[value] ?? value}</span>;
+}
+
+/**
+ * A folded section in a card of its own (sitewide v2, AV3 and AV4): a chevron, the section's name, and a count or a hint at
+ * the right; `open` unfolds it on arrival.
+ */
+export function Fold({ id, className, name, hint, hintTone, open, children }: {
+  id?: string;
+  className?: string;
+  name: string;
+  hint?: string;
+  hintTone?: "caution";
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details id={id} className={`content-card fold${className ? ` ${className}` : ""}`} open={open || undefined}>
+      <summary>
+        <ChevronRight className="fold-chev" aria-hidden="true" />
+        <span className="fold-name">{name}</span>
+        {hint !== undefined ? <span className={`fold-hint${hintTone ? ` ${hintTone}` : ""}`}>{hint}</span> : null}
+      </summary>
+      <div className="content-card__body">{children}</div>
+    </details>
+  );
 }
 
 /** A judge's verdict as a word with a shape (SV1): yes a filled dot, maybe a ring, no a short dash beside a grey word. */

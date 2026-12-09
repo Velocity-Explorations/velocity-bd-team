@@ -208,8 +208,8 @@ export type PoolCounts = { carriedOver: number; fresh: number; closed: number; p
 /**
  * RK6: this week's pool, over the last 7 days as the New this week card counts them (`since`, an instant; David,
  * 2 Dec 2026: the weekly scan runs Sunday night, so a week from Monday would count its calls as carried over). New: in
- * the pool and first seen since then. Carried over: in the pool and first seen before. Dropped: every call that would
- * be in the pool but is now inside 7 days of its deadline. Pursued: a call pursued since then.
+ * the pool and first seen since then. Carried over: in the pool and first seen before. Closed: every call that would
+ * be in the pool but has reached its closing day (A1, in place of 7 days before it). Pursued: a call pursued since then.
  */
 export function poolCounts(rows: RankingRow[], since: string): PoolCounts {
   const start = Date.parse(since);

@@ -348,7 +348,7 @@ def weekly_summary_message(summaries: list[dict[str, Any]], health: list[dict[st
             blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"Scraper: {_esc(scraper[name])}"}]})
     scored = judges_line(judges or [])
     if scored:
-        link = f" <{base}/judges|See the judges page.>" if base else ""
+        link = f" <{base}/health#judges|See the judges on Health.>" if base else ""
         blocks += [{"type": "divider"}, {"type": "context", "elements": [{"type": "mrkdwn", "text": _esc(scored) + link}]}]
     return f"{title}. " + "; ".join(fallback) + ".", blocks
 

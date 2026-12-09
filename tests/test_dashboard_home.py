@@ -266,7 +266,7 @@ def test_qualified_pipeline_counts_the_pool_and_lists_the_first_five_proposals(p
     pipeline = card(page, "pipeline")
     assert pipeline.locator(".home-headline b").inner_text().strip() == str(len(POOL))
     updated = pipeline.locator("a.home-updated")
-    assert updated.get_attribute("href") == "/runs" and updated.inner_text().startswith("Updated ")
+    assert updated.get_attribute("href") == "/health" and updated.inner_text().startswith("Updated ")
     assert updated.evaluate(LOOK)["color"] == INK_3   # the seeded scan finished just now
     assert pipeline.locator("button.info-tip").get_attribute("aria-label") == "How the rank is built"
     assert cells(pipeline) == {"proposals": "6", "rfis": "2", "events": "1"}
