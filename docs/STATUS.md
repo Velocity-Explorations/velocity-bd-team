@@ -197,7 +197,10 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
     and start the draft, and writes the pursuit with Discovery queued. Until the worker has run
     (phase 5) it says Drafting is not set up yet and holds Start back. Calls with a draft carry a
     badge with a menu on every table, and Open workspace replaces Start the draft in the Decide cell.
-  - The Writer drafts with Claude Sonnet 5.5. It can draft with Grok 4.7 on Velocity's xAI key
+  - Since 2026-12-09 the Writer drafts with Claude Opus 5.5 at max effort (David's call, PRO-953;
+    WRITER_EFFORT names another level), with 64,000 tokens of room to think and server-side fallbacks;
+    the Start the draft suggestion asks at high effort, since someone waits for it.
+  - From 2026-10-29 to 2026-12-09 the Writer drafted with Claude Sonnet 5.5. It can draft with Grok 4.7 on Velocity's xAI key
     (WRITER_MODEL=grok-4.7 in `.env`), but after the 29 Oct trial on a won call David kept Claude, whose
     draft was the better start. The workspace calls it the Writer either way.
   - Since 2026-10-29 every Claude call in the Writer has 32,000 tokens of room to think on top of its

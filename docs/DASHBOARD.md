@@ -297,7 +297,7 @@ Proposals.
 `/proposals/{call id}` (PW1 to PW25, PRO-580) follows one pursuit step by step. The call's title on Proposals'
 Drafting view and on Home's Drafting card, Open workspace in a call's Decide cell, and its draft badge's menu all
 lead here. The Writer is the
-worker's model, Claude Sonnet 5.5 unless WRITER_MODEL names another on the scan PC, so the page calls
+worker's model, Claude Opus 5.5 at max effort (PRO-953) unless WRITER_MODEL or WRITER_EFFORT names another on the scan PC, so the page calls
 it the Writer rather than naming a model.
 
 Since 8 Dec 2026 the page follows layout v2 (docs/design/workspace-v2, its README the specification, WV1 to WV21;

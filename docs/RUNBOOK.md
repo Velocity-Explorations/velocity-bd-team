@@ -190,11 +190,14 @@ when a run fails: look for failures in data\logs and the Slack alerts.
 The worker runs the proposal workspace's steps on this PC. When someone chooses Start the draft on the
 dashboard, Discovery waits in the ledger until the worker takes it, and so on, one step at a time. It is
 one always-on program, `python -m drafting.worker`, that checks the ledger every 20 seconds and runs each
-step with Claude (claude-sonnet-5-5, through `ANTHROPIC_API_KEY`). `WRITER_MODEL=grok-4.7` in `.env` would
+step with Claude (claude-opus-5-5 at effort max, through `ANTHROPIC_API_KEY`; David, 9 Dec 2026, PRO-953).
+`WRITER_EFFORT` in `.env` names another level (low, medium, high or xhigh). `WRITER_MODEL=grok-4.7` in `.env` would
 switch it to Grok through `BD_XAI_API_KEY`; it is unset. It logs the model as it starts; after changing
-WRITER_MODEL, restart it (Stopping it, below). Claude thinks before it answers and the thinking counts
-against a call's output limit, so each call gets 32,000 tokens of room for it on top of the answer's
-budget. A worker log line ending "(hit max_tokens, output cut off)" means an answer still ran out.
+WRITER_MODEL or WRITER_EFFORT, restart it (Stopping it, below). Claude thinks before it answers and the thinking counts
+against a call's output limit, so each call gets 64,000 tokens of room for it on top of the answer's
+budget, and a call's time cap is tripled at max effort (doubled at xhigh). A summary of the thinking streams
+as it goes, so a long think never reads as a dropped connection. When a safety classifier declines a call, the API
+reruns it on a fallback model chosen by the refusal's category, in the same call, and the log says so. A worker log line ending "(hit max_tokens, output cut off)" means an answer still ran out.
 
 **Starting it.** Run the schedule script again in PowerShell from the repo folder. It adds a task named
 "velocity-bd-team worker" and replaces the others unchanged:
@@ -355,8 +358,8 @@ stands in for up to 24 hours and the prompt says so. With no copy that recent, o
 `.env`, the step fails and its card says why.
 
 The facts, about 26,000 tokens, are marked for Claude's prompt cache. The first call writes them to the cache
-(about $0.065 on Sonnet 5.5), and each call within five minutes of the last one that used them reads them for
-about $0.003. Steps that run back to back share it, so a pursuit's facts cost about $0.30 rather than $1. The
+(about $0.13 on Opus 5.5), and each call within five minutes of the last one that used them reads them for
+about $0.005. Steps that run back to back share it, so a pursuit's facts cost about $0.60 rather than $2. The
 worker log shows both counts on each call: "(25947 from the cache, 0 written to it)".
 
 The files' rules are applied in code before the model sees anything:

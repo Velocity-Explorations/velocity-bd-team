@@ -148,6 +148,6 @@ def suggest(call_id: str) -> tuple[dict[str, Any], float]:
     facts = load_facts()
     prompt = build_prompt(call)
     usages: list[Usage] = []
-    answer = generate(prompt.user, prompt.system, model=writer_model(), max_tokens=MAX_TOKENS, timeout=TIMEOUT_S,
+    answer = generate(prompt.user, prompt.system, model=writer_model(), max_tokens=MAX_TOKENS, timeout=TIMEOUT_S, effort="high",
                       phase_label="draft suggestion", on_usage=usages.append, prefix=facts.block(False))
     return parse(answer, {i["id"] for i in _library()}), sum(cost_of(u) for u in usages)

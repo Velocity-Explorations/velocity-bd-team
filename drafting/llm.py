@@ -26,12 +26,19 @@ import anthropic
 
 log = logging.getLogger("drafting.llm")
 
-DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_MODEL = "claude-opus-5-5"   # David, 9 Dec 2026 (PRO-953); Claude Sonnet 5.5 from 29 Oct
+DEFAULT_EFFORT = "max"               # how hard Claude thinks; WRITER_EFFORT names another level
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+EFFORT_TIME = {"xhigh": 2.0, "max": 3.0}   # a call's time cap grows with its effort: max thinks far longer than high
+# Server-side fallbacks (beta): when a safety classifier declines, the API reruns the request on a model chosen by the
+# refusal's category, inside the same call, rather than the step failing. Only these models take them.
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+FALLBACK_MODELS = frozenset({"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1"})
 RETRY_DELAY_S = 2.0
 READ_TIMEOUT_S = 300.0   # longest silence tolerated mid-stream; the call's own cap is `timeout`
 # Claude thinks before it answers, and the thinking counts against max_tokens. A call's max_tokens is room for its
 # answer; generate adds THINKING_ROOM on top, up to the Messages API's output limit.
-THINKING_ROOM = 32_000
+THINKING_ROOM = 64_000   # at max effort a call can think through 32,000 tokens and more (PRO-953)
 MAX_OUTPUT_TOKENS = 128_000
 TRANSIENT = tuple(getattr(anthropic, name) for name in (
     "APIConnectionError", "RateLimitError", "InternalServerError", "OverloadedError",
@@ -107,10 +114,23 @@ _client: Any = None
 
 
 def writer_model() -> str:
-    """The model every Writer call uses: WRITER_MODEL, else Claude Sonnet."""
+    """The model every Writer call uses: WRITER_MODEL, else Claude Opus 5.5."""
     from config import get
 
     return (get("WRITER_MODEL") or "").strip() or DEFAULT_MODEL
+
+
+def writer_effort() -> str:
+    """How hard Claude thinks on every Writer call: WRITER_EFFORT (low, medium, high, xhigh or max), else max."""
+    from config import get
+
+    value = (get("WRITER_EFFORT") or "").strip().lower()
+    return value if value in EFFORTS else DEFAULT_EFFORT
+
+
+def time_cap(timeout: float, effort: str) -> float:
+    """A call's time cap at this effort: the caller's cap, doubled at xhigh and tripled at max."""
+    return timeout * EFFORT_TIME.get(effort, 1.0)
 
 
 def is_grok(model: str) -> bool:
@@ -144,7 +164,7 @@ def _stream_once(client: Any, kwargs: dict[str, Any], label: str, timeout: float
                  on_usage: Callable[[Usage], None] | None) -> str:
     started = time.monotonic()
     parts: list[str] = []
-    with client.messages.stream(**kwargs) as stream:
+    with client.beta.messages.stream(**kwargs) as stream:   # the beta endpoint carries server-side fallbacks
         if abort is not None:
             abort.attach(stream)
         try:
@@ -158,12 +178,18 @@ def _stream_once(client: Any, kwargs: dict[str, Any], label: str, timeout: float
         finally:
             if abort is not None:
                 abort.detach()
-    usage = _usage(message, label, kwargs["model"], time.monotonic() - started)
+    # Priced as the model that answered: a fallback's rates, when one took over.
+    usage = _usage(message, label, str(getattr(message, "model", "") or kwargs["model"]), time.monotonic() - started)
     if getattr(message, "stop_reason", "") == "refusal":
         raise PhaseError(f"{label}: the model refused this request")
     if on_usage is not None:
         on_usage(usage)
     text = "".join(parts).strip()
+    blocks = list(getattr(message, "content", None) or [])
+    switched = [i for i, block in enumerate(blocks) if getattr(block, "type", "") == "fallback"]
+    if switched:   # a model declined mid-answer and the fallback answered whole: keep only the fallback's words
+        text = "".join(getattr(b, "text", "") for b in blocks[switched[-1] + 1:] if getattr(b, "type", "") == "text").strip()
+        log.warning("%s: a fallback model answered (%s)", label, getattr(message, "model", "unknown"))
     log.info("%s: %d chars out, %d tokens in (%d from the cache, %d written to it), %d out, %.1fs%s", label, len(text),
              usage.input_tokens, usage.cache_read_tokens, usage.cache_write_tokens, usage.output_tokens, usage.seconds,
              " (hit max_tokens, output cut off)" if usage.truncated else "")
@@ -248,21 +274,32 @@ def _xai_once(model: str, prompt: str, system: str, max_tokens: int, label: str,
 
 def generate(prompt: str, system: str = "", model: str | None = None, max_tokens: int = 8000,
              timeout: float = 600, phase_label: str = "", *, abort: AbortToken | None = None,
-             on_usage: Callable[[Usage], None] | None = None, client: Any = None, prefix: str = "") -> str:
+             on_usage: Callable[[Usage], None] | None = None, client: Any = None, prefix: str = "",
+             effort: str | None = None) -> str:
     """The model's answer to one prompt, streamed. Raises PhaseError or DraftCancelled. A prefix, Velocity's facts
     in the worker, goes first and the same in every call, marked for Claude's prompt cache: a call within five
     minutes of the last one that sent it reads it at a twentieth of the input price."""
     label = phase_label or "generating"
     model = model or writer_model()
+    effort = effort if effort in EFFORTS else writer_effort()
+    if not is_grok(model):
+        timeout = time_cap(timeout, effort)
     kwargs: dict[str, Any] = {"model": model, "max_tokens": min(max_tokens + THINKING_ROOM, MAX_OUTPUT_TOKENS),
-                              "timeout": READ_TIMEOUT_S, "messages": [{"role": "user", "content": prompt}]}
+                              "timeout": READ_TIMEOUT_S, "messages": [{"role": "user", "content": prompt}],
+                              # Adaptive thinking at the Writer's effort; a summary of the thinking streams as it goes, so
+                              # a long think never reads as a silent connection (READ_TIMEOUT_S).
+                              "thinking": {"type": "adaptive", "display": "summarized"},
+                              "output_config": {"effort": effort}}
+    if model in FALLBACK_MODELS:
+        kwargs["betas"] = [FALLBACK_BETA]
+        kwargs["fallbacks"] = "default"
     if prefix:
         kwargs["system"] = [{"type": "text", "text": prefix, "cache_control": {"type": "ephemeral"}},
                             *([{"type": "text", "text": system}] if system else [])]
     elif system:
         kwargs["system"] = system
-    log.info("%s: prompt %d chars, system %d chars after %d cached first, model %s", label, len(prompt), len(system),
-             len(prefix), model)
+    log.info("%s: prompt %d chars, system %d chars after %d cached first, model %s%s", label, len(prompt), len(system),
+             len(prefix), model, "" if is_grok(model) else f" at effort {effort}")
     log.debug("%s system prompt:\n%s\n%s user prompt:\n%s", label, system, label, prompt)
     problem = ""
     for attempt in (1, 2):
