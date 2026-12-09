@@ -252,14 +252,51 @@ def test_one_fit_score_and_its_reasons_with_no_votes_or_decide(page: Any) -> Non
     assert open_menu(page, "rk-a").locator("a.menu-item", has_text="Open on the portal").get_attribute("href") == "https://example.invalid/rk-a"
 
 
-def test_the_rank_and_this_weeks_pool_are_explained_under_the_table(page: Any) -> None:
+def test_the_rank_is_explained_behind_an_info_button_and_the_pool_in_inset_cards(page: Any) -> None:
     ranked(page, "/review?view=top10")
-    how = page.locator("section.content-card", has_text="How the rank is built")
-    assert "7 days before" in how.inner_text() and "fit score" in how.inner_text()
+    assert page.locator("section.content-card", has_text="How the rank is built").count() == 0   # SV7: the card goes
+    tip = page.locator(".top-note button.info-tip")
+    assert tip.get_attribute("aria-label") == "How the rank is built"
+    words = tip.get_attribute("title") or ""
+    assert "7 days before" in words and "fit score" in words
+    tip.focus()   # from the keyboard: the tooltip shows the same words
+    shown = page.locator(".tooltip[role=tooltip]")
+    shown.wait_for(timeout=5_000)
+    assert "fit score" in shown.inner_text()
+    page.keyboard.press("Escape")
+    assert page.locator(".tooltip").count() == 0
+    tip.click()   # and a click opens it
+    shown.wait_for(timeout=5_000)
+    assert "fit score" in shown.inner_text()
     pool = page.locator("section.content-card", has_text="This week's pool")
-    cells = {c.locator("span").inner_text().strip(): c.locator("b").inner_text().strip() for c in pool.locator(".stat-cells > div").all()}
-    assert cells["carried over"] == "1" and cells["new this week"] == "12" and cells["pursued"] == "1"
-    assert int(cells["dropped, inside 7 days"]) >= 1   # rk-week, 7 days from its deadline
+    cards = {c.locator(".vt-card__label").inner_text().strip().lower(): c.locator(".vt-card__number").inner_text().strip()
+             for c in pool.locator(".vt-card--inset").all()}
+    assert cards["carried over"] == "1" and cards["new this week"] == "12" and cards["pursued"] == "1"
+    assert int(cards["dropped, inside 7 days"]) >= 1   # rk-week, 7 days from its deadline
+    assert pool.locator("a.vt-card--inset").count() == 0   # no view lists exactly these
+
+
+# A control's spacing (SV2): its padding, height, native arrow, chevron and, for a menu button, the gap to its icon.
+SPACING = """(el) => {
+  const s = getComputedStyle(el), svg = el.querySelector('svg');
+  return {left: s.paddingLeft, right: s.paddingRight, height: el.getBoundingClientRect().height, appearance: s.appearance,
+          chevron: s.backgroundImage.includes('svg'), x: s.backgroundPositionX, size: s.backgroundSize, gap: s.columnGap,
+          icon: svg ? svg.getBoundingClientRect().width : null};
+}"""
+
+
+def test_dropdowns_and_the_bars_menu_buttons_share_one_spacing(page: Any) -> None:
+    ranked(page, "/review?view=top10")   # SV2: 12 px each side, one 12 px chevron, the same 34 px height
+    select = page.locator("select[name=top]").evaluate(SPACING)
+    assert select["left"] == "12px" and select["right"] == "36px" and select["appearance"] == "none", select
+    assert select["chevron"] and select["x"] in ("right 12px", "calc(100% - 12px)") and select["size"] == "12px 12px", select
+    assert abs(select["height"] - 34) < 0.5, select
+    page.goto(f"{WEB}/calls", wait_until="load", timeout=120_000)   # All calls: the bar with its search box
+    trigger = page.locator(".filter-bar details.menu > summary", has_text="Portals").evaluate(SPACING)
+    assert trigger["left"] == "12px" and trigger["right"] == "12px" and trigger["gap"] == "8px", trigger
+    assert abs(trigger["height"] - 34) < 0.5 and trigger["icon"] == 12, trigger
+    search = page.locator(".filter-bar input[type=search]").evaluate("(el) => el.getBoundingClientRect().height")
+    assert abs(search - 34) < 0.5, search   # the bar's controls stand the same height
 
 
 def test_needs_review_keeps_votes_and_decide_and_names_the_brief(page: Any) -> None:

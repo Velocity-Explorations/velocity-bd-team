@@ -209,8 +209,8 @@ def test_the_measures_for_the_last_12_months_by_default(page: Any) -> None:
     page.goto(RESULTS, wait_until="load", timeout=120_000)
     assert page.locator("select[name=period]").input_value() == "12m"
     assert tiles(page) == {
-        "win rate": ("50.0%", "2 won of 4 decided"),
-        "submission rate": ("62.5%", "5 submitted of 8 started"),
+        "win rate": ("50%", "2 won of 4 decided"),
+        "submission rate": ("63%", "5 submitted of 8 started"),   # whole percents (SV6)
         "started, not finished": ("1", "drafts closed with Stop"),
         "waiting on a result": ("2", "submitted, no result yet"),
         "won": ("2", "in this period"),
@@ -225,8 +225,8 @@ def test_all_time_counts_every_submission_and_draft(page: Any) -> None:
     expect(page).to_have_url(re.compile(r"period=all"), timeout=30_000)
     page.wait_for_load_state("load")
     found = tiles(page)
-    assert found["win rate"] == ("66.7%", "4 won of 6 decided")
-    assert found["submission rate"] == ("66.7%", "6 submitted of 9 started")
+    assert found["win rate"] == ("67%", "4 won of 6 decided")
+    assert found["submission rate"] == ("67%", "6 submitted of 9 started")
     assert found["won"] == ("4", "in this period")
     assert "OC-R-UNDATED" in listed(page) and "oc-old" in listed(page)
 
@@ -262,7 +262,7 @@ def test_the_result_filter_lists_one_result_and_counts_each(page: Any) -> None:
     page.wait_for_load_state("load")
     assert sorted(listed(page)) == ["OC-R-QUIET", "oc-late"]
     assert page.locator("nav.result-filter a[aria-current=page] .name").inner_text().strip() == "No answer"
-    assert tiles(page)["win rate"] == ("50.0%", "2 won of 4 decided")   # the filter narrows the list, not the measures
+    assert tiles(page)["win rate"] == ("50%", "2 won of 4 decided")   # the filter narrows the list, not the measures
 
 
 def test_the_quarter_chart_counts_submitted_and_won_this_calendar_year(page: Any) -> None:
@@ -288,8 +288,8 @@ def test_the_quarter_chart_counts_submitted_and_won_this_calendar_year(page: Any
 def test_win_rate_by_portal_stays_with_the_rules_in_words_and_no_dollars(page: Any) -> None:
     page.goto(RESULTS, wait_until="load", timeout=120_000)
     rates = page.locator(".win-rates").inner_text().lower()            # portal names are set in capitals
-    assert "all portals 66.7% 4 won of 6 decided" in rates              # all time, each submission once
-    assert "sam.gov 66.7% 2 won of 3 decided" in rates                  # the Register's own, by portal
+    assert "all portals 67% 4 won of 6 decided" in rates                # all time, each submission once
+    assert "sam.gov 67% 2 won of 3 decided" in rates                    # the Register's own, by portal
     rules = page.locator("section.how-counted").inner_text()
     for rule in ("won over won plus lost", "No answer is not counted as lost", "drafts submitted over drafts started", "no-go"):
         assert rule in rules, rule
@@ -300,4 +300,4 @@ def test_the_results_card_counts_every_submission_once(page: Any) -> None:
     page.goto(RESULTS, wait_until="load", timeout=120_000)
     card = page.locator(".vt-card", has=page.locator(".vt-card__label", has_text="Results"))
     assert card.locator(".vt-card__number").inner_text().strip() == "11"
-    assert card.locator(".vt-card__description").inner_text().strip() == "4 won, 2 lost, 66.7% win rate"
+    assert card.locator(".vt-card__description").inner_text().strip() == "4 won, 2 lost, 67% win rate"

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="../../handoff/design/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<title>Automation, layout v2</title>
+<style>
+@font-face { font-family: 'Inter Tight'; src: url('fonts/InterTight-400.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Inter Tight'; src: url('fonts/InterTight-600.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: 'Inter Tight'; src: url('fonts/InterTight-700.woff2') format('woff2'); font-weight: 700; }
+@font-face { font-family: 'Chakra Petch'; src: url('fonts/ChakraPetch-500.woff2') format('woff2'); font-weight: 500; }
+@font-face { font-family: 'Chakra Petch'; src: url('fonts/ChakraPetch-600.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: 'Chakra Petch'; src: url('fonts/ChakraPetch-700.woff2') format('woff2'); font-weight: 700; }
+html, body { margin: 0; background: #1E1E1E; }
+a { color: #F5F5F5; } a:hover { color: #FFCB03; }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #FFCB03; outline-offset: 2px; }
+.lbl { font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+
+/* View cards: the house 7c card */
+.vrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); grid-template-rows: auto auto auto; column-gap: 12px; }
+.vc { position: relative; grid-row: span 3; display: grid; grid-template-rows: subgrid; overflow: hidden; background: linear-gradient(135deg, #2C2C2C 0%, #262626 45%, #212121 100%); border: 2px solid #333333; border-radius: 4px; box-shadow: 4px 6px 14px rgba(0,0,0,0.45); color: #F5F5F5; text-decoration: none; transition: transform 140ms ease-out, box-shadow 140ms ease-out, border-color 140ms ease-out; }
+.vc:hover { color: #F5F5F5; border-color: #757575; transform: translateY(-2px); box-shadow: 6px 10px 22px rgba(0,0,0,0.55); }
+.vc { text-align: left; font: inherit; cursor: pointer; }
+.vc[aria-pressed="true"] { background: linear-gradient(135deg, #363636 0%, #2E2E2E 45%, #282828 100%); border-color: #F5F5F5; box-shadow: 4px 6px 16px rgba(0,0,0,0.55); }
+.vc[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #FFCB03; }
+.vc__label { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px 0; font: 600 11px/1.35 'Chakra Petch', sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #BEBEBE; }
+.vc__label svg { color: #757575; }
+.vc__num { padding: 10px 16px 4px; font: 700 34px/1 'Inter Tight', sans-serif; font-variant-numeric: tabular-nums; }
+.vc__num.you { color: #FFCB03; }
+.vc__desc { align-self: start; padding: 0 16px 16px; font: 12px/1.4 'Chakra Petch', sans-serif; color: #959595; }
+
+/* Filter bar */
+.ctl { -webkit-appearance: none; appearance: none; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; background: #1A1A1A; color: #F5F5F5; border: 1px solid #434343; border-radius: 4px; font: 400 14px/1 'Inter Tight', sans-serif; cursor: pointer; transition: border-color 120ms ease-out; }
+.ctl:hover { border-color: #757575; }
+.ctl b { font-weight: 600; }
+.ctl svg { margin-left: 4px; color: #BEBEBE; }
+.seg { display: inline-flex; border: 1px solid #434343; border-radius: 4px; overflow: hidden; }
+.seg button { height: 32px; padding: 0 14px; background: #1A1A1A; color: #BEBEBE; border: 0; font: 400 14px 'Inter Tight', sans-serif; cursor: pointer; }
+.seg button + button { border-left: 1px solid #434343; }
+.seg button[aria-pressed="true"] { background: #F5F5F5; color: #1E1E1E; font-weight: 600; }
+.quick { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; background: transparent; color: #DADADA; border: 1px solid #434343; border-radius: 999px; font: 400 13.5px 'Inter Tight', sans-serif; cursor: pointer; transition: border-color 120ms ease-out, background 120ms ease-out; }
+.quick:hover { border-color: #757575; }
+.quick .n { font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 600; color: #959595; }
+.quick[aria-pressed="true"] { background: #F5F5F5; color: #1E1E1E; border-color: #F5F5F5; font-weight: 600; }
+.quick[aria-pressed="true"] .n { color: #555555; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 10px; background: #2E2E2E; border: 1px solid #555555; border-radius: 4px; font-size: 13px; color: #F5F5F5; }
+.chip span { color: #959595; }
+.chip button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: transparent; border: 0; border-radius: 3px; color: #BEBEBE; cursor: pointer; font-size: 15px; line-height: 1; }
+.chip button:hover { background: #3A3A3A; color: #F5F5F5; }
+
+.seg button .segn { margin-left: 6px; font-family: 'Chakra Petch', sans-serif; font-size: 12px; color: #959595; }
+.seg button[aria-pressed="true"] .segn { color: #555555; }
+.sel { -webkit-appearance: none; appearance: none; box-sizing: border-box; height: 34px; padding: 0 36px 0 12px; background: #1A1A1A url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23BEBEBE' stroke-width='1.5'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E") no-repeat right 12px center; background-size: 12px 12px; color: #F5F5F5; border: 1px solid #434343; border-radius: 4px; font: 400 14px/1 'Inter Tight', sans-serif; cursor: pointer; }
+.sel:hover { border-color: #757575; }
+.sel option { background: #262626; }
+.mrow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: 12px; padding: 12px 20px 20px; }
+.mc { grid-row: span 3; display: grid; grid-template-rows: subgrid; background: #212121; border: 2px solid #333333; border-radius: 4px; }
+.mc__label { padding: 10px 12px 0; font: 600 11px/1.35 'Chakra Petch', sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #BEBEBE; }
+.mc__num { padding: 10px 12px 4px; font: 700 28px/1 'Inter Tight', sans-serif; }
+.mc__desc { align-self: start; padding: 0 12px 12px; font: 12px/1.4 'Chakra Petch', sans-serif; color: #959595; }
+.flt { font-size: 13.5px; color: #DADADA; }
+.flt.off { color: #757575; }
+.dec { font-size: 14px; color: #BEBEBE; }
+.dec.strong { color: #F5F5F5; font-weight: 600; }
+.dec.none { color: #757575; }
+.tlogo { display: inline-flex; align-items: center; justify-content: center; color: #1E1E1E; font: 700 12px 'Inter Tight', sans-serif; }
+.go { height: 34px; padding: 0 14px; background: #80DBA2; color: #1E1E1E; border: 0; border-radius: 4px; font: 600 14px 'Inter Tight', sans-serif; cursor: pointer; white-space: nowrap; }
+.go:hover { background: #5FBF84; }
+.stag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid #555555; border-radius: 3px; background: #262626; font: 600 11px 'Chakra Petch', sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: #DADADA; white-space: nowrap; }
+.stag.you { color: #FFCB03; border-color: #99642A; background: #322314; }
+.dia { display: inline-block; width: 8px; height: 8px; transform: rotate(45deg); flex-shrink: 0; }
+.dia.o { width: 7px; height: 7px; background: transparent !important; border: 1px solid currentColor; box-sizing: border-box; }
+.drive { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border: 1px solid #434343; border-radius: 3px; font-size: 12px; color: #BEBEBE; text-decoration: none; }
+.drive img { width: 12px; height: auto; }
+.drive:hover { border-color: #757575; color: #F5F5F5; }
+.blk { font-size: 14px; color: #DADADA; line-height: 1.4; }
+.blk.none { color: #757575; }
+.edit { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; background: transparent; border: 0; border-radius: 3px; color: #757575; cursor: pointer; }
+.edit:hover { background: #2E2E2E; color: #F5F5F5; }
+.wait { display: block; margin-top: 3px; font-size: 13px; color: #959595; }
+.late-text { color: #FAB36D; }
+.late { display: inline-flex; margin-top: 6px; height: 20px; align-items: center; padding: 0 7px; border: 1px solid #99642A; border-radius: 3px; background: #322314; font: 600 11px 'Chakra Petch', sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: #FAB36D; }
+.info { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px solid #555555; border-radius: 50%; background: transparent; color: #BEBEBE; font: 600 12px 'Inter Tight', sans-serif; cursor: help; }
+.info:hover { border-color: #BEBEBE; color: #F5F5F5; }
+.side { padding: 16px 18px; background: linear-gradient(135deg, #2C2C2C 0%, #262626 45%, #212121 100%); border: 1px solid #333333; border-radius: 6px; }
+.bar { display: block; height: 6px; background: #3A3A3A; border-radius: 3px; overflow: hidden; }
+.bar span { display: block; height: 100%; background: #BEBEBE; }
+.muted { color: #959595; font-size: 13px; }
+.res { font-size: 14px; color: #BEBEBE; }
+.res.dim { color: #959595; }
+.res.won { color: #80DBA2; font-weight: 600; }
+.h { font-family: 'Inter Tight', sans-serif; font-size: 13px; font-weight: 600; color: #BEBEBE; }
+.pick { height: 36px; padding: 0 16px; background: transparent; color: #F5F5F5; border: 1px solid #555555; border-radius: 4px; font: 400 14px 'Inter Tight', sans-serif; cursor: pointer; }
+.pick:hover { border-color: #BEBEBE; }
+.pick[aria-pressed="true"] { background: #F5F5F5; color: #1E1E1E; border-color: #F5F5F5; font-weight: 600; }
+.prim { height: 36px; padding: 0 16px; background: #F5F5F5; color: #1E1E1E; border: 0; border-radius: 4px; font: 600 14px 'Inter Tight', sans-serif; cursor: pointer; }
+.prim:hover { background: #DADADA; }
+.ynot { margin-left: 8px; padding: 1px 6px; border-radius: 3px; background: #322314; border: 1px solid #99642A; color: #FFCB03; font: 600 11px 'Chakra Petch', sans-serif; }
+.scale { display: inline-flex; border: 1px solid #434343; border-radius: 4px; overflow: hidden; }
+.scale button { height: 28px; padding: 0 10px; background: #1A1A1A; color: #959595; border: 0; font: 400 13px 'Inter Tight', sans-serif; cursor: pointer; }
+.scale button + button { border-left: 1px solid #333333; }
+.scale button[aria-pressed="true"] { background: #F5F5F5; color: #1E1E1E; font-weight: 600; }
+.bad { color: #FFA59D; }
+.okw { color: #BEBEBE; }
+.when { font-size: 13.5px; color: #BEBEBE; }
+.fold { background: linear-gradient(135deg, #2C2C2C 0%, #262626 45%, #212121 100%); border: 1px solid #333333; border-radius: 6px; }
+.fold summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; font-size: 15px; font-weight: 600; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary:hover { color: #FFCB03; }
+.fold-n { font-size: 13px; font-weight: 400; color: #959595; }
+/* Table */
+.tbl { width: 100%; min-width: 1180px; border-collapse: collapse; font-size: 14px; }
+.tbl th { text-align: left; vertical-align: bottom; padding: 10px 12px; border-bottom: 2px solid #333333; white-space: nowrap; }
+.th { display: inline-flex; align-items: center; gap: 6px; font: 600 11px/1.35 'Chakra Petch', sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #959595; }
+.th a, .th button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: transparent; border: 0; border-radius: 3px; color: #757575; cursor: pointer; text-decoration: none; }
+.th a:hover, .th button:hover { background: #2E2E2E; color: #F5F5F5; }
+.th .on { color: #F5F5F5; }
+.tbl td { vertical-align: top; padding: 14px 12px; border-bottom: 1px solid #333333; }
+.tbl tbody tr:hover td { background: #222222; }
+.logo { width: 36px; height: 36px; border-radius: 4px; background: #F5F5F5; object-fit: contain; padding: 3px; box-sizing: border-box; flex-shrink: 0; }
+.ttl { font-size: 15px; font-weight: 600; line-height: 1.3; text-decoration: none; }
+.ttl:hover { color: #FFCB03; }
+.facts { margin-top: 3px; font-size: 13px; color: #959595; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 1px solid #434343; border-radius: 3px; font-size: 12px; color: #BEBEBE; white-space: nowrap; }
+.tag.type { border-color: #757575; color: #F5F5F5; font-weight: 600; }
+.vote { display: grid; grid-template-columns: 44px auto; gap: 4px 8px; align-items: center; font-size: 13px; }
+.vote .who { color: #959595; }
+.v { display: inline-flex; align-items: center; gap: 6px; color: #DADADA; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.dot.yes { background: #F5F5F5; }
+.dot.maybe { border: 1.5px solid #BEBEBE; box-sizing: border-box; }
+.dot.no { width: 8px; height: 2px; border-radius: 1px; background: #757575; }
+.v.no { color: #959595; }
+.fit { margin-top: 8px; font-size: 13px; color: #BEBEBE; white-space: nowrap; }
+.fit.strong { color: #F5F5F5; }
+.fit b { font-weight: 700; }
+.txt { max-width: 340px; font-size: 13.5px; line-height: 1.5; color: #DADADA; }
+.txt.none { color: #757575; }
+.due { white-space: nowrap; font-size: 14px; }
+.due small { display: block; margin-top: 3px; font-size: 13px; color: #959595; }
+.due small.soon { color: #FAB36D; }
+.decide { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; width: 140px; height: 34px; padding: 0 12px; background: #262626; color: #F5F5F5; border: 1px solid #555555; border-radius: 4px; font: 600 14px 'Inter Tight', sans-serif; cursor: pointer; transition: border-color 120ms ease-out; }
+.decide:hover { border-color: #BEBEBE; }
+.note { display: inline-block; margin-top: 6px; font-size: 13px; color: #959595; }
+@media (prefers-reduced-motion: reduce) { .vc { transition: none; } .vc:hover { transform: none; } }
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #1E1E1E; color: #F5F5F5; font-family: 'Inter Tight', Arial, sans-serif;">
+
+<!-- TOP BAR (unchanged app chrome) -->
+<nav aria-label="Main" style="display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 28px; border-bottom: 2px solid #333333; background: #1A1A1A; flex-wrap: wrap;">
+<span style="display: inline-flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 15px;"><img src="assets/velocity-mark-white.png" alt="" style="height: 20px; width: auto;">BD Team</span>
+<a href="Home Layout v2.dc.html" style="font-size: 14px; color: #BEBEBE; text-decoration: none;">Home</a>
+<a href="Calls Layout v2.dc.html" style="font-size: 14px; color: #BEBEBE; text-decoration: none;">Calls <span style="font-family: 'Chakra Petch', sans-serif; font-size: 11px; padding: 1px 5px; background: #FFCB03; color: #1E1E1E; border-radius: 3px;">28</span></a>
+<a href="Proposals Layout v2.dc.html" style="font-size: 14px; color: #BEBEBE; text-decoration: none;">Proposals <span style="font-family: 'Chakra Petch', sans-serif; font-size: 11px; padding: 1px 5px; background: #FFCB03; color: #1E1E1E; border-radius: 3px;">1</span></a>
+<a href="#" aria-current="page" style="font-size: 14px; font-weight: 600; text-decoration: none; padding: 17px 0; border-bottom: 2px solid #FFCB03;">Automation <span style="font-family: 'Chakra Petch', sans-serif; font-size: 11px; padding: 1px 5px; background: #FFCB03; color: #1E1E1E; border-radius: 3px;">2</span></a>
+<span style="flex: 1;"></span>
+<span style="font-size: 14px; color: #BEBEBE;">David Wood</span>
+</nav>
+
+<main style="flex: 1; width: 100%; max-width: 2200px; margin: 0 auto; padding: 24px 28px 40px; box-sizing: border-box;">
+<h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">{{ viewTitle }}</h1>
+
+<!-- FOUR CARDS: one per subject -->
+<nav aria-label="Automation views" class="vrow">
+<sc-for list="{{ cards }}" as="c" hint-placeholder-count="4">
+<button type="button" class="vc" aria-pressed="{{ c.pressed }}" onClick="{{ c.open }}"><span class="vc__label">{{ c.label }}</span><span class="{{ c.numClass }}">{{ c.count }}</span><span class="vc__desc">{{ c.desc }}</span></button>
+</sc-for>
+</nav>
+
+<!-- ============ FIT SETTINGS ============ -->
+<sc-if value="{{ isFit }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 24px;">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600;">Fit settings</h2>
+<span style="font-size: 13.5px; color: #BEBEBE;">{{ fitLead }}</span>
+<button type="button" class="info" aria-label="How fit works" title="Every call's fit score is built from the ratings of its tags, keywords, NAICS codes and primary focus. A rating in Fit review is read in the weekly review of the ratings; it never changes a score on its own.">i</button>
+</div>
+
+<!-- Ratings -->
+<div>
+<ul aria-label="The rating scale" style="list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: #BEBEBE;">
+<li><b style="color: #F5F5F5;">Core</b> +2, the work we lead with</li><li><b style="color: #F5F5F5;">Good</b> +1, work we do</li><li><b style="color: #F5F5F5;">Neutral</b> 0, not rated counts here</li><li><b style="color: #F5F5F5;">Low</b> -1, rarely ours</li><li><b style="color: #F5F5F5;">Never</b> rules a call out</li>
+</ul>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 16px;">
+<div class="seg" role="group" aria-label="Fit rating sections">
+<sc-for list="{{ sections }}" as="t" hint-placeholder-count="4"><button type="button" aria-pressed="{{ t.pressed }}" onClick="{{ t.pick }}">{{ t.label }} <span class="segn">{{ t.count }}</span><sc-if value="{{ t.open }}" hint-placeholder-val="{{ false }}"><span class="ynot">{{ t.open }} not rated</span></sc-if></button></sc-for>
+</div>
+<input type="search" placeholder="Find a name" aria-label="Find a name" style="height: 34px; box-sizing: border-box; padding: 0 12px; background: #1A1A1A; color: #F5F5F5; border: 1px solid #434343; border-radius: 4px; font: inherit; font-size: 14px; width: 220px;">
+</div>
+<div style="overflow-x: auto; margin-top: 12px;">
+<table class="tbl" style="min-width: 900px;">
+<thead><tr><th><span class="th">Name</span></th><th><span class="th">Rating and note</span></th><th><span class="th">Calls</span></th><th><span class="th">Judges (yes, maybe, no)</span></th><th><span class="th">Team</span></th></tr></thead>
+<tbody>
+<sc-for list="{{ ratingRows }}" as="r" hint-placeholder-count="5">
+<tr>
+<td style="font-size: 14.5px; font-weight: 600;">{{ r.name }}</td>
+<td style="min-width: 320px;"><div class="scale" role="group" aria-label="Rating for {{ r.name }}"><sc-for list="{{ r.stops }}" as="s" hint-placeholder-count="5"><button type="button" aria-pressed="{{ s.on }}">{{ s.label }}</button></sc-for></div><div style="margin-top: 6px; font-size: 13px; color: #959595;">{{ r.note }}</div></td>
+<td style="font-size: 14px;">{{ r.calls }}</td>
+<td style="font-size: 14px; color: #BEBEBE;">{{ r.judges }}</td>
+<td style="font-size: 14px; color: #BEBEBE;">{{ r.team }}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</div>
+</sc-if>
+
+
+<!-- ============ REQUESTS ============ -->
+<sc-if value="{{ isRequests }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 24px;">
+<div class="seg" role="group" aria-label="Requests"><sc-for list="{{ reqTabs }}" as="t" hint-placeholder-count="2"><button type="button" aria-pressed="{{ t.pressed }}" onClick="{{ t.pick }}">{{ t.label }} <span class="segn">{{ t.count }}</span></button></sc-for></div>
+<span style="font-size: 13.5px; color: #BEBEBE;">Changes the portal assistant proposes. Nothing changes until someone approves.</span>
+</div>
+<sc-if value="{{ reqWaiting }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 12px; margin-top: 16px; max-width: 1100px;">
+<sc-for list="{{ requests }}" as="q" hint-placeholder-count="2">
+<article class="side">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: baseline;"><h3 style="margin: 0; font-size: 16px; font-weight: 600;">{{ q.title }}</h3><span style="font-size: 13px; color: #959595;">{{ q.kind }} · asked {{ q.when }} by {{ q.who }}</span></div>
+<p style="margin: 8px 0 0; font-size: 14px; color: #DADADA;"><span style="color: #959595;">Why: </span>{{ q.why }}</p>
+<div style="margin-top: 10px; padding: 10px 12px; background: #1A1A1A; border: 1px solid #333333; border-radius: 4px; font-family: 'Chakra Petch', sans-serif; font-size: 13px; color: #DADADA;"><span style="color: #959595;">If approved: </span>{{ q.preview }}</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px;"><input type="text" placeholder="Note, optional" aria-label="Note, optional" style="flex: 1 1 260px; height: 34px; box-sizing: border-box; padding: 0 12px; background: #1A1A1A; color: #F5F5F5; border: 1px solid #434343; border-radius: 4px; font: inherit; font-size: 14px;"><button type="button" class="go">Approve</button><button type="button" class="decide" style="width: auto;">Reject</button></div>
+</article>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ reqDecided }}" hint-placeholder-val="{{ false }}">
+<div style="overflow-x: auto; margin-top: 16px;">
+<table class="tbl" style="min-width: 900px;">
+<thead><tr><th><span class="th">Request</span></th><th><span class="th">Decision</span></th><th><span class="th">Decided</span></th><th><span class="th">Result</span></th></tr></thead>
+<tbody>
+<tr><td><b>Add keyword "counter-UAS" to Tags: Autonomy</b><div class="facts">Keyword change</div></td><td style="color: #F5F5F5;">approved</td><td style="color: #BEBEBE;">Dec 6 by David Wood</td><td style="color: #BEBEBE;">applied Dec 6, 06:12</td></tr>
+<tr><td><b>Rescan NSTXL after the login fix</b><div class="facts">Scan</div></td><td style="color: #F5F5F5;">approved</td><td style="color: #BEBEBE;">Dec 5 by Analyst A</td><td style="color: #BEBEBE;">waiting for the 12:07 run</td></tr>
+<tr><td><b>Mark "Space Florida" calls as events</b><div class="facts">Type mapping</div></td><td style="color: #959595;">rejected</td><td style="color: #BEBEBE;">Dec 3 by David Wood</td><td style="color: #959595;">Some are grants, not events.</td></tr>
+</tbody>
+</table>
+</div>
+</sc-if>
+</sc-if>
+
+<!-- ============ HEALTH: scans and judges together ============ -->
+<sc-if value="{{ isHealth }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 24px;">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600;">Can we trust what the dashboard shows?</h2>
+<button type="button" class="info" aria-label="How these are measured" title="Scans: each portal's latest run. A judge matches the team when it said yes to a call the team pursued or no to one it passed on, counting only verdicts given before the decision.">i</button>
+</div>
+<div class="vrow" style="margin-top: 14px;">
+<div class="vc" style="cursor: default;"><span class="vc__label">Portals scanned</span><span class="vc__num">6 of 8</span><span class="vc__desc">ran cleanly in the last day</span></div>
+<div class="vc" style="cursor: default;"><span class="vc__label">Scan problems</span><span class="vc__num bad">3</span><span class="vc__desc">failed or timed out, last 7 days</span></div>
+<div class="vc" style="cursor: default;"><span class="vc__label">Claude matches the team</span><span class="vc__num">81%</span><span class="vc__desc">34 of 42 decided calls; Grok 74%</span></div>
+<div class="vc" style="cursor: default;"><span class="vc__label">Claude and Grok agree</span><span class="vc__num">77%</span><span class="vc__desc">48 of 62 calls both judged</span></div>
+</div>
+
+<div>
+<h2 class="lbl" style="margin: 24px 0 0; color: #BEBEBE;">Latest scan by portal</h2>
+<div style="overflow-x: auto; margin-top: 8px;">
+<table class="tbl" style="min-width: 900px;">
+<thead><tr><th><span class="th">Portal</span></th><th><span class="th">Ran</span></th><th><span class="th">Status</span></th><th><span class="th">Fetched</span></th><th><span class="th">Kept</span></th><th><span class="th">New</span></th><th><span class="th">Look at</span></th></tr></thead>
+<tbody>
+<tr><td><div style="display: flex; align-items: center; gap: 10px;"><img class="logo" src="assets/logos/ssc.png" alt="" style="width: 28px; height: 28px;">SSC Front Door</div></td><td class="when">Dec 8, 06:06</td><td style="color: #BEBEBE;">completed</td><td>7</td><td>3</td><td>1</td><td></td></tr>
+<tr><td><div style="display: flex; align-items: center; gap: 10px;"><img class="logo" src="assets/logos/nstxl.png" alt="" style="width: 28px; height: 28px;">NSTXL</div></td><td class="when">Dec 8, 06:06</td><td class="bad">timeout</td><td>0</td><td>0</td><td>0</td><td class="bad">fetch exceeded 120 s</td></tr>
+<tr><td><div style="display: flex; align-items: center; gap: 10px;"><img class="logo" src="assets/logos/vulcan-sof.png" alt="" style="width: 28px; height: 28px;">Vulcan SOF</div></td><td class="when">Dec 8, 05:54</td><td style="color: #BEBEBE;">completed</td><td>60</td><td>12</td><td>1</td><td></td></tr>
+<tr><td><div style="display: flex; align-items: center; gap: 10px;"><span class="logo tlogo" style="width: 28px; height: 28px;">SF</span>Space Florida</div></td><td class="when late-text">Nov 27, 05:48</td><td style="color: #BEBEBE;">completed</td><td>0</td><td>0</td><td>0</td><td class="late-text">no scan for 11 days</td></tr>
+<tr><td><div style="display: flex; align-items: center; gap: 10px;"><img class="logo" src="assets/logos/sam-gov.png" alt="" style="width: 28px; height: 28px;">SAM.gov</div></td><td class="when">Dec 8, 05:48</td><td style="color: #BEBEBE;">completed</td><td>0</td><td>0</td><td>0</td><td style="color: #959595;">found nothing</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<div style="margin-top: 20px; display: flex; flex-direction: column; gap: 8px;">
+<details class="fold"><summary><span>Run history</span><span class="fold-n">26 runs, 4 problems</span></summary>
+<div style="padding: 4px 16px 14px;">
+<div class="seg" role="group" aria-label="Runs"><sc-for list="{{ scanTabs }}" as="t" hint-placeholder-count="2"><button type="button" aria-pressed="{{ t.pressed }}" onClick="{{ t.pick }}">{{ t.label }} <span class="segn">{{ t.count }}</span></button></sc-for></div>
+<div style="overflow-x: auto; margin-top: 8px;">
+<table class="tbl" style="min-width: 980px;">
+<thead><tr><th><span class="th">Run</span></th><th><span class="th">Portal</span></th><th><span class="th">Status</span></th><th><span class="th">Started<a href="#" class="on" aria-label="Sorted newest first"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 6l2 2 2-2"></path></svg></a></span></th><th><span class="th">Took</span></th><th><span class="th">Counts</span></th><th><span class="th">Error</span></th><th><span class="th">Log</span></th></tr></thead>
+<tbody>
+<sc-for list="{{ runs }}" as="r" hint-placeholder-count="6">
+<tr>
+<td style="font-family: 'Chakra Petch', sans-serif; color: #BEBEBE;">#{{ r.id }}</td>
+<td style="white-space: nowrap;">{{ r.portal }}</td>
+<td class="{{ r.statusClass }}">{{ r.status }}</td>
+<td class="when" style="white-space: nowrap;">{{ r.started }}</td>
+<td style="white-space: nowrap; color: #BEBEBE;">{{ r.took }}</td>
+<td style="font-family: 'Chakra Petch', sans-serif; font-size: 13px; color: #BEBEBE; white-space: nowrap;">{{ r.counts }}</td>
+<td class="bad" style="font-size: 13.5px;">{{ r.error }}</td>
+<td><a href="#" style="font-size: 13.5px; color: #BEBEBE;">Log</a></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</div>
+</details>
+
+
+<details class="fold"><summary><span>Judges against the team's decisions</span><span class="fold-n">matches, misses, false alarms</span></summary>
+<div style="overflow-x: auto; padding: 4px 16px 14px;"><table class="tbl" style="min-width: 640px;"><thead><tr><th><span class="th">Judge</span></th><th><span class="th">Matched</span></th><th><span class="th">Misses</span></th><th><span class="th">False alarms</span></th><th><span class="th">Maybe</span></th></tr></thead><tbody><tr><td>Claude</td><td>34 of 42</td><td>1</td><td>4</td><td style="color: #BEBEBE;">3</td></tr><tr><td>Grok</td><td>31 of 42</td><td>1</td><td>6</td><td style="color: #BEBEBE;">4</td></tr></tbody></table></div>
+</details>
+<details class="fold"><summary><span>By person</span><span class="fold-n">4 people</span></summary>
+<div style="overflow-x: auto; padding: 4px 16px 14px;"><table class="tbl" style="min-width: 640px;"><thead><tr><th><span class="th">Person</span></th><th><span class="th">Calls decided</span></th><th><span class="th">Claude matched</span></th><th><span class="th">Grok matched</span></th></tr></thead><tbody><tr><td>David Wood</td><td>28</td><td>82%</td><td>75%</td></tr><tr><td>Analyst A</td><td>9</td><td>78%</td><td>67%</td></tr><tr><td>Analyst B</td><td>3</td><td>67%</td><td>67%</td></tr><tr><td>Analyst C</td><td>2</td><td>100%</td><td>100%</td></tr></tbody></table></div>
+</details>
+<details class="fold"><summary><span>Between people</span><span class="fold-n">how often two people decide alike</span></summary>
+<p style="margin: 0; padding: 4px 16px 14px; font-size: 14px; color: #DADADA;">David Wood and Analyst A: 7 of 9 calls alike, 78%.</p>
+</details>
+<details class="fold"><summary><span>Calls where people disagree</span><span class="fold-n">3</span></summary>
+<ul style="margin: 0; padding: 4px 16px 14px 34px; font-size: 14px; line-height: 1.8; color: #DADADA;"><li>Sample industry conference 2027: David Wood Not relevant, Analyst A Pursue</li><li>Operator decision aids for maritime C2: David Wood Pursue, Analyst A Unsure</li><li>Edge compute for contested logistics: Analyst A Unsure, Analyst B Pursue</li></ul>
+</details>
+<details class="fold" open="open"><summary><span>Pursued calls a judge said no to</span><span class="fold-n" style="color: #FAB36D;">2</span></summary>
+<ul style="margin: 0; padding: 4px 16px 14px 34px; font-size: 14px; line-height: 1.8; color: #DADADA;"><li>Mission data modernization: Grok said no</li><li>Rapid prototyping of operator tools: Claude said no</li></ul>
+</details>
+</div>
+</sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { view: 'requests', fitTab: 'ratings', rating: null, section: 'Tags', req: 'waiting', scan: 'all' };
+  renderVals() {
+    const S = this.state, view = S.view;
+    const pick = (v) => () => this.setState({ view: v });
+    const CARDS = [
+      ['requests', 'Requests', 2, 'waiting: a keyword change, a scan', true],
+      ['health', 'Health', '6 of 8', 'portals scanned cleanly; judges match the team 81%', false],
+      ['fit', 'Fit settings', 15, 'tags and codes not rated yet', true]
+    ];
+    const cards = CARDS.map((c) => ({ label: c[1], count: c[2], desc: c[3], pressed: view === c[0] ? 'true' : 'false', open: pick(c[0]), numClass: c[4] ? 'vc__num you' : 'vc__num' }));
+    const fitTabs = [['rate', 'Rate this week', 7], ['ratings', 'Ratings', 312], ['past', 'Past Top 10 reviews', 4]].map((t) => ({ label: t[1], count: t[2], pressed: S.fitTab === t[0] ? 'true' : 'false', pick: () => this.setState({ fitTab: t[0] }) }));
+    const LEADS = { rate: 'Rate each new call and say why. Nothing here changes a score.', ratings: 'How well each tag, keyword and NAICS code fits Velocity. A change updates the scores within about a minute.', past: 'Past weeks’ Monday Top 10 as each person rated the picks.' };
+    const ratingChoices = ['Good fit', 'Not a fit', 'Unsure'].map((l) => ({ label: l, pressed: S.rating === l ? 'true' : 'false', pick: () => this.setState({ rating: l }) }));
+    const SECS = [['Work', 46, 0], ['Tags', 120, 12], ['Keywords', 118, 0], ['NAICS', 28, 3]];
+    const sections = SECS.map((s) => ({ label: s[0], count: s[1], open: s[2], pressed: S.section === s[0] ? 'true' : 'false', pick: () => this.setState({ section: s[0] }) }));
+    const STOPS = ['Never', 'Low', 'Neutral', 'Good', 'Core'];
+    const R = [['Autonomy', 'Core', 'Sample note on a core tag', 41, '22, 12, 7', '9 pursued'], ['Logistics', 'Good', '', 18, '6, 8, 4', '2 pursued'], ['Space', 'Good', 'Sample note', 63, '20, 30, 13', '6 pursued'], ['Hardware', 'Low', 'Sample note', 22, '2, 9, 11', '0 pursued'], ['Agriculture', 'Never', '', 4, '0, 0, 4', '0 pursued']];
+    const ratingRows = R.map((r) => ({ name: r[0], note: r[2] || 'No note', calls: r[3], judges: r[4], team: r[5], stops: STOPS.map((s) => ({ label: s, on: s === r[1] ? 'true' : 'false' })) }));
+    const reqTabs = [['waiting', 'Waiting', 2], ['decided', 'Decided', 14]].map((t) => ({ label: t[1], count: t[2], pressed: S.req === t[0] ? 'true' : 'false', pick: () => this.setState({ req: t[0] }) }));
+    const requests = [
+      { title: 'Add keyword "sample" to Tags: Autonomy', kind: 'Keyword change', when: 'Dec 7', who: 'the portal assistant, for David Wood', why: 'Three sample topics this month scored Neutral because "sample" is not rated.', preview: 'Tags: Autonomy gains the keyword "sample"; 3 open calls rescore from Neutral to Good.' },
+      { title: 'Rescan NSTXL now', kind: 'Scan', when: 'Dec 8', who: 'the portal assistant, for Analyst A', why: 'The 06:06 NSTXL scan timed out after 120 s.', preview: 'A one-off NSTXL scan runs at the next worker check, about 5 minutes.' }
+    ];
+    const scanTabs = [['all', 'All runs', 26], ['problems', 'Problems', 4]].map((t) => ({ label: t[1], count: t[2], pressed: S.scan === t[0] ? 'true' : 'false', pick: () => this.setState({ scan: t[0] }) }));
+    const RUNS = [
+      [55, 'SSC Front Door', 'completed', 'Dec 8, 06:06', '40 s', '7 fetched · 3 kept · 1 new', ''],
+      [54, 'NSTXL', 'timeout', 'Dec 8, 06:06', '2 min 0 s', '0 fetched', 'fetch exceeded 120 s'],
+      [53, 'Vulcan SOF', 'completed', 'Dec 8, 05:54', '3 min 10 s', '60 fetched · 12 kept · 1 new', ''],
+      [52, 'SSC Front Door', 'timeout', 'Dec 7, 05:49', '5 min 0 s', '7 fetched · 6 kept', 'review exceeded 300 s'],
+      [51, 'SpaceWERX', 'completed', 'Dec 7, 05:48', '44 s', '1 fetched · 1 kept · 1 new', ''],
+      [50, 'SAM.gov', 'failed', 'Dec 7, 05:48', '5 s', '0 fetched', 'API key rejected (401)']
+    ];
+    const problems = S.scan === 'problems';
+    const runs = RUNS.filter((r) => !problems || r[2] !== 'completed').map((r) => ({ id: r[0], portal: r[1], status: r[2], statusClass: r[2] === 'completed' ? 'okw' : 'bad', started: r[3], took: r[4], counts: r[5], error: r[6] }));
+    const VT = { fit: 'Fit settings', requests: 'Requests', health: 'Health' };
+    return {
+      cards, viewTitle: VT[view],
+      isFit: view === 'fit', isRequests: view === 'requests', isHealth: view === 'health',
+      fitTabs, fitLead: LEADS[S.fitTab], fitRate: S.fitTab === 'rate', fitRatings: S.fitTab === 'ratings', fitPast: S.fitTab === 'past',
+      ratingChoices, sections, ratingRows,
+      reqTabs, reqWaiting: S.req === 'waiting', reqDecided: S.req === 'decided', requests,
+      scanTabs, scanAll: !problems, runs,
+      runsTitle: problems ? 'Runs that failed, timed out or never finished' : 'Every run, newest first',
+      scanLead: problems ? 'A run still saying running two hours after it started counts as a problem.' : 'Each portal’s latest scan first, then every run.'
+    };
+  }
+}
+</script>
+</body>
+</html>

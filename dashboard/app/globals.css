@@ -1185,6 +1185,21 @@ textarea {
   padding: 6px 10px;
 }
 
+/* Every dropdown (sitewide v2, SV2): no native arrow, 12 px inside on the left, one 12 px chevron 12 px from the right. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  height: var(--field-height);
+  padding: 0 36px 0 12px;
+  background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23BEBEBE' stroke-width='1.5'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E") no-repeat right 12px center / 12px 12px;
+  cursor: pointer;
+}
+
+select option {
+  background: var(--surface);
+  color: var(--ink);
+}
+
 input[type="text"]:hover,
 input[type="search"]:hover,
 select:hover,
@@ -1427,6 +1442,7 @@ dialog.settings .lead {
 .filter-bar input[type="search"] {
   width: 260px;
   max-width: 100%;
+  height: var(--field-height);
 }
 
 .filter-bar .reset {
@@ -1469,12 +1485,13 @@ details.menu > summary::-webkit-details-marker {
   display: none;
 }
 
+/* The dropdowns' spacing (SV2): 12 px each side, the chevron 8 px after the value, a dropdown's height. */
 .filter-bar details.menu > summary {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: var(--control-height);
-  padding: 0 10px;
+  gap: 8px;
+  height: var(--field-height);
+  padding: 0 12px;
   background: var(--field);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -1489,8 +1506,8 @@ details.menu > summary::-webkit-details-marker {
 }
 
 .filter-bar details.menu > summary svg {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   color: var(--ink-3);
 }
 
@@ -1788,7 +1805,30 @@ th .th-filter.active {
   color: var(--ink);
   font: 400 12.5px/1.4 var(--font-body);
   pointer-events: none;
-  white-space: normal;
+  white-space: pre-line;   /* an explanation's lines stay lines (SV7) */
+}
+
+/* An explanation behind a button (sitewide v2, SV7): a 20 px circle beside the line it explains; its words show in the
+   tooltip on hover, on a click and on keyboard focus. */
+.info-tip {
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0;
+  vertical-align: middle;
+  background: transparent;
+  border: 1px solid var(--ink-4);
+  border-radius: 50%;
+  color: var(--ink-2);
+  font: 600 12px/1 var(--font-body);
+  cursor: help;
+}
+
+.info-tip:hover {
+  background: transparent;
+  border-color: var(--ink-2);
+  color: var(--ink);
 }
 
 /* ------------------------------------------------------------------ notices */
@@ -2250,6 +2290,60 @@ ul.votes {
 .vt-card:active {
   transform: translateY(0);
   box-shadow: var(--card-shadow);
+}
+
+/* A metric card inside a content card (sitewide v2, SV5): flat, on the house card's three shared rows, its label band
+   without a rule; one with a detail opens it and lightens on hover, with no lift. Rows of them sit 12 px apart. */
+.inset-cards {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+}
+
+.vt-card.vt-card--inset,
+.vt-card.vt-card--inset:hover,
+.vt-card.vt-card--inset:active {
+  background: #212121;
+  border: 2px solid var(--card-border);
+  border-radius: 4px;
+  box-shadow: none;
+  transform: none;
+  cursor: default;
+  transition: background var(--card-transition), border-color var(--card-transition);
+}
+
+a.vt-card.vt-card--inset {
+  cursor: pointer;
+}
+
+a.vt-card.vt-card--inset:hover {
+  background: var(--surface);
+  border-color: var(--card-border-hover);
+}
+
+.vt-card--inset .vt-card__label {
+  align-items: center;
+  padding: 10px 12px 0;
+  border-bottom: 0;
+  font: 600 11px/1.35 var(--font-label);
+}
+
+.vt-card--inset .vt-card__label svg {
+  width: 12px;
+  height: 12px;
+}
+
+a.vt-card--inset:hover .vt-card__label svg {
+  color: var(--accent);
+}
+
+.vt-card--inset .vt-card__number {
+  padding: 10px 12px 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vt-card--inset .vt-card__description {
+  padding: 0 12px 12px;
 }
 
 .vt-card[aria-pressed="true"],
@@ -2852,13 +2946,6 @@ a.top-tab {
   border-bottom: 1px solid var(--card-band-line);
 }
 
-.stat-cells.four {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: -12px;
-  border-top: 0;
-  border-bottom: 0;
-}
-
 .stat-cells > div {
   padding: 10px 14px;
 }
@@ -3081,12 +3168,13 @@ a.content-card__label:hover {
   margin-top: 0;
 }
 
+/* Headings inside a card's body read as sentences in the body face, as WV18's .ws-heading (sitewide v2, SV7). */
 .content-card__body h3 {
   margin: 12px 0 4px;
-  font: var(--type-label);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-3);
+  font: 600 13px/1.4 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-2);
 }
 
 .content-card__body ol,
@@ -3420,18 +3508,6 @@ a.home-band:focus-visible {
 
 .home-card .home-sub {
   margin: 16px 0 8px;
-}
-
-.stat-cells.two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.stat-cells.two > div:nth-child(3) {
-  border-left: 0;
-}
-
-.stat-cells.two > div:nth-child(n + 3) {
-  border-top: 1px solid var(--card-band-line);
 }
 
 /* The proposals' fit mix: one bar, a part per band in the badge's tone, 2px apart, rounded at its ends; the badges
@@ -3797,7 +3873,6 @@ dialog.start-draft {
 .start-draft select {
   width: 100%;
   max-width: 360px;
-  height: var(--field-height);
 }
 
 .start-draft textarea {
@@ -3899,8 +3974,7 @@ dialog.start-draft {
   color: var(--ink-2);
 }
 
-.profile-form input[type="text"],
-.profile-form select {
+.profile-form input[type="text"] {
   height: var(--field-height);
 }
 

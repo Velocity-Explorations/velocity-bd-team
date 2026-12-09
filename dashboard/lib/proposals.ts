@@ -199,7 +199,7 @@ export function proposalCards(input: {
     submitted: input.overdue
       ? `${input.overdue} ${input.overdue === 1 ? "result" : "results"} overdue`
       : input.counts.submitted ? `longest ${input.longestWait} ${input.longestWait === 1 ? "day" : "days"}` : "none waiting",
-    results: decided ? `${won} won, ${lost} lost, ${((100 * won) / decided).toFixed(1)}% win rate` : "no results yet",
+    results: decided ? `${won} won, ${lost} lost, ${Math.round((100 * won) / decided)}% win rate` : "no results yet",
   };
   const labels: Record<ProposalView, string> = {
     closing: "Closing in 14 days",

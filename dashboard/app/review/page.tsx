@@ -10,7 +10,7 @@ import { ReasonsPanel } from "@/components/RowPanels";
 import { preloadShell, Shell } from "@/components/Shell";
 import { ShowTop } from "@/components/ShowTop";
 import { ViewCards } from "@/components/ViewCards";
-import { Flash, PageLinks } from "@/components/bits";
+import { Flash, InfoTip, InsetCards, PageLinks } from "@/components/bits";
 import { shows } from "@/lib/columns";
 import { asksReason, rowAnchor, yourVote } from "@/lib/decide";
 import { callDetails, deadlineNote } from "@/lib/details";
@@ -201,6 +201,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
         </nav>
         <p className="top-note muted">
           Ranked across every open call nobody has decided, carried over and new. One fit score per call. A call drops off 7 days before it closes.
+          <InfoTip label="How the rank is built" text={HOW_THE_RANK_IS_BUILT.map((line) => `\u2022 ${line}`).join("\n")} />
         </p>
         <FilterBar
           action="/review"
@@ -239,23 +240,15 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
           )}
         </section>
         <div className="home-panels rank-cards">
-          <section className="content-card" aria-labelledby="rank-how">
-            <h2 id="rank-how" className="content-card__label">How the rank is built</h2>
-            <div className="content-card__body">
-              <ul>
-                {HOW_THE_RANK_IS_BUILT.map((line) => <li key={line}>{line}</li>)}
-              </ul>
-            </div>
-          </section>
           <section className="content-card" aria-labelledby="rank-pool">
             <h2 id="rank-pool" className="content-card__label">This week&apos;s pool</h2>
             <div className="content-card__body">
-              <div className="stat-cells four">
-                <div><b>{pool.carriedOver}</b><span>carried over</span></div>
-                <div><b>{pool.fresh}</b><span>new this week</span></div>
-                <div><b>{pool.dropped}</b><span>dropped, inside 7 days</span></div>
-                <div><b>{pool.pursued}</b><span>pursued</span></div>
-              </div>
+              <InsetCards items={[   // SV5; no view lists exactly these, so none is a link
+                { key: "carried", value: pool.carriedOver, label: "Carried over" },
+                { key: "new", value: pool.fresh, label: "New this week" },
+                { key: "dropped", value: pool.dropped, label: "Dropped, inside 7 days" },
+                { key: "pursued", value: pool.pursued, label: "Pursued" },
+              ]} />
               <p className="muted pool-window">The last {NEW_DAYS} days, as New this week counts them.</p>
             </div>
           </section>
