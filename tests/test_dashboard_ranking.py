@@ -1,7 +1,7 @@
 """Calls, Top 10 as the live ranking (Shaun's round, spec RK1 to RK6, PRO-894), in a browser against a throwaway Postgres,
 never the live ledger.
 
-The view ranks the pool (open, scored, not ruled out, undecided, no draft, a call, more than 7 days from its deadline) by
+The view ranks the pool (open, scored, not ruled out, undecided, no draft, a call, until its closing day) by
 fit score under Proposals, RFIs, Events and All tabs, shows the first N (Show top, 10 by default), one fit badge and the
 reasons behind the score, and no verdicts, votes or Decide menu. Each row's menu saves the viewer's feedback on the rank
 or records Pursue. Under the table, how the rank is built and this week's pool.
@@ -49,17 +49,17 @@ CALLS: dict[str, tuple[str, int | None, str | None, int | None, str | None, str 
     "rk-event": ("Industry day", 70, "strong", 12, "Call", None),
     "rk-notice": ("Special notice", 95, "strong", 30, "Call", None),       # in no group: ranks under All only
     "rk-decided": ("Solicitation", 99, "strong", 30, "Call", "dismissed"),
-    "rk-soon": ("Solicitation", 98, "strong", 0, "Call", None),
-    "rk-week": ("Solicitation", 97, "strong", 7, "Call", None),           # within 7 days: dropped from the pool
+    "rk-soon": ("Solicitation", 98, "strong", 0, "Call", None),            # closes today: out of the pool
+    "rk-week": ("Solicitation", 97, "strong", 7, "Call", None),           # 7 days out: in the pool since A1 (8 Dec 2026)
     "rk-ruled": ("Solicitation", 0, "ruled out", 30, "Call", None),
     "rk-umbrella": ("Solicitation", 96, "strong", 30, "Umbrella", None),
     "rk-unscored": ("Solicitation", None, None, 30, "Call", None),
     "rk-closed": ("Solicitation", 94, "strong", 30, "Call", None),         # its portal flagged it closed
     "rk-pursued": ("Solicitation", 93, "strong", 30, "Call", "pursue"),    # pursued this week
 }
-PROPOSALS = ["rk-a", "rk-c", "rk-b", "rk-d", "rk-f1", "rk-f2", "rk-f3", "rk-f4", "rk-f5", "rk-f6"]
-ALL = ["rk-notice", "rk-a", "rk-rfi", "rk-event", "rk-c", "rk-b", "rk-d", "rk-f1", "rk-f2", "rk-f3", "rk-f4", "rk-f5", "rk-f6"]
-OUT = ["rk-decided", "rk-soon", "rk-week", "rk-ruled", "rk-umbrella", "rk-unscored", "rk-closed", "rk-pursued"]
+PROPOSALS = ["rk-week", "rk-a", "rk-c", "rk-b", "rk-d", "rk-f1", "rk-f2", "rk-f3", "rk-f4", "rk-f5"]   # rk-f6 is 11th
+ALL = ["rk-week", "rk-notice", "rk-a", "rk-rfi", "rk-event", "rk-c", "rk-b", "rk-d", "rk-f1", "rk-f2", "rk-f3", "rk-f4", "rk-f5", "rk-f6"]
+OUT = ["rk-decided", "rk-soon", "rk-ruled", "rk-umbrella", "rk-unscored", "rk-closed", "rk-pursued"]
 
 
 @contextmanager
@@ -211,10 +211,10 @@ def test_top_10_opens_on_proposals_ranked_by_fit(page: Any) -> None:
     assert [t.strip() for t in page.locator("table.ranking tbody td.rank").all_inner_texts()] == [str(n) for n in range(1, 11)]
     kinds = page.locator(".filter-bar nav.segmented[aria-label='Call type'] a")   # the tabs became the row's switch (CV2)
     assert [(t.locator(".seg-name").inner_text().strip(), t.locator(".seg-count").inner_text().strip()) for t in kinds.all()] == [
-        ("Proposals", "10"), ("RFIs", "1"), ("Events", "1"), ("All", "13")]
+        ("Proposals", "11"), ("RFIs", "1"), ("Events", "1"), ("All", "14")]
     assert kinds.first.get_attribute("aria-current") == "page"
     assert page.locator("nav.rank-tabs").count() == 0
-    assert page.locator(".filter-bar .bar-count").inner_text().strip() == "Top 10 of 10 proposals, ranked by fit"
+    assert page.locator(".filter-bar .bar-count").inner_text().strip() == "Top 10 of 11 proposals, ranked by fit"
 
 
 def test_each_tab_ranks_its_own_group(page: Any) -> None:
@@ -235,7 +235,7 @@ def test_calls_outside_the_pool_never_show(page: Any) -> None:
 def test_show_top_keeps_its_choice_in_the_address(page: Any) -> None:
     assert ranked(page, "/review?view=top10&top=5") == PROPOSALS[:5]
     assert page.locator(".filter-bar select[name=top]").input_value() == "5"
-    assert ranked(page, "/review?view=top10&top=15") == PROPOSALS   # a tab with ten calls shows all ten
+    assert ranked(page, "/review?view=top10&top=15") == [*PROPOSALS, "rk-f6"]   # a tab with eleven calls shows all eleven
     assert ranked(page, "/review?view=top10&top=7") == PROPOSALS   # not a choice: the default ten
     page.locator(".filter-bar select[name=top]").select_option("5")
     page.wait_for_url("**top=5**", timeout=30_000)
@@ -259,7 +259,7 @@ def test_the_rank_is_explained_behind_an_info_button_and_the_pool_in_inset_cards
     tip = page.locator(".top-note button.info-tip")
     assert tip.get_attribute("aria-label") == "How the rank is built"
     words = tip.get_attribute("title") or ""
-    assert "7 days before" in words and "fit score" in words
+    assert "on its closing day" in words and "fit score" in words   # A1
     tip.focus()   # from the keyboard: the tooltip shows the same words
     shown = page.locator(".tooltip[role=tooltip]")
     shown.wait_for(timeout=5_000)
@@ -272,8 +272,9 @@ def test_the_rank_is_explained_behind_an_info_button_and_the_pool_in_inset_cards
     pool = page.locator("section.content-card", has_text="This week's pool")
     cards = {c.locator(".vt-card__label").inner_text().strip().lower(): c.locator(".vt-card__number").inner_text().strip()
              for c in pool.locator(".vt-card--inset").all()}
-    assert cards["carried over"] == "1" and cards["new this week"] == "12" and cards["pursued"] == "1"
-    assert int(cards["dropped, inside 7 days"]) >= 1   # rk-week, 7 days from its deadline
+    assert cards["carried over"] == "1" and cards["new this week"] == "13" and cards["pursued"] == "1"
+    assert cards["closed"] == "1"   # rk-soon left on its closing day; rk-week, 7 days out, stays (A1)
+    assert "left on their closing day" in pool.inner_text()
     assert pool.locator("a.vt-card--inset").count() == 0   # no view lists exactly these
 
 
@@ -465,3 +466,30 @@ def test_top_10_has_its_quick_filters_and_no_table_settings(page: Any) -> None:
     pills.nth(0).click()
     page.wait_for_url("**quick=due-soon**", timeout=30_000)
     assert len(page.locator("table.ranking tbody tr[data-call-id]").all()) == min(soon, 10)
+
+
+def test_top_10_keeps_a_call_until_its_closing_day_and_says_so(page: Any) -> None:
+    from tests.dashboard_colors import INK_2, LOOK
+
+    listed = ranked(page, "/review?view=top10")   # CV6, A1
+    assert "rk-week" in listed and "rk-soon" not in listed
+    lead = page.locator(".top-note").inner_text()
+    assert "Ranked by fit across every open call nobody has decided, carried over and new." in lead
+    assert "A call leaves the ranking on its closing day." in lead and "7 days" not in lead
+    assert row(page, "rk-a").locator("td.rank").evaluate(LOOK)["color"] == INK_2
+    assert row(page, "rk-week").locator(".tag", has_text="new this week").count() == 1   # first seen this week
+    assert row(page, "rk-a").locator(".tag", has_text="new this week").count() == 0      # first seen last month
+
+
+def test_days_left_read_orange_within_7_days_and_all_calls_says_passed(page: Any) -> None:
+    from tests.dashboard_colors import CAUTION, INK_2, LOOK
+
+    ranked(page, "/review?view=top10")   # CV3, SV1
+    assert row(page, "rk-week").locator(".days-left").evaluate(LOOK)["color"] == CAUTION
+    assert row(page, "rk-a").locator(".days-left").evaluate(LOOK)["color"] != CAUTION
+    page.goto(f"{WEB}/calls?state=all", wait_until="load", timeout=120_000)   # CV7
+    passed = page.locator("tr[data-call-id='rk-a'] td .state-word", has_text="passed")
+    assert passed.count() == 1 and passed.evaluate(LOOK)["color"] == INK_2
+    decided = page.locator("tr[data-call-id='rk-pursued'] td.decide")
+    assert decided.locator(".state-word").first.inner_text().strip().lower() == "pursue"
+    assert not decided.locator(".decide-button").inner_text().strip().startswith("Decide")   # Change, or Add yours (decideLabel)

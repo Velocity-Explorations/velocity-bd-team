@@ -27,6 +27,7 @@ import {
   rankingCandidates,
   decisionsOn,
   draftsFor,
+  fitReviewRatingsOn,
   latestJudgments,
   listCalls,
   portals,
@@ -53,7 +54,7 @@ export const metadata: Metadata = { title: "All calls" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-const FILTER_CHOICES = [{ value: "", label: "Any" }, ...FILTER_RESULTS.map((v) => ({ value: v, label: v }))];
+const FILTER_CHOICES = [{ value: "", label: "Any" }, ...FILTER_RESULTS.map((v) => ({ value: v, label: v === "kept" ? "passed" : v }))];
 const VERDICT_CHOICES = [{ value: "", label: "Any" }, ...VERDICTS.map((v) => ({ value: v, label: v })), { value: "none", label: "not reviewed" }];
 /** The Decision menu (CV2): Unsure picks the calls someone holds as Unsure, as the Unsure view does. */
 const STATUS_CHOICES = [
@@ -129,6 +130,12 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
     redirect(pageHref("/calls", { ...params, notice: firstParam(sp.notice, 300), error: firstParam(sp.error, 300) }, pages.pages));
   }
   const tagsFor = tagsByCall(tagRows);
+  // The viewer's last fit rating on each call, checked in its Decide menu (CV4).
+  const mine = new Set(viewer ? aliasesFor(viewer, users) : []);
+  const lastFit = new Map<string, string>();
+  for (const rating of await fitReviewRatingsOn(rows.map((r) => r.id))) {   // newest first
+    if (mine.has(rating.given_by) && !lastFit.has(rating.call_id)) lastFit.set(rating.call_id, rating.rating);
+  }
   const tz = await timeZone();
   const show = shows(await hiddenColumns(), "calls");   // the columns chosen in Table settings
   const label = await labeler();
@@ -323,6 +330,8 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
                         drafting={readiness !== "not set up"}
                         start={{ portal: r.portal, due: formatDue(r.due_date, tz), format: draftFormat(r.type), block: draftBlock(r) }}
                         askReason={asksReason(r.ai_verdict)}
+                        rateFit
+                        fit={lastFit.get(r.id) ?? null}
                       />
                     </tr>,
                     <ReasonsPanel

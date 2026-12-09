@@ -1426,6 +1426,84 @@ input[type="checkbox"]:disabled {
   text-underline-offset: 2px;
 }
 
+/* Calls (sitewide v2, CV3 to CV7): days left orange within 7 days; Top 10's ranks grey; Unsure's Held by; the Decide
+   menu's Fit for Velocity as three neutral toggles, the chosen one white. */
+.days-left.soon {
+  color: var(--caution);
+}
+
+table.ranking td.rank {
+  color: var(--ink-2);
+}
+
+td.held-by .held + .held {
+  margin-top: 8px;
+}
+
+td.held-by .who {
+  display: block;
+  color: var(--ink);
+}
+
+.held-note {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  font: var(--type-small);
+}
+
+.decide-fit {
+  min-width: 0;
+  margin: 0 0 6px;
+  padding: 0 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.decide-fit legend {
+  padding: 0;
+}
+
+.fit-toggles {
+  display: flex;
+  gap: 4px;
+}
+
+.fit-toggle {
+  position: relative;
+}
+
+.fit-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.fit-toggle span {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  color: var(--ink-2);
+  font: 600 12.5px/1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fit-toggle input:checked + span {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ground);
+}
+
+.fit-toggle input:focus-visible + span {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
 /* ------------------------------------------------------------------ settings dialog */
 
 dialog.settings {

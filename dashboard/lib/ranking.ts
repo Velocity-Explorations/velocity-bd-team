@@ -61,10 +61,11 @@ export function typeGroup(type: string | null | undefined): TypeGroup | null {
   return TYPE_GROUPS[(type ?? "").trim().replace(/\s+/g, " ").toLowerCase()] ?? null;
 }
 
-/** RK1: a call leaves the pool 7 days before its deadline. */
-export const DROP_DAYS = 7;
+/** RK1: a call leaves the pool on its closing day (David, 8 Dec 2026, A1 of the sitewide v2 package, in place of Shaun's
+ *  7 days): one with this many days left or fewer is out. */
+export const DROP_DAYS = 0;
 
-export type PoolExclusion = "closed" | "no fit score" | "ruled out" | "decided" | "has a draft" | "not a call" | "within 7 days";
+export type PoolExclusion = "closed" | "no fit score" | "ruled out" | "decided" | "has a draft" | "not a call" | "closes today";
 
 function notACall(row: Pick<RankingRow, "listing">): boolean {
   return row.listing === "Umbrella" || row.listing === "Announcement";
@@ -73,8 +74,8 @@ function notACall(row: Pick<RankingRow, "listing">): boolean {
 /**
  * RK1: why a call is out of the pool, or null when it is in. The pool is every call that is open (its portal has not
  * flagged it closed and its deadline has not passed), has a fit score that does not rule it out (David, 2 Dec 2026),
- * has no team decision and no pursuit, is a call rather than an umbrella or announcement, and is more than 7 days from
- * its deadline. A call with no deadline stays in.
+ * has no team decision and no pursuit, is a call rather than an umbrella or announcement, and has not reached its
+ * closing day. A call with no deadline stays in.
  */
 export function poolExclusion(row: RankingRow): PoolExclusion | null {
   if (row.flagged_closed || (row.days_left !== null && row.days_left < 0)) return "closed";
@@ -83,7 +84,7 @@ export function poolExclusion(row: RankingRow): PoolExclusion | null {
   if (row.human_status) return "decided";
   if (row.has_pursuit) return "has a draft";
   if (notACall(row)) return "not a call";
-  if (row.days_left !== null && row.days_left <= DROP_DAYS) return "within 7 days";
+  if (row.days_left !== null && row.days_left <= DROP_DAYS) return "closes today";
   return null;
 }
 
@@ -158,7 +159,7 @@ export function rankSummary(shown: number, total: number, tab: RankTab): string 
 /** RK6: how the rank is built, in words, under the table. Each line says what lib/ranking.ts does. */
 export const HOW_THE_RANK_IS_BUILT = [
   "The pool is every open call nobody has decided or started a draft for, last week's included. Umbrellas, announcements and calls the fit score rules out stay out.",
-  `A call leaves the pool ${DROP_DAYS} days before it closes.`,
+  "A call leaves the pool on its closing day.",
   "Calls rank by fit score, highest first, then the nearest deadline, then the newest. The fit score runs from 0 to 100 and is built from the fit ratings in Automation.",
   "Proposals, RFIs and Events group the calls by type; All ranks every call in the pool.",
   `Show top sets how many show; ${DEFAULT_TOP} is the default.`,
@@ -202,7 +203,7 @@ export function weekStart(now: Date, timeZone: string): Week {
   return { day, instant: new Date(monday.getTime() - offset).toISOString(), daysIn };
 }
 
-export type PoolCounts = { carriedOver: number; fresh: number; dropped: number; pursued: number };
+export type PoolCounts = { carriedOver: number; fresh: number; closed: number; pursued: number };
 
 /**
  * RK6: this week's pool, over the last 7 days as the New this week card counts them (`since`, an instant; David,
@@ -212,14 +213,14 @@ export type PoolCounts = { carriedOver: number; fresh: number; dropped: number; 
  */
 export function poolCounts(rows: RankingRow[], since: string): PoolCounts {
   const start = Date.parse(since);
-  const counts: PoolCounts = { carriedOver: 0, fresh: 0, dropped: 0, pursued: 0 };
+  const counts: PoolCounts = { carriedOver: 0, fresh: 0, closed: 0, pursued: 0 };
   for (const row of rows) {
     const out = poolExclusion(row);
     if (out === null) {
       if (Date.parse(row.first_seen_at) >= start) counts.fresh += 1;
       else counts.carriedOver += 1;
-    } else if (out === "within 7 days") {
-      counts.dropped += 1;
+    } else if (out === "closes today") {
+      counts.closed += 1;   // it left on its closing day
     }
     if (row.human_status === "pursue" && row.human_at && Date.parse(row.human_at) >= start && !notACall(row)) counts.pursued += 1;
   }

@@ -4,6 +4,7 @@ import { StateWord } from "@/components/bits";
 import { CallNote } from "@/components/CallNote";
 import { DecideButton, DecideLabel, DecideOutcome } from "@/components/DecideControls";
 import { decideLabel, dueLine, NOT_RELEVANT_REASONS, type VoteLike } from "@/lib/decide";
+import { FIT_CHOICES } from "@/lib/fitreview";
 import { listingChoice } from "@/lib/listing";
 import { formatTime } from "@/lib/format";
 import { stepLabel } from "@/lib/proposals";
@@ -31,7 +32,7 @@ export type DecideMode = "waiting" | "mixed" | "all";
  * which the judges learn from (David, 5 Nov). While a choice saves, the button says Saving and the menu's choices are
  * disabled; the page then comes back to the row, where the cell says Saved, Already saved or why not (Task 1, 18 Nov 2026).
  */
-export function DecideCell({ call, mode, viewer, yours, eligible, decidedBy, returnTo, keep, note, tz, draft, drafting, start, startIn, askReason }: {
+export function DecideCell({ call, mode, viewer, yours, eligible, decidedBy, returnTo, keep, note, tz, draft, drafting, start, startIn, askReason, rateFit, fit }: {
   call: { id: string; title: string | null; human_status: string | null; human_at?: string | null; days_left: number | null; listing?: string | null };
   mode: DecideMode;
   viewer: string | null;
@@ -47,6 +48,8 @@ export function DecideCell({ call, mode, viewer, yours, eligible, decidedBy, ret
   start: { portal: string; due: string; format: string; block: string | null };
   startIn?: string;
   askReason?: boolean;
+  rateFit?: boolean;      // Fit for Velocity in the menu (sitewide v2, CV4): Needs review, Unsure and All calls
+  fit?: string | null;    // the viewer's last fit rating on this call
 }) {
   const label = mode === "waiting" ? "Decide" : decideLabel({ yours, callStatus: call.human_status });
   const waitingForYou = mode === "waiting" || (Boolean(viewer) && eligible && !yours);
@@ -88,6 +91,20 @@ export function DecideCell({ call, mode, viewer, yours, eligible, decidedBy, ret
             <ChevronDown aria-hidden="true" />
           </summary>
           <div className="menu-body">
+            {rateFit ? (
+              <fieldset className="decide-fit">
+                <legend className="menu-title">Fit for Velocity</legend>
+                <input type="hidden" name="fit_was" value={fit ?? ""} />
+                <div className="fit-toggles">
+                  {FIT_CHOICES.map((c) => (
+                    <label key={c.value} className="fit-toggle">
+                      <input type="radio" name="fit" value={c.value} defaultChecked={fit === c.value} />
+                      <span>{c.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
             {DECISIONS.map((d) =>
               d.value === "not_relevant" && askReason ? (
                 <details key={d.value} className="reason-menu">
@@ -127,6 +144,7 @@ export function DecideCell({ call, mode, viewer, yours, eligible, decidedBy, ret
               {listingChoice(call.listing).label}
             </DecideButton>
             <p className="hint">
+              {rateFit ? "Set the fit first if you rate it: choosing a decision records both, with Add a note's words. " : ""}
               {draft || (drafting && !start.block)
                 ? "Choosing records it at once."
                 : !drafting

@@ -3,7 +3,7 @@
 // decided the call: decided calls are among the examples in the judges' prompt, so a later
 // verdict may have seen the answer.
 
-export type DecisionRow = { call_id: string; decided_by: string; status: string; decided_at: string };
+export type DecisionRow = { call_id: string; decided_by: string; status: string; decided_at: string; note?: string | null };
 export type JudgmentRow = { call_id: string; judge: string; verdict: string; rated_at: string };
 export type DecidedCall = { id: string; title: string | null; url: string | null; status: string; decided_at: string };
 export type PersonRecord = { person: string; decided: number; withJudge: Record<string, { judged: number; matches: number }> };

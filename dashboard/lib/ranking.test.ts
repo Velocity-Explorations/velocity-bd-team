@@ -14,8 +14,9 @@ function row(id: string, fields: Partial<RankingRow> = {}): RankingRow {
 
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
 
-test("an open, scored, undecided call more than 7 days from its deadline is in the pool", () => {
+test("an open, scored, undecided call is in the pool until its closing day", () => {
   assert.equal(poolExclusion(row("a")), null);
+  assert.equal(poolExclusion(row("a", { days_left: 1 })), null);
   assert.equal(poolExclusion(row("a", { listing: null })), null);       // not yet called a call or not: counts as a call
   assert.equal(poolExclusion(row("a", { days_left: null })), null);     // no deadline: it stays in
 });
@@ -32,13 +33,14 @@ test("each pool condition alone keeps a call out, and says which", () => {
   assert.equal(poolExclusion(row("a", { has_pursuit: true })), "has a draft");
   assert.equal(poolExclusion(row("a", { listing: "Umbrella" })), "not a call");
   assert.equal(poolExclusion(row("a", { listing: "Announcement" })), "not a call");
-  assert.equal(poolExclusion(row("a", { days_left: 5 })), "within 7 days");
+  assert.equal(poolExclusion(row("a", { days_left: 0 })), "closes today");
 });
 
-test("a call drops off 7 days before it closes", () => {
+test("a call leaves the pool on its closing day, not 7 days before (David, 8 Dec 2026, A1)", () => {
   assert.equal(poolExclusion(row("a", { days_left: 8 })), null);
-  assert.equal(poolExclusion(row("a", { days_left: 7 })), "within 7 days");
-  assert.equal(poolExclusion(row("a", { days_left: 0 })), "within 7 days");
+  assert.equal(poolExclusion(row("a", { days_left: 7 })), null);
+  assert.equal(poolExclusion(row("a", { days_left: 1 })), null);
+  assert.equal(poolExclusion(row("a", { days_left: 0 })), "closes today");
 });
 
 test("types map to Proposals, RFIs and Events from one table", () => {
@@ -108,7 +110,7 @@ test("weeks start on Monday in the dashboard's time zone", () => {
   assert.deepEqual(weekStart(new Date("2026-11-30T00:00:00Z"), "UTC"), { day: "2026-11-30", instant: "2026-11-30T00:00:00.000Z", daysIn: 0 });
 });
 
-test("this week's pool over the last 7 days, as New this week counts them: carried over, new, dropped and pursued", () => {
+test("this week's pool over the last 7 days, as New this week counts them: carried over, new, closed and pursued", () => {
   const since = "2026-11-25T18:00:00.000Z";   // 7 days before Wednesday 2 Dec, 18:00 UTC
   const rows = [
     row("carried-over", { first_seen_at: "2026-11-20T12:00:00Z" }),
@@ -122,7 +124,7 @@ test("this week's pool over the last 7 days, as New this week counts them: carri
     row("pursued-umbrella", { human_status: "pursue", human_at: "2026-12-01T15:00:00Z", listing: "Umbrella" }),
     row("dismissed", { human_status: "dismissed", human_at: "2026-12-01T15:00:00Z" }),
   ];
-  assert.deepEqual(poolCounts(rows, since), { carriedOver: 1, fresh: 1, dropped: 2, pursued: 1 });
+  assert.deepEqual(poolCounts(rows, since), { carriedOver: 2, fresh: 1, closed: 1, pursued: 1 });   // 7 days out stays in (A1)
 });
 
 test("the bar's line says how many of how many, in the tab's own words", () => {
@@ -134,7 +136,7 @@ test("the bar's line says how many of how many, in the tab's own words", () => {
 
 test("how the rank is built names the rules the ranking applies", () => {
   const text = HOW_THE_RANK_IS_BUILT.join(" ");
-  for (const rule of ["nobody has decided", "rules out", "7 days before it closes", "fit score, highest first", "nearest deadline", "10 is the default"]) {
+  for (const rule of ["nobody has decided", "rules out", "on its closing day", "fit score, highest first", "nearest deadline", "10 is the default"]) {
     assert.ok(text.includes(rule), rule);
   }
 });

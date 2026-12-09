@@ -287,3 +287,58 @@ def test_a_decision_from_needs_review_says_so_at_the_top_when_the_call_leaves_th
     expect(notice).to_contain_text("Decide queued call")
     assert in_view(notice)
     assert votes_of(QUEUED) == [("David Wood", "pursue")]
+
+
+def feedback_of(call_id: str) -> list[tuple[str, str, str, str]]:
+    return [(r[0], r[1], r[2], r[3]) for r in _sql(
+        "SELECT given_by, kind, rating, week_of FROM call_feedback WHERE call_id = %s ORDER BY id", (call_id,))]
+
+
+def test_deciding_can_rate_the_calls_fit_in_the_same_save(browser: Any) -> None:
+    from datetime import date as day
+
+    page = new_page(browser)   # CV4: Fit for Velocity sits first in the Decide menu
+    log_in(page, "David Wood")
+    row = row_on(page, "/review", "decide-filler-01")
+    row.locator("details.decide-menu > summary").click()
+    fit = row.locator(".decide-fit")
+    assert [t.strip() for t in fit.locator(".fit-toggle span").all_inner_texts()] == ["Good fit", "Not a fit", "Unsure"]
+    fit.locator(".fit-toggle", has_text="Good fit").click()
+    row.locator(".decide-menu button[name=status][value=pursue]").click()
+    came_back(page)
+    rated = feedback_of("decide-filler-01")
+    assert [(by, kind, rating) for by, kind, rating, _ in rated] == [("David Wood", "fit", "good_fit")]
+    week = day.fromisoformat(rated[0][3])
+    assert week.weekday() == 0 and 0 <= (day.today() - week).days < 8   # this week's fit review reads it
+
+
+def test_deciding_without_a_fit_choice_rates_nothing(browser: Any) -> None:
+    page = new_page(browser)   # B3: the rating is optional
+    log_in(page, "David Wood")
+    choose(row_on(page, "/review", "decide-filler-02"), "dismissed")
+    came_back(page)
+    assert feedback_of("decide-filler-02") == []
+
+
+def test_the_decide_menu_shows_the_viewers_last_fit_rating(browser: Any) -> None:
+    _sql("INSERT INTO call_feedback (call_id, given_by, kind, rating, note, week_of, given_at) "
+         "VALUES ('decide-filler-03', 'David Wood', 'fit', 'not_a_fit', 'Hardware heavy.', '2026-11-30', '2026-12-01T12:00:00Z')")
+    page = new_page(browser)
+    log_in(page, "David Wood")
+    row = row_on(page, "/review", "decide-filler-03")
+    row.locator("details.decide-menu > summary").click()
+    checked = row.locator(".decide-fit input[name=fit]").evaluate_all("els => els.filter((e) => e.checked).map((e) => e.value)")
+    assert checked == ["not_a_fit"]   # read by script: the form's own field named id hides form.id from Playwright's is_checked
+
+
+def test_unsure_says_who_held_each_call_when_and_why(browser: Any) -> None:
+    _sql("INSERT INTO decisions (call_id, decided_by, status, note, decided_at) "
+         "VALUES ('decide-filler-04', 'Shaun Jones', 'unsure', 'Is this a teaming play?', '2026-12-02T15:00:00Z')")
+    page = new_page(browser)   # CV5: Held by in place of First seen
+    log_in(page, "David Wood")
+    page.goto(f"{WEB}/review?view=unsure", wait_until="load", timeout=120_000)
+    heads = [t.strip() for t in page.locator("table.calls-table thead th").all_inner_texts()]
+    assert "Held by" in heads and "First seen" not in heads
+    held = page.locator("tr[data-call-id='decide-filler-04'] td.held-by")
+    text = held.inner_text()
+    assert "Shaun Jones" in text and "Is this a teaming play?" in text
