@@ -453,6 +453,35 @@ export function latestReport(steps: StepRow[]): { text: string; done: number; of
   return null;
 }
 
+/** What is still open in a draft's text: the findings the text could fix, the claims no fact supports, and how many
+ *  placeholders of each kind. */
+export type StillOpen = { findings: string[]; claims: string[]; placeholders: Record<string, number> };
+
+/** What is still open, from what the draft's steps saved, as drafting/review_report.py's still_open reads it: the last Red
+ *  and Gold team look, the newest facts check, and the final version's placeholders, or the first draft's before there is
+ *  one. */
+export function stillOpen(steps: { id: number; step: string; content: string | null }[]): StillOpen {
+  const saved = steps.filter((s) => s.content).sort((a, b) => b.id - a.id)
+    .map((s) => ({ step: s.step, content: parseJson<Record<string, unknown>>(s.content, {}) }));
+  const of = (step: string) => saved.find((s) => s.step === step)?.content ?? {};
+  const objects = (value: unknown) => (Array.isArray(value) ? value : []).filter((v): v is Record<string, unknown> => Boolean(v) && typeof v === "object");
+  const reviews = of("reviews");
+  const gold = reviews.gold_team && typeof reviews.gold_team === "object" ? (reviews.gold_team as Record<string, unknown>) : {};
+  const kept = (found: unknown, waits: unknown) => deficiencyList(found).filter((f) => !waitingOn(waits).has(f));
+  const ratings = objects(reviews.passes).flatMap((p) => objects(p.ratings));
+  const checked = saved.find((s) => ["final", "reviews", "compliance"].includes(s.step) && Array.isArray(s.content.unsupported));
+  const written = saved.find((s) => (s.step === "final" && Array.isArray(s.content.placeholders)) || (s.step === "draft" && s.content.placeholders));
+  const placeholders: Record<string, number> = {};
+  if (Array.isArray(written?.content.placeholders)) {
+    for (const p of objects(written.content.placeholders)) placeholders[String(p.kind)] = (placeholders[String(p.kind)] ?? 0) + 1;
+  } else if (written) Object.assign(placeholders, written.content.placeholders);
+  return {
+    findings: [...ratings.flatMap((r) => kept(r.deficiencies, r.waiting).map((d) => `${r.criterion}: ${d}`)), ...kept(gold.blockers, gold.waiting)],
+    claims: deficiencyList(checked?.content.unsupported),
+    placeholders,
+  };
+}
+
 export type Fix = { finding: string; fixed: boolean; how: string };
 export type FixRound = { number: number; draft: string; fixes: Fix[]; fixed: number; person: number };
 

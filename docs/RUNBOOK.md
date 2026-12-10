@@ -63,9 +63,19 @@ pipeline's lock:
 They post nothing until `WORKSPACE_SLACK=on` is in `.env`: the team asked on 28 Oct for fewer
 automatic posts in the channel, so they start off. Each notice goes out once; what was posted is kept
 in the pursuit's history (`slack_ready`, `slack_behind`), and the digest's day in
-`data/slack/workspace_digest.txt`. To mention people, copy DASHBOARD_USERS (`Name=<Slack id>`, comma
-separated) from `dashboard/.env.local` into `.env`; a name without a Slack id is written out. Rerun
-`scripts/install-schedule.ps1` once to register the two tasks.
+`data/slack/workspace_digest.txt`. People are tagged by the Slack ids in DASHBOARD_USERS (`Name=<Slack id>`, comma
+separated), read from `.env`, or from `dashboard/.env.local` when `.env` has none; a name without a Slack id is
+written out. Rerun `scripts/install-schedule.ps1` once to register the two tasks.
+
+**A draft that needs its owner (PRO-974, David, 10 Dec 2026).** The five-minute job also posts one message in the
+channel each time a draft in Semi-Auto or Auto stops for its owner: at the submission packet, where Semi-Auto stops
+after a color team, at a No-go or a no-bid, on a failed step and at the spending cap. It tags the owner and gives the
+call's title, why the draft stopped, how much is still open (findings, claims with no fact, tasks, placeholders), the
+next date on its checklist, and links to the draft and its Color Team Review; never the proposal's words. When the
+rounds of fixes end with something the text should have fixed, one heads-up says so while the draft goes on. A Manual
+draft posts nothing. Each stop is posted once (`slack_needs_you`, `slack_rounds` in the history), and only within a day
+of it happening. These have a switch of their own, `DRAFT_SLACK=on` in `.env`; the cards, the steps in threads and the
+morning digest stay with `WORKSPACE_SLACK`.
 
 ## Linear's Pursuits project
 

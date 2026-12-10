@@ -5,6 +5,7 @@ import { GateReviews } from "@/components/GateReview";
 import { Diamond } from "@/components/bits";
 import { HeaderActions, type HeaderAction } from "@/components/HeaderActions";
 import { ModeSwitch } from "@/components/ModeSwitch";
+import { NeedsYou } from "@/components/NeedsYou";
 import { Notice } from "@/components/Notice";
 import { PersonName } from "@/components/PersonName";
 import { PortalLogo } from "@/components/PortalLogo";
@@ -1045,6 +1046,7 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
         </div>
       </div>
       <div className="ws-card-body">
+        <NeedsYou call={call} pursuit={pursuit} row={row} steps={steps} checklist={checklist} changes={mine} owner={can.decide} label={label} tz={tz} />
         <p className="ws-purpose">{stepInfo(row.step)?.purpose}</p>
         {row.state === "working" ? <LivePhases step={row.step} /> : null}
         {row.request_note ? <p className="ws-redo">{decidedByWorker(row.requested_by) ? "Redone by the worker" : `Redone after ${label(row.requested_by)} asked`}: {row.request_note}</p> : null}

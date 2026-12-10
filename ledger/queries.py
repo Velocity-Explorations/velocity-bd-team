@@ -741,7 +741,7 @@ EVENT_KINDS = (
     "failed", "blocked", "stopped", "no_go", "closed", "material", "collaborators", "builds_on", "direction",
     "checklist", "budget", "submitted", "result", "result_date", "check_again", "no_news", "slack_ready", "slack_behind",
     "drive", "folder_moved", "filed", "outcome_filed", "stage", "blocker", "mode",
-    "material_off", "material_removed", "sent_back",
+    "material_off", "material_removed", "sent_back", "slack_needs_you", "slack_rounds",
 )
 # Shaun's round (PRO-891): a draft's review stage follows the seven gates of Shaun's color team white paper, in order.
 REVIEW_STAGES = ("blue", "black_hat", "pink", "red", "green", "gold", "white_glove")
@@ -1707,6 +1707,28 @@ def steps_to_announce() -> list[dict[str, Any]]:
         return rows(q(conn, f"SELECT {_NOTICE_COLUMNS} WHERE s.state = 'ready' AND p.state = 'working' "
                             "AND NOT EXISTS (SELECT 1 FROM pursuit_events e WHERE e.step_id = s.id AND e.kind = 'slack_ready') "
                             "ORDER BY s.id"))
+
+
+def stops_to_post(since: str) -> list[dict[str, Any]]:
+    """Each working draft's current step that has waited on its owner since this time, ready, failed or past the budget, and
+    that Slack has not been told about (PRO-974); the caller leaves out those the worker goes on from."""
+    with tx() as conn:
+        return rows(q(conn, f"SELECT {_NOTICE_COLUMNS.replace('p.target_dates', 'p.target_dates, p.budget_usd')} "
+                            f"WHERE p.state = 'working' AND s.step = p.current_step AND {_LATEST} "
+                            "AND (s.state = 'ready' OR (s.state IN ('failed', 'blocked') AND s.decision IS NULL)) "
+                            "AND COALESCE(s.finished_at, s.updated_at) >= ? "
+                            "AND NOT EXISTS (SELECT 1 FROM pursuit_events e WHERE e.step_id = s.id AND e.kind = 'slack_needs_you') "
+                            "ORDER BY s.id", (since,)))
+
+
+def rounds_to_post(since: str) -> list[dict[str, Any]]:
+    """Each step the worker went on from since this time, in a draft still worked, that Slack has not been told about
+    (PRO-974): the caller keeps those whose rounds left something open."""
+    with tx() as conn:
+        return rows(q(conn, f"SELECT {_NOTICE_COLUMNS} WHERE p.state = 'working' AND s.state = 'approved' AND s.decided_at >= ? "
+                            "AND s.decided_by LIKE ? AND s.decision_note IS NOT NULL "   # a % in the text itself would be Postgres's own
+                            "AND NOT EXISTS (SELECT 1 FROM pursuit_events e WHERE e.step_id = s.id AND e.kind = 'slack_rounds') "
+                            "ORDER BY s.id", (since, f"{WORKER} (%")))
 
 
 def steps_behind_target() -> list[dict[str, Any]]:
