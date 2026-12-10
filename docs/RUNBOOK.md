@@ -206,9 +206,10 @@ switch it to Grok through `BD_XAI_API_KEY`; it is unset. It logs the model as it
 WRITER_MODEL or WRITER_EFFORT, restart it (Stopping it, below). Claude thinks before it answers and the thinking counts
 against a call's output limit, so each call gets 64,000 tokens of room for it on top of the answer's
 budget, and at xhigh or max effort the whole 128,000-token output limit; the model is told that budget (the task
-budgets beta) and paces its thinking to leave room for the answer. A call that still runs out with nothing written
-fails at once with that reason rather than repeating itself (9 Dec 2026: Discovery at max thought through 72,000 tokens
-twice). A call's time cap is tripled at max effort (doubled at xhigh). A summary of the thinking streams
+budgets beta) and paces its thinking to leave room for the answer. A call at max or xhigh that still runs out with
+nothing written is asked once more at high effort, since the same request would only do the same (9 Dec 2026: Discovery
+at max thought through 72,000 tokens twice); one that runs out at high fails with that reason. The pass that cuts a draft
+to its page limit runs at high from the start (PRO-979). A call's time cap is tripled at max effort (doubled at xhigh). A summary of the thinking streams
 as it goes, so a long think never reads as a dropped connection. When a safety classifier declines a call, the API
 reruns it on a fallback model chosen by the refusal's category, in the same call, and the log says so. A worker log line ending "(hit max_tokens, output cut off)" means an answer still ran out.
 

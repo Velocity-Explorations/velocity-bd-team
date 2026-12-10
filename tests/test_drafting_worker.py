@@ -11,8 +11,9 @@ from typing import Any, Callable
 import pytest
 
 import run
-from drafting import llm, worker
-from drafting.steps import text_words
+from drafting import llm, worker, write
+from drafting.prompts import Prompt
+from drafting.steps import StepContext, StepResult, text_words
 from ledger import queries as lq
 
 FENCE = "`" * 3
@@ -459,6 +460,28 @@ def test_a_step_that_makes_more_calls_than_expected_never_shows_a_phase_past_its
     progress.begin("Saving to Drive", saving=True)
     row = lq.get_step(step_id)
     assert (row["phase_index"], row["phase_count"]) == (4, 4)
+
+
+def test_only_the_page_trim_runs_below_the_writers_effort(ledger_db: str, local: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cutting to a word count is counting, which at max effort ran 18 minutes on 10 Dec 2026 and gave no answer (PRO-979)."""
+    monkeypatch.setenv("WRITER_EFFORT", "max")
+    asked: dict[str, str | None] = {}
+
+    def two_calls(ctx: StepContext) -> StepResult:
+        for label in ("drafting response", write.TIGHTENING):
+            ctx.ask(Prompt("system", "prompt"), label, 1_000)
+        return StepResult(summary="- done")
+
+    def generate(prompt: str, system: str = "", **kwargs: Any) -> str:
+        asked[kwargs["phase_label"]] = kwargs["effort"]
+        return "ok"
+
+    monkeypatch.setitem(worker.RUNNERS, "discovery", two_calls)
+    _pursuit()
+    assert worker.work_once(generate=generate) is True
+    assert asked == {"drafting response": None, "tightening to the page budget": "high"}   # None is the Writer's own effort
+    monkeypatch.setenv("WRITER_EFFORT", "medium")
+    assert write.call_effort(write.TIGHTENING) == "medium"   # never above what the Writer is set to
 
 
 def _deadline(call_id: str, due: str | None, extra: dict[str, Any] | None = None) -> None:

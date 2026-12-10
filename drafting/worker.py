@@ -469,7 +469,8 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
         progress.begin(call_label)
         read.update(int(m["id"]) for m in notes if str(m["text"]).strip() in prompt.user)
         return generate(prompt.user, prompt.system, model=model, max_tokens=max_tokens, timeout=PHASE_TIMEOUT_S,
-                        phase_label=call_label, abort=abort, on_usage=meter.record, prefix=first)
+                        phase_label=call_label, abort=abort, on_usage=meter.record, prefix=first,
+                        effort=write.call_effort(call_label))
 
     watcher = Watcher(pursuit["id"], doing, abort)
     progress.watcher = watcher
