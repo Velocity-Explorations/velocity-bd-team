@@ -334,7 +334,7 @@ def test_asking_for_changes_puts_the_note_and_the_last_version_in_the_prompt(led
     ctx, _ = _context(tmp_path, model, "summary", note="Say more about the funding", previous=previous)
     qualify.summary(ctx)
     user = model.prompt("opportunity summary").user
-    assert "THE OWNER ASKED FOR CHANGES TO YOUR LAST VERSION\nSay more about the funding" in user
+    assert "YOUR LAST VERSION CAME BACK FOR CHANGES\nSay more about the funding" in user
     assert "The first version." in user
 
 

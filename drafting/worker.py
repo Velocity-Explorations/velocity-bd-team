@@ -17,7 +17,8 @@ crosses the cap. Before each call, and every 30 seconds during one, the worker c
 pursuit is still being worked and stops the step when the owner closed it. The work is saved ready,
 or failed with the reason. Before it takes a step, the worker approves each one that waits where its
 draft's mode, Semi-Auto or Auto, does not stop (PRO-969): as the owner's click would, with the Writer's
-angle, the brief's conditions and the reviewers' changes. With no step waiting it runs the oldest job,
+angle, the brief's conditions and the reviewers' changes. In Auto, Alignment and the Outline go back once with
+what their color team found (PRO-970). With no step waiting it runs the oldest job,
 such as Check again on the AI slop check (PW22) or a refresh of the Proposal Library's index. Files are written
 under data/drafting/pursuits/pursuit-<id>/, and once Drive is set up (docs/RUNBOOK.md) each step's Word files also go
 to the pursuit's folder in the Proposal Library, its 02_working/, made the first time a step runs (phase 6b). Drive
@@ -47,7 +48,7 @@ from drafting import costs, dates, inputs, llm, qualify, scan, slop_gate, word, 
 from drafting import drive as gdrive
 from drafting.pipeline import PHASE_TIMEOUT_S
 from drafting.prompts import Prompt
-from drafting.steps import StepContext, StepResult, fix_dashes, latest_draft
+from drafting.steps import SENT_BACK_STEPS, StepContext, StepResult, fix_dashes, gate_findings, latest_draft
 from ledger import queries as lq
 from ledger.db import release as release_connection
 
@@ -61,6 +62,7 @@ BUDGET_REACHED = "budget reached"
 LEFT_WORKING = "The worker stopped while it worked on this step. Retry runs it again."
 RUNNERS: dict[str, Callable[[StepContext], StepResult]] = {**qualify.RUNNERS, **write.RUNNERS}
 DIRECTION_CHARS = 2000   # what the workspace's direction box holds
+OPEN_CHARS = 1500        # what the history keeps of a color team's open findings
 REFRESH_S = 15 * 60   # how often the idle worker refreshes the Proposal Library's index
 _refreshed_at: list[float] = []
 
@@ -505,24 +507,50 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
     log.info("Step %s ready, $%.4f", step["id"], meter.cost)
 
 
+def _sent_back(step: Mapping[str, Any]) -> bool:
+    """Whether the worker has sent this step back already: it does so once."""
+    return any(s["step"] == step["step"] and s["decision"] == "changes_asked" and lq.by_worker(s["decided_by"])
+               for s in lq.pursuit_steps(step["pursuit_id"]))
+
+
+def _angle(content: Mapping[str, Any], cut: list[str]) -> str:
+    """The direction the Writer's angle gives, without the themes the Blue team still cuts."""
+    angle = str(content.get("angle") or "").strip()
+    if not angle or not cut:
+        return angle[:DIRECTION_CHARS]
+    left_out = f" Leave out what the Blue team cut: {'; '.join(line.split(': ', 1)[0] for line in cut)}."
+    return angle[:DIRECTION_CHARS - len(left_out)] + left_out
+
+
 def go_on() -> int:
-    """Approve each step that waits where its draft's mode does not stop (PRO-969), recording what the owner's click
-    would: the Writer's angle as the direction when the owner gave none (PW8), the brief's recommendation and its
-    conditions (PW10), and the reviewers' changes accepted (PW12). How many it approved."""
-    approved = 0
+    """Move each step that waits where its draft's mode does not stop (PRO-969). In Auto, one whose color team found
+    something the step can fix goes back once with what it found (PRO-970). Any other is approved, recording what the
+    owner's click would: the Writer's angle as the direction when the owner gave none (PW8), the brief's recommendation
+    and its conditions (PW10), and the reviewers' changes accepted (PW12), with what a color team still finds in the
+    history. How many it moved."""
+    moved = 0
     for step in lq.steps_to_go_on():
         by, content = lq.auto_approver(lq.draft_mode(step)), lq.step_content(step)
-        given: dict[str, Any] = {}
+        team, found = gate_findings(step["step"], content)
+        if found and step["step"] in SENT_BACK_STEPS and not _sent_back(step):
+            what = ("win theme" if step["step"] == "alignment" else "gap") + ("" if len(found) == 1 else "s")
+            note = (f"Drop the {len(found)} {what} the {team} cut." if step["step"] == "alignment"
+                    else f"Fix the {len(found)} {what} the {team} found.")
+            if lq.ask_changes(step["id"], by, note, expected_updated_at=step["updated_at"]) is not None:
+                log.info("Step %s sent back once: %d from the %s", step["id"], len(found), team)
+                moved += 1
+            continue
+        given: dict[str, Any] = {"note": f"still open: {'; '.join(found)}"[:OPEN_CHARS]} if found else {}
         if step["step"] == "alignment" and not (step["direction"] or "").strip():
-            given["direction"] = str(content.get("angle") or "")[:DIRECTION_CHARS]
+            given["direction"] = _angle(content, found)
         if step["step"] == "go_no_go":
             given = {"decision": content["recommendation"], "conditions": [str(c) for c in content.get("conditions") or []]}
         if step["step"] == "reviews":
             lq.accept_open_changes(step["id"], by)
         if lq.approve_step(step["id"], by, expected_updated_at=step["updated_at"], **given) is not None:
             log.info("Step %s approved by the %s", step["id"], by)
-            approved += 1
-    return approved
+            moved += 1
+    return moved
 
 
 def run_job(job: dict[str, Any]) -> None:

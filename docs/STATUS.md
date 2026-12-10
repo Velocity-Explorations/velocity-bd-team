@@ -340,6 +340,7 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   each color team review, at Go or no-go and at Submit; Auto at Submit, or sooner when the work says not to bid. It
   replaces every step and key gates only (PW5), which older drafts read as Manual and Semi-Auto. The worker approves
   where the mode does not stop, carrying the Writer's angle and the brief's conditions, and retries once by itself a step
-  a restart cut off. Migration 025 adds pursuits.mode.
+  a restart cut off. Migration 025 adds pursuits.mode. In Auto, Alignment and the Outline go back once with what the Blue
+  or the Pink team found before the draft goes on, and what is still open goes in the history (PRO-970).
 
 ## Known breakages

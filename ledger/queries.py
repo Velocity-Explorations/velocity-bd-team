@@ -773,6 +773,11 @@ def auto_approver(mode: str) -> str:
     return f"{WORKER} ({MODE_LABELS[mode]})"
 
 
+def by_worker(who: str | None) -> bool:
+    """Whether a decision was the worker's own, in Semi-Auto or Auto."""
+    return (who or "").startswith(f"{WORKER} (")
+
+
 def step_content(step: Mapping[str, Any]) -> dict[str, Any]:
     """What a step saved for its card, or nothing when it saved none that can be read."""
     try:
@@ -1063,7 +1068,7 @@ def approve_step(step_id: int, by: str, *, decision: str | None = None, note: st
         _add_conditions(conn, pursuit_id, wanted, now)
         mode = next((label for key, label in MODE_LABELS.items() if by == auto_approver(key)), None)
         if mode and chosen == "approved":
-            kind, text = "auto_approved", f"{_label(step)} approved automatically ({mode})"
+            kind, text = "auto_approved", f"{_label(step)} approved automatically ({mode}){f', {note}' if note else ''}"
         elif chosen == "approved":
             kind, text = "approved", _with_note(f"{_label(step)} approved", note)
         else:
@@ -1122,7 +1127,8 @@ def ask_changes(step_id: int, by: str, note: str, *, expected_updated_at: str | 
         if step is None or not _decide(conn, step_id, "changes_asked", "changes_asked", by, note, expected_updated_at, now):
             return None
         redo = _queue_step(conn, step["pursuit_id"], step["step"], by, note, now)
-        _event(conn, step["pursuit_id"], by, "changes_asked", f"Asked for changes to {_label(step)}: {note}", step_id, now)
+        said = f"{_label(step)} sent back once" if by_worker(by) else f"Asked for changes to {_label(step)}"   # PRO-970
+        _event(conn, step["pursuit_id"], by, "changes_asked", f"{said}: {note}", step_id, now)
         return redo
 
 
