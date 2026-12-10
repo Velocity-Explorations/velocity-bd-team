@@ -1518,7 +1518,8 @@ def test_alignment_carries_claudes_angle_forward(page: Any, site: dict[str, int]
     assert "Strong on C2, one gap" in card.locator(".ws-verdict").inner_text()
     assert [t.split("\n")[0] for t in card.locator(".ws-tagged li").all_inner_texts()] == ["fits", "risk"]
     marked = f"{ANGLE}. Leave out what the Blue team cut: Fast fielding."   # the angle offered names what was cut (PRO-965)
-    assert "Lead with Echo C2" in card.locator(".ws-pair").inner_text() and marked in card.locator(".ws-pair").inner_text()
+    pair = card.locator(".ws-pair").inner_text()
+    assert "Lead with Echo C2" in pair and ANGLE in pair and marked not in pair   # shown as the step saved it, before the worker named them
     card.locator(".ws-step-head").get_by_role("button", name="Approve and continue").click()   # its direction opens (WV12)
     form = card.locator(".ws-head-form")
     assert form.locator("input[value=keep]").is_checked()
