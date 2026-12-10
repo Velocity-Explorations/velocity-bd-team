@@ -407,6 +407,8 @@ the facts the draft rests on. Those steps then save `facts_used_v1.md`, `facts_u
 `facts_used_final.md`, each with:
 - every id the draft cites, and where;
 - what to review: SENSITIVE items, open or pending questions, and a Hoverslam bid's SAM renewal;
+- claims that rest on what the team told the Writer, the owner's direction or a note, and go no further than its words
+  (PRO-980);
 - claims with no fact behind them;
 - ids the files do not have.
 

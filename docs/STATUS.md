@@ -354,6 +354,8 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   changed, what is still open and with whom, and each team's final analysis, put together after every color team review
   from what they saved. It opens from the step list at any step and from the submission packet, with its Word file in the
   draft's Drive folder.
+- The facts check reads the notes (10 Dec 2026, PRO-980): a claim that says no more than the owner's direction or a note is
+  listed as resting on what the team told the Writer, not as a claim with no fact, so it starts no round of fixes.
 - The call's files (10 Dec 2026, PRO-959, David): every step of a draft reads the files in its 00_solicitation folder on
   Drive, whole, scanned PDFs included: Claude copies a scan into text once and saves the copy beside it. The workspace lists
   each file with how it was read, or why not (docs/RUNBOOK.md, The call's files in drafts).

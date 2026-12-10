@@ -108,6 +108,20 @@ def test_the_trace_prompt_holds_the_draft_since_the_facts_come_first_in_every_ca
     assert prompt.user == "THE DRAFT\n# Draft\nVelocity is a WOSB."
 
 
+def test_what_the_team_told_the_writer_is_a_source_as_far_as_it_goes() -> None:
+    """PRO-980 (10 Dec 2026): a benchmark the owner's own note planned came back as a claim with no fact three rounds running."""
+    found = facts.parse(company_reference.files(), NOW)
+    prompt = found.trace_prompt("# Draft\nA benchmark is planned for 18 Dec.", "The owner's direction:\nRun a benchmark by 18 Dec")
+    assert prompt.user == ("WHAT THE OWNER AND THE TEAM TOLD THE WRITER\nThe owner's direction:\nRun a benchmark by 18 Dec\n\n"
+                           "THE DRAFT\n# Draft\nA benchmark is planned for 18 Dec.")
+    assert "goes under told, not under unsupported" in prompt.system and "a plan has no result" in prompt.system and '"told"' in prompt.system
+    notes = found.notes([], ["The benchmark passed"], "Draft v1", hoverslam=False, needs_fact=0, told=["A benchmark by 18 Dec (the owner's note)"])
+    told, _, unsupported = notes.partition("## Claims with no fact behind them")
+    assert "## Claims that rest on what the team told the Writer" in told and "- A benchmark by 18 Dec (the owner's note)" in told
+    assert "- The benchmark passed" in unsupported and facts.claims_without_a_fact(notes) == ["The benchmark passed"]
+    assert "told the Writer" not in found.notes([], [], "Draft v1", hoverslam=False, needs_fact=0)
+
+
 def test_the_repo_keeps_only_fact_ids_for_the_title_page_fields() -> None:
     """company.yaml once held the CAGE, UEI, NAICS and POC; now each field names the fact that fills it."""
     fields = company.profile()

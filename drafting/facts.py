@@ -3,7 +3,7 @@
     found = load()                                  # fresh from Drive; the copy saved here stands in for 24 hours
     first = found.block(hoverslam=False)            # how to use the facts, then each by its id: first in every call
     line = found.where()                            # what a prompt says in their place, with when they were read
-    notes = found.notes(used, unsupported, "Draft v1", hoverslam=False, needs_fact=2)   # a draft's Facts used
+    notes = found.notes(used, unsupported, "Draft v1", hoverslam=False, needs_fact=2, told=told)   # a draft's Facts used
 
 The six files are named by their Drive ids in .env (SOURCES, docs/RUNBOOK.md). What they hold is never kept in the
 repo, which is public: people edit the facts in Drive, and every step reads them again. The rules the files carry
@@ -63,7 +63,11 @@ VELOCITY = ("- The proposing company is Velocity Explorations: its legal name, U
 HOVERSLAM = ("- This bid is for Hoverslam Designs LLC: wherever the text names the proposing company, its registration or "
              "its codes, use Hoverslam's facts below, not Velocity's. Its SAM renewal must be confirmed before submitting.")
 TRACE_SPEC = """{"used": [{"id": "the fact's id, such as F-02, PP-01, PE-03 or PE-03.clearance_level", "claims": ["each place the draft relies on it, in a few words"]}],
- "unsupported": ["each claim about the company that rests on no fact here, quoted or summed up in a few words"]}"""
+ "told": ["each claim that rests on no fact here but says no more than the owner or the team told the Writer, in a few words, with whose words"],
+ "unsupported": ["each claim about the company that rests on no fact here and on nobody's words, quoted or summed up in a few words"]}"""
+TOLD_RULE = ("What the owner and the team told the Writer, in the message, is a source too, as far as it goes: a claim that says "
+             "no more than their words goes under told, not under unsupported. Their words prove nothing beyond themselves: a "
+             "test they say is due has not been run, and a plan has no result, so a claim that goes further is unsupported. ")
 
 
 class FactsUnavailable(llm.PhaseError):
@@ -138,23 +142,25 @@ class Facts:
 
         return fix_dashes("\n".join(lines))   # the files use dashes; no prompt may carry one
 
-    def trace_prompt(self, text: str) -> Prompt:
+    def trace_prompt(self, text: str, told: str = "") -> Prompt:
         """The check that lists the facts a draft rests on, for its Facts used notes. The facts come first in the
-        call, as in every other."""
+        call, as in every other. `told` is the owner's direction and the notes people added, which the draft follows too: on 10
+        Dec 2026 a benchmark the owner's note planned came back as a claim with no fact in three rounds of fixes (PRO-980)."""
         system = ("You check a proposal draft against Velocity's facts. List every claim the draft makes about the company "
                   "(the proposing company, its people, past performance, contracts and their values, certifications, "
                   "clearances, products and their TRL, results, customers and capabilities) with the ids of the facts it "
                   "rests on, and every such claim that rests on none. A [NEEDS FACT: ...] placeholder is not a claim. "
-                  "Answer with one fenced json block and nothing else:\n" + TRACE_SPEC)
-        return Prompt(system, f"THE DRAFT\n{text}")
+                  + (TOLD_RULE if told else "") + "Answer with one fenced json block and nothing else:\n" + TRACE_SPEC)
+        return Prompt(system, (f"WHAT THE OWNER AND THE TEAM TOLD THE WRITER\n{told}\n\n" if told else "") + f"THE DRAFT\n{text}")
 
     def to_review(self, used: Sequence[Mapping[str, Any]]) -> list[str]:
         """The ids a draft relies on that need a person's look: SENSITIVE, or resting on a question not resolved."""
         return [str(u["id"]) for u in used if (item := self.items.get(str(u["id"]))) is not None and self.marks(item)]
 
     def notes(self, used: Sequence[Mapping[str, Any]], unsupported: Sequence[str], title: str, hoverslam: bool,
-              needs_fact: int) -> str:
-        """A draft's Facts used notes: each id it relies on and where, what to review, and claims with no fact."""
+              needs_fact: int, told: Sequence[str] = ()) -> str:
+        """A draft's Facts used notes: each id it relies on and where, what to review, the claims that rest on what the team
+        told the Writer, and the claims with no fact."""
         known = [u for u in used if str(u["id"]) in self.items or str(u["id"]) in self.questions]
         lines = [f"# Facts used, {title}", "", self._when()]
         if known:
@@ -178,6 +184,9 @@ class Facts:
             review.append("- This is a Hoverslam bid: confirm Hoverslam Designs LLC's SAM renewal before submitting.")
         if review:
             lines += ["", "## To review before it goes out", *review]
+        if told:
+            lines += ["", "## Claims that rest on what the team told the Writer", "No fact on file holds these; each goes no further than the "
+                      "owner's direction or a note. What should last belongs in 01 Company Reference.", *(f"- {claim}" for claim in told)]
         if unsupported:
             lines += ["", NO_FACT, "Each should rest on a fact, or be a [NEEDS FACT] placeholder.",
                       *(f"- {claim}" for claim in unsupported)]
