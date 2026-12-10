@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { Check, ChevronRight, CircleX, ExternalLink, FileText, History, MessageSquare, Paperclip, RefreshCw, RotateCcw, Send, Users, ArrowRight } from "lucide-react";
-import { addMaterialAction, approveStepAction, askChangesAction, checkAgainAction, markSubmittedAction, noGoAction, raiseCapAction, retryStepAction, setCollaboratorsAction, moveStageAction, stopDraftAction } from "@/app/actions";
+import { addMaterialAction, approveStepAction, askChangesAction, checkAgainAction, markSubmittedAction, noGoAction, raiseCapAction, removeMaterialAction, retryStepAction, setCollaboratorsAction, moveStageAction, stopDraftAction } from "@/app/actions";
 import { GateReviews } from "@/components/GateReview";
 import { Diamond } from "@/components/bits";
 import { HeaderActions, type HeaderAction } from "@/components/HeaderActions";
@@ -26,6 +26,7 @@ import {
   SummaryView,
 } from "@/components/StepScreens";
 import { formatDue, formatTime, isoNow, localDay, localInput } from "@/lib/format";
+import { firstLine, materialNotes, mayRemove, readLine, withLinks } from "@/lib/material";
 import { decidedByWorker, draftMode, goesOnIn } from "@/lib/modes";
 import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
@@ -238,12 +239,15 @@ function progressLine(pursuit: PursuitRow): string {
  * submission checklist. A reached step opens; nothing in the list decides (PRO-925's row decisions left with layout v2,
  * David, 8 Dec 2026): the card does.
  */
-export function StepList({ latest, open, call, pursuit, checklist, can, label, tz, percent }: {
+export function StepList({ latest, open, call, pursuit, checklist, events, steps, viewer: viewerName, can, label, tz, percent }: {
   latest: Map<string, StepRow>;
   open: string;
   call: WorkspaceCall;
   pursuit: PursuitRow;
   checklist: ChecklistRow[];
+  events: EventRow[];       // the history, for the material people added (PRO-971)
+  steps: StepRow[];         // every attempt, for what each read of it
+  viewer: string | null;
   can: Can;
   label: Label;
   tz: string;
@@ -284,6 +288,7 @@ export function StepList({ latest, open, call, pursuit, checklist, can, label, t
         );
       })}
       <ChecklistBlock checklist={checklist} label={label} tz={tz} today={today} />
+      <MaterialBlock call={call} pursuit={pursuit} events={events} steps={steps} open={open} can={can} viewer={viewerName} label={label} tz={tz} />
     </nav>
   );
 }
@@ -489,6 +494,57 @@ function ChecklistBlock({ checklist, label, tz, today }: { checklist: ChecklistR
   );
 }
 
+/** What people added for the Writer, under the checklist (PRO-971): each note or link with who and when, the steps whose
+ *  prompts held it, its full text, and Remove for the owner or the person who added it. */
+function MaterialBlock({ call, pursuit, events, steps, open, can, viewer, label, tz }: {
+  call: WorkspaceCall;
+  pursuit: PursuitRow;
+  events: EventRow[];
+  steps: StepRow[];
+  open: string;
+  can: Can;
+  viewer: string | null;
+  label: Label;
+  tz: string;
+}) {
+  const notes = materialNotes(events, steps);
+  if (!notes.length) return null;
+  const stepLabel = (step: string) => stepInfo(step)?.label ?? step;
+  return (
+    <section className="ws-check-block ws-material" aria-label="Added material">
+      <div className="ws-progress-head">
+        <span className="ws-label">Added material</span>
+        <span>{notes.length} {notes.length === 1 ? "note" : "notes"}</span>
+      </div>
+      <ul>
+        {notes.map((note) => (
+          <li key={note.id}>
+            <details>
+              <summary>
+                <ChevronRight className="ws-chev" aria-hidden="true" />
+                <span className="ws-material-first">{firstLine(note.text)}</span>
+                <span className="ws-material-meta">{label(note.who)}, {clock(note.at, tz)}. {readLine(note, stepLabel)}.</span>
+              </summary>
+              <p className="ws-material-text">
+                {withLinks(note.text).map((part, i) => (part.href ? <a key={i} href={part.href} target="_blank" rel="noreferrer">{part.text}</a> : part.text))}
+              </p>
+              {can.contribute && pursuit.state === "working" && mayRemove(note, viewer, pursuit.owner) ? (
+                <form action={removeMaterialAction}>
+                  <input type="hidden" name="call_id" value={call.id} />
+                  <input type="hidden" name="step" value={open} />
+                  <input type="hidden" name="event_id" value={note.id} />
+                  <button type="submit" className="btn-text">Remove</button>
+                  <span className="hint">Later steps stop reading it. The history keeps it.</span>
+                </form>
+              ) : null}
+            </details>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * What a ready step's decisions need: the step's saved content, the changes made on it, why Approve waits (Reviews
  * until every change is decided, PW12; Final checks until the final version is Ready, PW13), and the result date's default.
@@ -682,7 +738,7 @@ function MaterialMenu({ callId, row, menu, reviewStage }: {
         <span className="field-label">A note, or a link to a page or file</span>
         <textarea name="material" rows={3} required maxLength={2000} />
       </label>
-      <p className="hint">The Writer reads it from the next step on. Files go in the draft&apos;s Drive folder once Drive is set up.</p>
+      <p className="hint">The Writer reads it from the next step on. It is listed under the steps, with the steps that read it.</p>
       <button type="submit" className="btn ws-outline">Add material</button>
     </form>
   );

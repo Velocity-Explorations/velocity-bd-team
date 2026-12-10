@@ -5175,6 +5175,57 @@ a.ws-row:hover {
   font: var(--type-small);
 }
 
+/* What people added for the Writer (PRO-971): a row per note, opened for its full text. */
+.ws-material li {
+  display: block;
+  padding: 0;
+}
+
+.ws-material summary {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 6px;
+  align-items: center;
+  padding: 7px 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.ws-material summary::-webkit-details-marker {
+  display: none;
+}
+
+.ws-material details[open] > summary .ws-chev {
+  transform: rotate(90deg);
+}
+
+.ws-material-first {
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-material-meta {
+  grid-column: 2;
+  color: var(--ink-3);
+}
+
+.ws-material-text {
+  margin: 2px 0 8px 22px;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ws-material form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 0 10px 22px;
+}
+
 .ws-step-num {
   color: var(--ink-3);
   text-align: right;

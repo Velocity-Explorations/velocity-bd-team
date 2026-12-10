@@ -546,6 +546,23 @@ def test_a_retried_redo_still_has_the_note_and_the_version_it_is_about(ledger_db
     assert "Check the DSIP topic page too" in prompt and "Found the notice." in prompt
 
 
+def test_a_step_records_which_added_notes_were_in_what_it_sent(ledger_db: str, local: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """PRO-971: on 10 Dec the Outline ran without two notes and nothing showed it. The worker looks in the prompts it sends,
+    so a step whose prompts leave a note out says so."""
+    pursuit_id = _pursuit()
+    for text in ("The benchmark is due 18 Dec", "The parent BAA: https://example.invalid/baa.pdf"):
+        lq.add_event(pursuit_id, "David Wood", "material", text)
+    first, second = (e["id"] for e in lq.pursuit_events(pursuit_id) if e["kind"] == "material")
+    worker.work_once(generate=Model())
+    discovery = lq.pursuit_steps(pursuit_id)[0]
+    assert json.loads(discovery["content"])["material_read"] == [first, second]
+    assert lq.remove_material(first, "David Wood")
+    lq.approve_step(discovery["id"], "David Wood")
+    monkeypatch.setattr("drafting.inputs.material_lines", lambda record: [])          # a prompt that drops the notes
+    worker.work_once(generate=Model())
+    assert json.loads(lq.latest_steps(pursuit_id)["summary"]["content"])["material_read"] == []
+
+
 def test_a_second_worker_leaves_quietly(ledger_db: str, local: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     worker.LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
     worker.LOCK_FILE.write_text("4242 2026-10-28T00:00:00+00:00\n", encoding="utf-8")

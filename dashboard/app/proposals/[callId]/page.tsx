@@ -87,8 +87,8 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
           people={(await team()).map((person) => ({ name: person.name, label: label(person.name) }))} label={name} tz={tz} />
         <LiveBody live={live} callId={call.id} tz={tz}>
           <div className="ws-body">
-            <StepList latest={latest} open={open} call={call} pursuit={pursuit} checklist={found.checklist} can={can} label={name}
-              tz={tz} percent={percent} />
+            <StepList latest={latest} open={open} call={call} pursuit={pursuit} checklist={found.checklist} events={found.events}
+              steps={found.steps} viewer={viewer} can={can} label={name} tz={tz} percent={percent} />
             {row && slop ? (
               <SlopResult call={call} pursuit={pursuit} row={row} scan={found.scan} job={found.job} canCheck={can.contribute}
                 hasDraft={found.steps.some((s) => s.step === "draft" && (s.state === "ready" || s.state === "approved"))}

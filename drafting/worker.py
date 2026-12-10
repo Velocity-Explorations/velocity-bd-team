@@ -458,12 +458,15 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
     progress = Progress(step["id"], step["step"], None, doing)
     meter = Meter(float(pursuit["cost_usd"]), float(pursuit["budget_usd"]), abort, on_cost=progress.spend)
     first = ""   # Velocity's facts, read for this step: sent first in every call, so the API caches them
+    notes: list[Mapping[str, Any]] = []   # what people added (Add material)
+    read: set[int] = set()                # and which of it this step's prompts hold, for the page to show (PRO-971)
 
     def ask(prompt: Prompt, call_label: str, max_tokens: int) -> str:
         if _stopped(pursuit["id"]):
             abort.set()
             raise llm.DraftCancelled(f"{call_label}: the pursuit was closed")
         progress.begin(call_label)
+        read.update(int(m["id"]) for m in notes if str(m["text"]).strip() in prompt.user)
         return generate(prompt.user, prompt.system, model=model, max_tokens=max_tokens, timeout=PHASE_TIMEOUT_S,
                         phase_label=call_label, abort=abort, on_usage=meter.record, prefix=first)
 
@@ -474,6 +477,7 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
         progress.begin(READING)
         record = inputs.gather(pursuit["id"])
         first = inputs.facts_block(record)
+        notes[:] = record.material
         ctx = StepContext(pursuit=pursuit, step=step, record=record,
                           work_dir=WORK_ROOT / f"pursuit-{pursuit['id']}", ask=ask,
                           progress=lambda states: lq.set_task_states(step["id"], states), previous=_previous(step),
@@ -500,7 +504,7 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
     progress.begin(SAVING, saving=True)
     files = _to_drive(list(result.files or []), pursuit)
     if not lq.finish_step(step["id"], summary=_undashed(result.summary) or None, files=files or None,
-                          content=_undashed(result.content) or None, cost_usd=meter.cost):
+                          content={**_undashed(result.content or {}), "material_read": sorted(read)}, cost_usd=meter.cost):
         lq.stop_step(step["id"], meter.cost)
         log.info("Step %s finished after its pursuit was closed; stopped", step["id"])
         return
