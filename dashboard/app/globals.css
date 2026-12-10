@@ -5890,6 +5890,11 @@ details[open] > summary.btn.ws-outline {
   color: var(--ink-2);
 }
 
+.gate-check-counts {
+  display: block;
+  color: var(--ink);
+}
+
 .gate-list {
   margin: 0;
   padding-left: 18px;

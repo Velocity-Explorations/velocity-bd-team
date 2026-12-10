@@ -15,7 +15,9 @@ import { decidedByWorker } from "@/lib/modes";
 import type { ChecklistRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { draftLabel, finalChecks, openNow, slopHref, type FinalCheck, type OpenPlaceholder, type ScanRow } from "@/lib/slop";
 import {
+  cutThemes,
   draftOnDrive,
+  offeredAngle,
   changeCounts,
   changeTone,
   changeWord,
@@ -227,7 +229,7 @@ export function AlignmentView({ pursuit, content, label, tz }: { pursuit: Pursui
         </div>
         <div className="ws-box">
           <h3 className="ws-heading">The Writer&apos;s proposed angle</h3>
-          <p>{text(content.angle) || "No angle was given."}</p>
+          <p>{offeredAngle(content) || "No angle was given."}</p>
           {text(content.comparison) ? <p className="meta">{text(content.comparison)}</p> : null}
         </div>
       </div>
@@ -238,6 +240,7 @@ export function AlignmentView({ pursuit, content, label, tz }: { pursuit: Pursui
 /** Alignment's choice inside Your call (PW8): keep the owner's direction, take the Writer's angle, or write a new one. */
 export function DirectionChoice({ content }: { content: Content }) {
   const mine = text(content.direction);
+  const cut = cutThemes(content);
   return (
     <fieldset className="ws-choice">
       <legend className="sr-only">The direction to carry forward</legend>
@@ -257,8 +260,14 @@ export function DirectionChoice({ content }: { content: Content }) {
       </div>
       <label className="field">
         <span className="field-label">A new direction, when you write one</span>
-        <textarea name="direction" rows={3} maxLength={2000} defaultValue={mine || text(content.angle)} />
+        <textarea name="direction" rows={3} maxLength={2000} defaultValue={mine || offeredAngle(content)} />
       </label>
+      {cut.length ? (
+        <p className="hint">
+          The Blue team cut {cut.length === 1 ? "this theme" : "these themes"}, and the next steps are told to leave {cut.length === 1 ? "it" : "them"} out
+          whichever direction you choose: {cut.join("; ")}.
+        </p>
+      ) : null}
       <p className="hint">Shown once more above the Outline (step 5), then locked.</p>
     </fieldset>
   );
@@ -325,11 +334,12 @@ export function GateBrief({ content }: { content: Content }) {
 }
 
 /** Step 5 (PW11): the direction and the past work, a last chance to change them, then the sections. */
-export function OutlineView({ call, pursuit, content, row, canDecide, canContribute, isLocked, library }: {
+export function OutlineView({ call, pursuit, content, row, cut, canDecide, canContribute, isLocked, library }: {
   call: WorkspaceCall;
   pursuit: PursuitRow;
   content: Content;
   row: StepRow;
+  cut: string[];   // the themes the Blue team cut at Alignment (PRO-965)
   canDecide: boolean;
   canContribute: boolean;
   isLocked: boolean;
@@ -352,6 +362,7 @@ export function OutlineView({ call, pursuit, content, row, canDecide, canContrib
       <div className="ws-box">
         <h3 className="ws-heading">{open ? "Direction, last chance to change" : "Direction"}</h3>
         <p>{pursuit.direction?.trim() || "No direction was set."}</p>
+        {cut.length ? <p className="meta">Cut by the Blue team: {cut.join("; ")}.</p> : null}
         {open && canDecide ? (
           <details className="ws-more">
             <summary className="btn-text"><Pencil aria-hidden="true" />Edit</summary>

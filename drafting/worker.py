@@ -53,7 +53,8 @@ from drafting import (attachments, costs, dates, inputs, llm, people, qualify, r
 from drafting import drive as gdrive
 from drafting.pipeline import PHASE_TIMEOUT_S
 from drafting.prompts import Prompt
-from drafting.steps import ROUND_STEPS, StepContext, StepResult, draft_title, fix_dashes, gate_findings, placeholder_counts, saved_draft
+from drafting.steps import (ROUND_STEPS, StepContext, StepResult, cut_themes, draft_title, fix_dashes, gate_findings, leave_out, placeholder_counts,
+                            saved_draft)
 from ledger import queries as lq
 from ledger.db import now_iso
 from ledger.db import release as release_connection
@@ -67,7 +68,6 @@ WATCH_S = 30
 BUDGET_REACHED = "budget reached"
 LEFT_WORKING = "The worker stopped while it worked on this step. Retry runs it again."
 RUNNERS: dict[str, Callable[[StepContext], StepResult]] = {**qualify.RUNNERS, **write.RUNNERS}
-DIRECTION_CHARS = 2000   # what the workspace's direction box holds
 OPEN_CHARS = 1500        # what the history keeps of a color team's open findings
 MAX_ROUNDS = 3           # how often the worker sends a step back for what its color team found (PRO-973, David, 10 Dec 2026)
 REFRESH_S = 15 * 60   # how often the idle worker refreshes the Proposal Library's index
@@ -743,15 +743,6 @@ def _left(step: str, found: list[str], person: list[str], rounds: int) -> str:
     return "; ".join(part for part in ("; ".join(said)[:room], waits) if part)
 
 
-def _angle(content: Mapping[str, Any], cut: list[str]) -> str:
-    """The direction the Writer's angle gives, without the themes the Blue team still cuts."""
-    angle = str(content.get("angle") or "").strip()
-    if not angle or not cut:
-        return angle[:DIRECTION_CHARS]
-    left_out = f" Leave out what the Blue team cut: {'; '.join(line.split(': ', 1)[0] for line in cut)}."
-    return angle[:DIRECTION_CHARS - len(left_out)] + left_out
-
-
 def go_on() -> int:
     """Move each step that waits where its draft's mode does not stop (PRO-969). In Auto, one whose color team found
     something the text can fix goes back with it, as long as each round leaves less than the one before and at most
@@ -776,7 +767,7 @@ def go_on() -> int:
         note = _left(step["step"], found, person, len(rounds))
         given: dict[str, Any] = {"note": note} if note else {}
         if step["step"] == "alignment" and not (step["direction"] or "").strip():
-            given["direction"] = _angle(content, found)
+            given["direction"] = leave_out(str(content.get("angle") or "").strip(), cut_themes(content))
         if step["step"] == "go_no_go":
             given = {"decision": content["recommendation"], "conditions": [str(c) for c in content.get("conditions") or []]}
         if lq.approve_step(step["id"], by, expected_updated_at=step["updated_at"], **given) is not None:

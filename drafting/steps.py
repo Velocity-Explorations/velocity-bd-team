@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -251,10 +251,18 @@ def user_prompt(ctx: StepContext, *sections: tuple[str, str], redo: bool = True)
 
 # ------------------------------------------------------------------------- the reply
 
+def _counted(value: Any) -> list[int] | None:
+    """How many passed and how many there are, when a review gives both and they can be."""
+    if isinstance(value, list) and len(value) == 2 and all(isinstance(n, int) and not isinstance(n, bool) for n in value) and 0 <= value[0] <= value[1]:
+        return value
+    return None
+
+
 def gate_checks(data: Mapping[str, Any]) -> dict[str, Any]:
     """What a color team gate checked against and each check it made (layout v2, assumption A1, David, 8 Dec 2026): the
-    rules in one line, and up to 12 checks, each its name, whether it passed and its evidence. Anything malformed is
-    dropped, and a reply that gives neither adds nothing, so reviews saved before read the same."""
+    rules in one line, and up to 12 checks, each its name, whether it passed and its evidence, and how many passed it before
+    the Blue team's cuts and after them (PRO-965). Anything malformed is dropped, and a reply that gives neither adds
+    nothing, so reviews saved before read the same."""
     found: dict[str, Any] = {}
     rules = str(data.get("rules") or "").strip()
     if rules:
@@ -266,10 +274,59 @@ def gate_checks(data: Mapping[str, Any]) -> dict[str, Any]:
         name = str(item.get("name") or "").strip()
         if not name or not isinstance(item.get("pass"), bool):
             continue
-        checks.append({"name": name[:160], "pass": item["pass"], "evidence": str(item.get("evidence") or "").strip()[:500]})
+        counts = {when: n for when in ("before", "after") if (n := _counted(item.get(when)))}
+        checks.append({"name": name[:160], "pass": item["pass"], "evidence": str(item.get("evidence") or "").strip()[:500],
+                       **(counts if len(counts) == 2 else {})})
     if checks:
         found["checks"] = checks[:12]
     return found
+
+
+def check_said(check: Mapping[str, Any], cut: int) -> tuple[bool, str]:
+    """Whether what a gate kept passes a check, and the check before and after its cuts in words, empty where there is nothing
+    to say of them (PRO-965). What the Blue team keeps passes by its own rules, so one from before it gave counts does too,
+    whatever it said of the themes as they came. The dashboard's checkSaid reads the same (lib/workspace.ts)."""
+    before, after = _counted(check.get("before")), _counted(check.get("after"))
+    if before and after:
+        (held, of), (still, kept) = before, after
+        if not cut:
+            return still == kept, f"{still} of {kept} pass"
+        fails = kept - still
+        ends = ("none was kept" if not kept else f"the {kept} kept {'passes' if kept == 1 else 'all pass'}" if not fails
+                else "the 1 kept fails" if kept == 1 else f"{fails} of the {kept} kept {'fails' if fails == 1 else 'fail'}")
+        return kept > 0 and not fails, f"{held} of {of} before the cuts; {ends}"
+    if cut and check.get("pass") is not True:
+        counted = re.match(r"\d+ of \d+\b", str(check.get("evidence") or ""))
+        return True, f"{f'{counted.group(0)} before' if counted else 'judged before'} the cuts; what it kept passes"
+    return check.get("pass") is True, ""
+
+
+CUT = "Leave out what the Blue team cut:"
+DIRECTION_CHARS = 2000   # what the workspace's direction box holds
+
+
+def cut_themes(content: Mapping[str, Any]) -> list[str]:
+    """The themes the Blue team cut, from what the Alignment step saved."""
+    review = content.get("blue_team")
+    cut = review.get("cut") if isinstance(review, Mapping) else None
+    return [str(c["theme"]).strip() for c in cut if isinstance(c, Mapping) and str(c.get("theme") or "").strip()] if isinstance(cut, list) else []
+
+
+def leave_out(direction: str, cut: Sequence[str], limit: int = DIRECTION_CHARS) -> str:
+    """A direction that names the themes the Blue team cut, for the later steps to leave out, in `limit` characters. One that
+    does already stays as it is."""
+    stop = "" if direction.endswith((".", "!", "?")) else "."
+    said = f"{stop} {CUT} {'; '.join(theme.rstrip('. ') for theme in cut)}." if direction and cut and CUT not in direction else ""
+    return direction[:limit - len(said)] + said
+
+
+def titled(document: str, title: str) -> str:
+    """A review that opens with its heading, and what it put above one, its verdict, under it."""
+    head = re.search(r"^# .+$", document, re.M)
+    if head is None:
+        return f"# {title}\n\n{document.strip()}"
+    above = document[:head.start()].strip()
+    return "\n\n".join([head.group(0).strip(), above, document[head.end():].strip()]) if above else document
 
 
 def split_reply(text: str) -> tuple[str, dict[str, Any]]:

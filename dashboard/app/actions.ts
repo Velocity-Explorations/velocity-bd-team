@@ -79,7 +79,7 @@ import { BLOCKER_MAX, stageLabel } from "@/lib/stages";
 import { displayTimeZone } from "@/lib/settings";
 import { isDecision, isVote, STATUS_LABELS } from "@/lib/values";
 import { allowlist, currentViewer, team, VIEWER_COOKIE } from "@/lib/viewer";
-import { parseJson, permissions, stepInfo } from "@/lib/workspace";
+import { offeredAngle, parseJson, permissions, stepInfo } from "@/lib/workspace";
 
 const MAX_NOTE_CHARS = 2000;
 const MAX_CHANGE_CHARS = 8000;
@@ -605,7 +605,7 @@ export async function approveStepAction(formData: FormData): Promise<void> {
   let direction: string | undefined;
   if (choice === "claude") {
     const step = found.steps.find((s) => s.id === stepId);
-    direction = String(parseJson<{ angle?: string }>(step?.content, {}).angle ?? "").trim() || undefined;
+    direction = offeredAngle(parseJson<Record<string, unknown>>(step?.content, {})) || undefined;   // with what the Blue team cut named (PRO-965)
   } else if (choice === "new") {
     direction = String(formData.get("direction") ?? "").trim().slice(0, MAX_NOTE_CHARS);
     if (!direction) backTo(back, "error", "Write the new direction first, or keep yours.");

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from drafting.facts import claims_without_a_fact
-from drafting.steps import StepContext, StepResult, draft_title, gate_findings, glove_findings, person_item, strings, waiting_for
+from drafting.steps import StepContext, StepResult, check_said, draft_title, gate_findings, glove_findings, person_item, strings, waiting_for
 from ledger import queries as lq
 from ledger.db import now_iso
 
@@ -209,8 +209,10 @@ def _checked(team: Team, content: Mapping[str, Any]) -> list[str]:
         if rules:
             lines += ["", f"**Checked against.** {who}{rules}"]
         lines += [""] if _items(review.get("checks")) else []
-        lines += [f"- {'Pass' if c.get('pass') is True else 'Fail'}: {str(c.get('name') or '').strip()}. {str(c.get('evidence') or '').strip()}".rstrip()
-                  for c in _items(review.get("checks"))]
+        for c in _items(review.get("checks")):
+            passes, said = check_said(c, len(_items(review.get("cut"))))
+            lines.append(f"- {'Pass' if passes else 'Fail'}: {str(c.get('name') or '').strip()}{f', {said}' if said else ''}. "
+                         f"{str(c.get('evidence') or '').strip()}".rstrip())
     return lines
 
 

@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import { formatTime } from "@/lib/format";
 import { duration } from "@/lib/progress";
 import { stageLabel, type ReviewStage } from "@/lib/stages";
-import { deficiencyList, gateFiles, gateResult, gateSpend, shortDay, waitingOn, type StepRow } from "@/lib/workspace";
+import { checkSaid, deficiencyList, gateFiles, gateResult, gateSpend, shortDay, waitingOn, type StepRow } from "@/lib/workspace";
 
 type Content = Record<string, unknown>;
-type Check = { name: string; pass: boolean; evidence: string };
+type Check = { name: string; pass: boolean; evidence: string; before?: unknown; after?: unknown };
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -24,6 +24,7 @@ function strings(value: unknown): string[] {
 function RulesAndChecks({ review }: { review: Content }) {
   const rules = text(review.rules);
   const checks = list<Check>(review.checks).filter((c) => typeof c.name === "string" && typeof c.pass === "boolean");
+  const cut = list(review.cut).length;   // the Blue team's alone
   return (
     <>
       {rules ? <p className="gate-rules"><span className="ws-heading">Rules applied</span> {rules}</p> : null}
@@ -31,13 +32,19 @@ function RulesAndChecks({ review }: { review: Content }) {
         <>
           <h4 className="ws-heading">Checks</h4>
           <ul className="gate-checks">
-            {checks.map((check, i) => (
-              <li key={i}>
-                <span className={`ws-word${check.pass ? "" : " tone-conflict"}`}>{check.pass ? "pass" : "fail"}</span>
-                <span className="gate-check-name">{check.name}</span>
-                <span className="gate-check-evidence">{text(check.evidence)}</span>
-              </li>
-            ))}
+            {checks.map((check, i) => {
+              const { ok, line } = checkSaid(check, cut);
+              return (
+                <li key={i}>
+                  <span className={`ws-word${ok ? "" : " tone-conflict"}`}>{ok ? "pass" : "fail"}</span>
+                  <span className="gate-check-name">{check.name}</span>
+                  <span className="gate-check-evidence">
+                    {line ? <span className="gate-check-counts">{line[0].toUpperCase() + line.slice(1)}.</span> : null}
+                    {text(check.evidence)}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </>
       ) : null}
@@ -58,8 +65,10 @@ function Findings({ gate, content }: { gate: ReviewStage; content: Content }): R
       const review = block("blue_team");
       const kept = list(review.themes);
       const cut = list(review.cut);
+      const verdict = gateResult("blue", content);
       return (
         <>
+          {verdict ? <p className="gate-rules"><span className="ws-heading">Verdict</span> {verdict.word[0].toUpperCase() + verdict.word.slice(1)}. {verdict.line}.</p> : null}
           <RulesAndChecks review={review} />
           <h4 className="ws-heading">Kept</h4>
           {kept.length ? (

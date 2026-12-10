@@ -614,6 +614,48 @@ export function gateResult(gate: string, content: Record<string, unknown>): Gate
   }
 }
 
+/** The themes the Blue team cut, from what the Alignment step saved. */
+export function cutThemes(content: Record<string, unknown>): string[] {
+  const review = content.blue_team;
+  const cut = review && typeof review === "object" ? (review as Record<string, unknown>).cut : null;
+  return listOf(cut).flatMap((c) => {
+    const theme = c && typeof c === "object" ? (c as { theme?: unknown }).theme : null;
+    return typeof theme === "string" && theme.trim() ? [theme.trim()] : [];
+  });
+}
+
+const LEAVE_OUT = "Leave out what the Blue team cut:";   // drafting/steps.py CUT
+
+/** The Writer's angle as its owner may take it (PRO-965): with the themes the Blue team cut named, for the later steps to leave
+ *  out, as drafting/steps.py leave_out writes it. One the worker saved with them named stays as it is. */
+export function offeredAngle(content: Record<string, unknown>, limit = 2000): string {
+  const angle = typeof content.angle === "string" ? content.angle.trim() : "";
+  const cut = cutThemes(content);
+  const said = angle && cut.length && !angle.includes(LEAVE_OUT) ? `${/[.!?]$/.test(angle) ? "" : "."} ${LEAVE_OUT} ${cut.map((theme) => theme.replace(/[. ]+$/, "")).join("; ")}.` : "";
+  return angle.slice(0, limit - said.length) + said;
+}
+
+/** Whether what a gate kept passes a check, and the check before and after the Blue team's cuts in words, "" where there is
+ *  nothing to say of them (PRO-965); as drafting/steps.py check_said reads it. What the Blue team keeps passes by its own rules,
+ *  so a review from before it gave counts does too, whatever it said of the themes as they came. */
+export function checkSaid(check: { pass: boolean; evidence?: unknown; before?: unknown; after?: unknown }, cut: number): { ok: boolean; line: string } {
+  const counted = (value: unknown): [number, number] | null =>
+    Array.isArray(value) && value.length === 2 && value.every((n) => Number.isInteger(n)) && value[0] >= 0 && value[0] <= value[1] ? [value[0], value[1]] : null;
+  const before = counted(check.before), after = counted(check.after);
+  if (before && after) {
+    const [still, kept] = after;
+    if (!cut) return { ok: still === kept, line: `${still} of ${kept} pass` };
+    const fails = kept - still;
+    const ends = !kept ? "none was kept" : !fails ? `the ${kept} kept ${kept === 1 ? "passes" : "all pass"}` : kept === 1 ? "the 1 kept fails" : `${fails} of the ${kept} kept ${fails === 1 ? "fails" : "fail"}`;
+    return { ok: kept > 0 && !fails, line: `${before[0]} of ${before[1]} before the cuts; ${ends}` };
+  }
+  if (cut && !check.pass) {
+    const found = /^\d+ of \d+\b/.exec(typeof check.evidence === "string" ? check.evidence : "");
+    return { ok: true, line: `${found ? `${found[0]} before` : "judged before"} the cuts; what it kept passes` };
+  }
+  return { ok: check.pass, line: "" };
+}
+
 /** Each gate's own model calls among a step's phases, by their labels; the Red team is the two evaluators' passes. */
 const GATE_CALLS: Record<string, (label: string) => boolean> = {
   blue: (label) => label === "blue team review",

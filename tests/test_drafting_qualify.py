@@ -220,6 +220,82 @@ def test_the_blue_team_keeps_the_rules_it_applied_and_its_checks(ledger_db: str,
     assert blue["checks"] == [{"name": "Each theme scores against a stated factor", "pass": True, "evidence": "3 of 3"}]
 
 
+def blue_reply(opening: str, checks: list[dict[str, Any]], cut: list[dict[str, str]]) -> str:
+    return f"{opening}\n\n{FENCE}json\n" + json.dumps({"verdict": "cuts" if cut else "pass", "checks": checks, "cut": cut, "themes": [
+        {"theme": "Echo C2 offline", "factor": "Technical merit", "evidence": "Cobra Gold 2026"}]}) + f"\n{FENCE}"
+
+
+CUT = [{"theme": "Fast fielding (45 days)", "why": "No stated factor scores speed"}, {"theme": "Prize wins", "why": "No factor records them"}]
+
+
+def test_the_blue_teams_checks_are_kept_before_and_after_its_cuts(ledger_db: str, tmp_path: Path) -> None:
+    """A check passes when every theme kept does. Judged on the themes as they came, a review that cut three showed three fails
+    (David, 9 Dec 2026: "why are all the blue team checks failing?")."""
+    checks = [{"name": "Themes score", "pass": True, "before": [1, 3], "after": [1, 1], "evidence": "Speed and prizes score nowhere"},
+              {"name": "Discriminators hold", "pass": False, "before": [1, 2], "after": [0, 1], "evidence": "A rival can claim it"},
+              {"name": "Evidence on file", "pass": True, "before": [4, 3], "after": "all", "evidence": "counts that cannot be"}]
+    ctx, _ = _context(tmp_path, Model({**REPLIES, "blue team review": blue_reply("# Blue team review\n\n2 themes cut", checks, CUT)}), "alignment")
+    kept = qualify.alignment(ctx).content["blue_team"]["checks"]
+    assert [(c["pass"], c.get("before"), c.get("after")) for c in kept] == [(True, [1, 3], [1, 1]), (False, [1, 2], [0, 1]), (True, None, None)]
+
+
+@pytest.mark.parametrize(("check", "cut", "said"), [
+    ({"pass": True, "before": [7, 9], "after": [6, 6]}, 3, (True, "7 of 9 before the cuts; the 6 kept all pass")),
+    ({"pass": False, "before": [7, 9], "after": [5, 6]}, 3, (False, "7 of 9 before the cuts; 1 of the 6 kept fails")),
+    ({"pass": False, "before": [7, 9], "after": [4, 6]}, 3, (False, "7 of 9 before the cuts; 2 of the 6 kept fail")),
+    ({"pass": True, "before": [1, 2], "after": [1, 1]}, 1, (True, "1 of 2 before the cuts; the 1 kept passes")),
+    ({"pass": False, "before": [1, 2], "after": [0, 1]}, 1, (False, "1 of 2 before the cuts; the 1 kept fails")),
+    ({"pass": False, "before": [0, 2], "after": [0, 0]}, 2, (False, "0 of 2 before the cuts; none was kept")),
+    ({"pass": True, "before": [6, 6], "after": [6, 6]}, 0, (True, "6 of 6 pass")),
+    ({"pass": False, "before": [5, 6], "after": [5, 6]}, 0, (False, "5 of 6 pass")),
+    ({"pass": False, "evidence": "3 of 5 hold (Echo-EDGE); speed fails"}, 3, (True, "3 of 5 before the cuts; what it kept passes")),   # a review from
+    ({"pass": False, "evidence": "Speed scores nowhere"}, 3, (True, "judged before the cuts; what it kept passes")),                  # before PRO-965
+    ({"pass": False, "evidence": "3 of 5 hold"}, 0, (False, "")),                      # another team's check, or nothing was cut
+    ({"pass": True, "evidence": "12 of 12"}, 0, (True, "")),
+])
+def test_a_check_reads_before_and_after_the_cuts(check: dict[str, Any], cut: int, said: tuple[bool, str]) -> None:
+    assert steps.check_said(check, cut) == said
+
+
+def test_what_the_blue_team_cut_reaches_the_direction_and_every_later_step(ledger_db: str, tmp_path: Path) -> None:
+    """The angle offered at approval marks the cuts, and the assessment the later steps read names them, whichever direction
+    the owner keeps (PRO-965)."""
+    ctx, _ = _context(tmp_path, Model({**REPLIES, "blue team review": blue_reply("# Blue team review\n\n2 themes cut", [], CUT)}), "alignment")
+    result = qualify.alignment(ctx)
+    assert result.content["angle"].endswith(" Leave out what the Blue team cut: Fast fielding (45 days); Prize wins.")
+    saved = (ctx.work_dir / "alignment.md").read_text(encoding="utf-8")
+    assert saved == result.content["document"] + "\n"
+    assert saved.endswith("## Cut by the Blue team\n\nLeave these win themes out of the outline and the draft, whatever this assessment says of them:\n\n"
+                          "- Fast fielding (45 days): No stated factor scores speed\n- Prize wins: No factor records them\n")
+    ctx.previous = {"content": json.dumps(result.content), "state": "changes_asked"}   # done again, its last version is in the prompt
+    again = Model({**REPLIES, "alignment": REPLIES["alignment"].replace(FENCE + "json", saved.split("\n", 1)[1] + "\n" + FENCE + "json", 1),
+                   "blue team review": blue_reply("# Blue team review\n\n1 theme cut", [], CUT[:1])})
+    ctx.ask = again
+    redone = qualify.alignment(ctx).content
+    assert redone["document"].count("## Cut by the Blue team") == 1 and "Prize wins" not in redone["document"].split("## Cut by the Blue team")[1]
+    ctx.ask, ctx.previous = Model({**REPLIES, "blue team review": blue_reply("# Blue team review\n\nPass", [], [])}), None
+    content = qualify.alignment(ctx).content
+    assert "Blue team" not in content["document"] and "Leave out" not in (content["angle"] or "")
+
+
+def test_a_direction_names_the_cuts_once_and_fits_the_box() -> None:
+    assert steps.leave_out("Lead with Echo.", ["Speed", "Prizes"], 200) == "Lead with Echo. Leave out what the Blue team cut: Speed; Prizes."
+    assert steps.leave_out("Lead with Echo. Leave out what the Blue team cut: Speed.", ["Speed"], 200) == "Lead with Echo. Leave out what the Blue team cut: Speed."
+    long = steps.leave_out("a" * 300, ["Speed"], 100)
+    assert len(long) == 100 and long.endswith("a. Leave out what the Blue team cut: Speed.")
+    assert (steps.leave_out("Lead with Echo.", [], 200), steps.leave_out("", ["Speed"], 200)) == ("Lead with Echo.", "")
+
+
+@pytest.mark.parametrize(("document", "saved"), [
+    ("3 themes cut\n\n# Blue Team Review: themes\n\n## Kept\n\nOne.", "# Blue Team Review: themes\n\n3 themes cut\n\n## Kept\n\nOne."),
+    ("**Fix first**\n\n## Rules\n\nTwo.", "# Blue team review\n\n**Fix first**\n\n## Rules\n\nTwo."),
+    ("# Blue team review\n\nPass.", "# Blue team review\n\nPass."),
+    ("The themes look thin.", "# Blue team review\n\nThe themes look thin."),
+])
+def test_a_review_opens_with_its_heading_and_the_verdict_under_it(document: str, saved: str) -> None:
+    assert steps.titled(document, "Blue team review") == saved
+
+
 def test_alignment_ends_with_a_blue_team_review_of_the_win_themes(ledger_db: str, tmp_path: Path) -> None:
     """Color team gate 1 (PRO-908): the Blue team keeps each win theme an evaluator could record against a stated
     factor, with that factor and the evidence behind it, and cuts the rest, saying why; its review sits beside the

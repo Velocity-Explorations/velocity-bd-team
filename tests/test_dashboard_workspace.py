@@ -309,6 +309,8 @@ BRIEF = {"fit": "Moderate fit", "fit_reason": "C2 matches; no Army past performa
 
 def seed_screens(found: dict[str, int]) -> None:
     """A pursuit at each step with a screen of its own (PW6 to PW11)."""
+    from ledger.db import q, tx
+
     found["discovery"] = _pursuit("ws-discovery", "Workspace discovery")
     lq.upsert_call({"id": "ws-discovery", "extra": {"samgov_attachments": [   # PRO-957: the links the scan kept
         "https://example.invalid/files/a/download", "https://example.invalid/files/b/download"]}}, lq.start_run("sam_gov"))
@@ -323,6 +325,9 @@ def seed_screens(found: dict[str, int]) -> None:
         _through(found[key], "alignment")
         _saved(found[key], "alignment", content={
             "blue_team": {"verdict": "cuts", "themes": [{"theme": "Echo C2 offline", "factor": "Technical merit", "evidence": "Cobra Gold 2026"}],
+                          "rules": "Technical merit and past performance", "checks": [
+                              {"name": "Themes score", "pass": True, "before": [1, 2], "after": [1, 1], "evidence": "Speed scores nowhere"},
+                              {"name": "Discriminators hold", "pass": False, "before": [1, 2], "after": [0, 1], "evidence": "A rival can claim it"}],
                           "cut": [{"theme": "Fast fielding", "why": "No stated factor scores speed"}]},
             "verdict": "Strong on C2, one gap", "angle": ANGLE, "comparison": "Both lead with Echo C2",
             "direction": "Lead with Echo C2",
@@ -342,6 +347,9 @@ def seed_screens(found: dict[str, int]) -> None:
     found["outline"] = _pursuit("ws-outline", "Workspace outline", direction="Lead with Echo C2",
                                 builds_on=[{"id": "d1", "name": "C2 prototype white paper"}])
     _through(found["outline"], "outline")
+    with tx() as conn:   # its Blue team cut a theme at Alignment (PRO-965)
+        q(conn, "UPDATE pursuit_steps SET content = ? WHERE pursuit_id = ? AND step = 'alignment'",
+          (json.dumps({"document": "# Alignment", "blue_team": {"verdict": "cuts", "themes": [], "cut": [{"theme": "Fast fielding", "why": "x"}]}}), found["outline"]))
     outline = _saved(found["outline"], "outline", files=[
         {"name": "Pink team review", "local": f"pursuit-{found['outline']}/pink_team_review.md",
          "link": "https://drive.example.invalid/pink-review"}], content={
@@ -1393,9 +1401,12 @@ def test_each_gate_review_opens_in_place_with_what_it_found_and_its_file(page: A
     assert blue.get_attribute("open") is not None   # a theme cut is a problem, so it opens (B7)
     text = blue.inner_text()
     for expected in ("Blue team: 1 theme cut", "Kept 1 win theme, cut 1", "Kept", "Echo C2 offline", "Technical merit", "Cut",
-                     "Fast fielding", "No stated factor scores speed"):
+                     "Fast fielding", "No stated factor scores speed", "Verdict 1 theme cut. Kept 1 win theme, cut 1.",
+                     "1 of 2 before the cuts; the 1 kept passes.", "1 of 2 before the cuts; the 1 kept fails."):
         assert expected in text, expected
-    assert "Rules applied" not in text   # a review from before the rules and checks has none to show
+    assert text.index("Verdict 1 theme cut") < text.index("Rules applied") < text.index("Themes score")   # the verdict comes first (PRO-965)
+    words = blue.locator(".gate-checks .ws-word")
+    assert [w.lower() for w in words.all_inner_texts()] == ["pass", "fail"] and "tone-conflict" not in (words.first.get_attribute("class") or "")
 
     open_workspace(page, "ws-rev-view", "reviews")
     red, gold = page.locator("#review-red"), page.locator("#review-gold")
@@ -1506,14 +1517,16 @@ def test_alignment_carries_claudes_angle_forward(page: Any, site: dict[str, int]
     card = page.locator(".ws-card")
     assert "Strong on C2, one gap" in card.locator(".ws-verdict").inner_text()
     assert [t.split("\n")[0] for t in card.locator(".ws-tagged li").all_inner_texts()] == ["fits", "risk"]
-    assert "Lead with Echo C2" in card.locator(".ws-pair").inner_text() and ANGLE in card.locator(".ws-pair").inner_text()
+    marked = f"{ANGLE}. Leave out what the Blue team cut: Fast fielding."   # the angle offered names what was cut (PRO-965)
+    assert "Lead with Echo C2" in card.locator(".ws-pair").inner_text() and marked in card.locator(".ws-pair").inner_text()
     card.locator(".ws-step-head").get_by_role("button", name="Approve and continue").click()   # its direction opens (WV12)
     form = card.locator(".ws-head-form")
     assert form.locator("input[value=keep]").is_checked()
+    assert "The Blue team cut this theme, and the next steps are told to leave it out whichever direction you choose: Fast fielding." in form.inner_text()
     form.locator("input[value=claude]").check()
     act(page, form.get_by_role("button", name="Approve and continue"))
     with ledger():
-        assert lq.get_pursuit(site["align"])["direction"] == ANGLE
+        assert lq.get_pursuit(site["align"])["direction"] == marked
         assert lq.pursuit_events(site["align"])[-2]["kind"] == "direction"
 
 
@@ -1560,6 +1573,7 @@ def test_the_outline_lists_its_sections_and_locks_the_direction_and_past_work_wh
     open_workspace(page, "ws-outline")
     card = page.locator(".ws-card")
     assert "direction, last chance to change" in card.inner_text().lower()
+    assert "Cut by the Blue team: Fast fielding." in card.locator(".ws-box").first.inner_text()   # PRO-965
     assert [c.inner_text() for c in card.locator(".ws-sections tbody tr td").all()] == [
         "1. Technical Approach", "Technical merit", "5 pages", "Cobra Gold 2026", "Technical",
         "2. Past Performance", "Relevance", "3 pages", "Vulcan exercise", "Past performance"]
