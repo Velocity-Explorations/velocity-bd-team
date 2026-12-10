@@ -19,6 +19,7 @@ import { alreadySaved, isDecision, keepsCallDecision, planDecision, unsurePlan, 
 import { parseTop } from "./brief";
 import type { PickRow } from "./toppicks";
 import type { AskMessage } from "./ask";
+import { draftMode, modeLabel, modeStops, needsOwner, type Mode } from "./modes";
 import type { SuggestionRow } from "./suggest";
 import { WATCH } from "./listing";
 import type { ProfileFields } from "./profile";
@@ -1607,7 +1608,7 @@ export async function startPursuit(input: {
   callId: string;
   owner: string;
   format: string;
-  approvalMode: "every_step" | "key_gates";
+  mode: Mode;
   direction: string;
   collaborators: string[];
   buildsOn?: string[];
@@ -1617,7 +1618,6 @@ export async function startPursuit(input: {
   const readiness = workerReadiness(await workerStatus(), new Date());
   const kinds = await hasListing();   // migration 015: an umbrella or an announcement is refused (PRO-922)
   const now = isoNow();
-  const mode = input.approvalMode === "key_gates" ? "key gates only" : "every step approved";
   return db.begin(async (tx): Promise<StartResult> => {
     // days_left as the lists count it: a call past its deadline is closed (PRO-923).
     const [call] = await tx<{ human_status: string | null; extra: string | null; listing: string | null; days_left: number | null; title: string | null }[]>`
@@ -1632,9 +1632,9 @@ export async function startPursuit(input: {
       ? await tx<{ id: string; name: string }[]>`SELECT id, name FROM drive_items WHERE id IN ${tx(input.buildsOn)} ORDER BY name`
       : [];
     const [pursuit] = await tx<{ id: number }[]>`
-      INSERT INTO pursuits (call_id, owner, collaborators, format, approval_mode, direction, builds_on, current_step, state, created_at, updated_at)
+      INSERT INTO pursuits (call_id, owner, collaborators, format, mode, direction, builds_on, current_step, state, created_at, updated_at)
       VALUES (${input.callId}, ${input.owner}, ${input.collaborators.length ? JSON.stringify(input.collaborators) : null},
-              ${input.format}, ${input.approvalMode}, ${input.direction.trim() || null},
+              ${input.format}, ${input.mode}, ${input.direction.trim() || null},
               ${chosen.length ? JSON.stringify(chosen.map((c) => ({ id: c.id, name: c.name }))) : null}, 'discovery', 'working', ${now}, ${now})
       RETURNING id`;
     const [step] = await tx<{ id: number }[]>`
@@ -1643,7 +1643,7 @@ export async function startPursuit(input: {
       RETURNING id`;
     await tx`
       INSERT INTO pursuit_events (pursuit_id, step_id, at, who, kind, text)
-      VALUES (${pursuit.id}, ${step.id}, ${now}, ${input.owner}, 'started', ${`Started the draft: ${input.format}, ${mode}`})`;
+      VALUES (${pursuit.id}, ${step.id}, ${now}, ${input.owner}, 'started', ${`Started the draft: ${input.format}, ${modeLabel(input.mode)}`})`;
     return { ok: true, title: call.title ?? input.callId };
   });
 }
@@ -1752,6 +1752,7 @@ export type PursuitRow = {
   collaborators: string | null;
   format: string | null;
   approval_mode: string;
+  mode?: string | null;   // migration 025 (PRO-969); read it with draftMode
   direction: string | null;
   builds_on: string | null;
   drive_folder_id: string | null;
@@ -1994,7 +1995,7 @@ async function retryIn(tx: Tx, r: StepRow, by: string, now: string): Promise<boo
       AND pursuit_id IN (SELECT id FROM pursuits WHERE state = 'working')
     RETURNING id`;
   if (done.length !== 1) return false;
-  const redo = await queueStep(tx, r.pursuit_id, r.step, by, null, now);
+  const redo = await queueStep(tx, r.pursuit_id, r.step, by, r.request_note, now);   // a redo keeps its note (PRO-969)
   await addEvent(tx, r.pursuit_id, by, "retried", `Retried ${stepInfo(r.step)?.label ?? r.step}`, redo, now);
   return true;
 }
@@ -2113,6 +2114,27 @@ export async function setDirection(input: { pursuitId: number; by: string; direc
     await addEvent(tx, pursuit.id, input.by, "direction", `Direction: ${direction}`, null, now);
     return { ok: true, notice: "Direction saved. It carries forward to the Outline and the draft." };
   }, true);
+}
+
+/**
+ * How far the draft runs before it stops for its owner (PRO-969), changed at any step, as ledger/queries.py's set_mode
+ * writes it. The worker reads the mode before it takes a step, so it goes on by itself from a step already waiting that
+ * the new mode does not stop at; the notice says so.
+ */
+export async function setMode(input: { pursuitId: number; by: string; mode: Mode }): Promise<WorkspaceResult> {
+  return editPursuit(input.pursuitId, async (tx, pursuit, now) => {
+    const current = draftMode(pursuit);
+    const label = modeLabel(input.mode);
+    if (current === input.mode) return { ok: true, notice: `This draft is in ${label} already.` };
+    await tx`UPDATE pursuits SET mode = ${input.mode}, updated_at = ${now} WHERE id = ${pursuit.id}`;
+    await addEvent(tx, pursuit.id, input.by, "mode", `Mode: ${label}, was ${modeLabel(current)}`, null, now);
+    const [waiting] = await tx<StepRow[]>`
+      SELECT * FROM pursuit_steps WHERE pursuit_id = ${pursuit.id} AND step = ${pursuit.current_step} AND state = 'ready' ORDER BY id DESC LIMIT 1`;
+    if (waiting && !needsOwner(waiting, input.mode)) {
+      return { ok: true, notice: `${label}. The worker approves ${stepInfo(waiting.step)?.label ?? waiting.step} and goes on, within about 20 seconds.` };
+    }
+    return { ok: true, notice: `${label}. ${modeStops(input.mode)}.` };
+  });
 }
 
 /**

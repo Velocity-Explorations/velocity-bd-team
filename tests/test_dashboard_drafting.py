@@ -80,7 +80,7 @@ def test_start_the_draft_opens_for_its_call_and_cancel_hands_focus_back(page: An
     page.wait_for_timeout(1500)   # a stored suggestion, if any, fills the dialog in
     if "Filled in from Claude's suggestion" not in dialog.inner_text():
         assert dialog.locator("select[name=format]").input_value() == format_
-        assert dialog.locator("input[name=approval_mode][value=every_step]").is_checked()
+        assert dialog.locator("input[name=mode][value=manual]").is_checked()
     assert dialog.locator("input[name=call_id]").input_value() == call_id
     assert f"02 Submissions/{date.today().isoformat()}_" in dialog.locator(".draft-folder").inner_text()
     start = dialog.get_by_role("button", name="Start the draft")

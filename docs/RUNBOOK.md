@@ -55,7 +55,7 @@ The proposal workspace can post to Slack too (PW18), in two scheduled jobs that 
 pipeline's lock:
 - **Every 5 minutes** (`run.py --workspace-slack`, task "velocity-bd-team workspace slack"): a card
   for any pursued call that has none, so its notices have a thread; then each step newly ready for
-  its owner, in the call's thread. Steps the worker approves itself (key gates only) are not posted.
+  its owner, in the call's thread. Steps the worker goes on from by itself (Semi-Auto and Auto) are not posted.
 - **At 08:00** (`run.py --workspace-morning`, task "velocity-bd-team workspace morning"): each step
   past its target date (worked back from the internal submit-by date) in its call's thread, then one
   message per owner listing what waits on them: steps ready, failed (Retry) or past the budget.

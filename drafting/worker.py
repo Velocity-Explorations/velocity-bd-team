@@ -8,15 +8,16 @@ It holds data/drafting/worker.lock while it runs, never data/pipeline.lock, so i
 Sunday's scan, and a second worker finds the lock and leaves. It beats in the `workers` table on
 every poll, and every 30 seconds while a step runs: that beat is how the dashboard knows drafting is
 set up (P8). At start it fails any step a stopped worker left working, so the owner can Retry it
-(PW15).
+(PW15); in Semi-Auto and Auto it retries that step itself, once.
 
 Each step runs only while its pursuit is under its spending cap; otherwise it waits as "budget
 reached" (PW19). The step's work (drafting/qualify.py, drafting/write.py) asks the model through a
 meter that adds each call's cost (drafting/costs.py) to the step and stops the step once spending
 crosses the cap. Before each call, and every 30 seconds during one, the worker checks that the
 pursuit is still being worked and stops the step when the owner closed it. The work is saved ready,
-or failed with the reason; with key gates only, the worker approves it (accepting the reviewers'
-changes at Reviews) and queues the next step (PW5). With no step waiting it runs the oldest job,
+or failed with the reason. Before it takes a step, the worker approves each one that waits where its
+draft's mode, Semi-Auto or Auto, does not stop (PRO-969): as the owner's click would, with the Writer's
+angle, the brief's conditions and the reviewers' changes. With no step waiting it runs the oldest job,
 such as Check again on the AI slop check (PW22) or a refresh of the Proposal Library's index. Files are written
 under data/drafting/pursuits/pursuit-<id>/, and once Drive is set up (docs/RUNBOOK.md) each step's Word files also go
 to the pursuit's folder in the Proposal Library, its 02_working/, made the first time a step runs (phase 6b). Drive
@@ -59,6 +60,7 @@ WATCH_S = 30
 BUDGET_REACHED = "budget reached"
 LEFT_WORKING = "The worker stopped while it worked on this step. Retry runs it again."
 RUNNERS: dict[str, Callable[[StepContext], StepResult]] = {**qualify.RUNNERS, **write.RUNNERS}
+DIRECTION_CHARS = 2000   # what the workspace's direction box holds
 REFRESH_S = 15 * 60   # how often the idle worker refreshes the Proposal Library's index
 _refreshed_at: list[float] = []
 
@@ -228,11 +230,11 @@ class Progress:
 
 
 def _previous(step: Mapping[str, Any]) -> dict[str, Any] | None:
-    """The attempt before this one at the same step, whose work Ask for changes is about."""
-    if int(step["attempt"]) <= 1:
-        return None
-    return next((s for s in lq.pursuit_steps(step["pursuit_id"])
-                 if s["step"] == step["step"] and int(s["attempt"]) == int(step["attempt"]) - 1), None)
+    """The last attempt at the same step that saved its work, which is what Ask for changes is about. An attempt cut off
+    or failed in between saved none."""
+    earlier = [s for s in lq.pursuit_steps(step["pursuit_id"])
+               if s["step"] == step["step"] and int(s["attempt"]) < int(step["attempt"]) and s["content"]]
+    return max(earlier, key=lambda s: int(s["attempt"]), default=None)
 
 
 def _undashed(value: Any) -> Any:
@@ -501,11 +503,26 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
         log.info("Step %s finished after its pursuit was closed; stopped", step["id"])
         return
     log.info("Step %s ready, $%.4f", step["id"], meter.cost)
-    if not lq.needs_owner(step["step"], pursuit["approval_mode"]):
+
+
+def go_on() -> int:
+    """Approve each step that waits where its draft's mode does not stop (PRO-969), recording what the owner's click
+    would: the Writer's angle as the direction when the owner gave none (PW8), the brief's recommendation and its
+    conditions (PW10), and the reviewers' changes accepted (PW12). How many it approved."""
+    approved = 0
+    for step in lq.steps_to_go_on():
+        by, content = lq.auto_approver(lq.draft_mode(step)), lq.step_content(step)
+        given: dict[str, Any] = {}
+        if step["step"] == "alignment" and not (step["direction"] or "").strip():
+            given["direction"] = str(content.get("angle") or "")[:DIRECTION_CHARS]
+        if step["step"] == "go_no_go":
+            given = {"decision": content["recommendation"], "conditions": [str(c) for c in content.get("conditions") or []]}
         if step["step"] == "reviews":
-            # With key gates only the owner chose not to decide each step, so the reviewers' changes are accepted.
-            lq.accept_open_changes(step["id"], lq.AUTO_APPROVER)
-        lq.approve_step(step["id"], lq.AUTO_APPROVER)
+            lq.accept_open_changes(step["id"], by)
+        if lq.approve_step(step["id"], by, expected_updated_at=step["updated_at"], **given) is not None:
+            log.info("Step %s approved by the %s", step["id"], by)
+            approved += 1
+    return approved
 
 
 def run_job(job: dict[str, Any]) -> None:
@@ -547,7 +564,9 @@ def run_job(job: dict[str, Any]) -> None:
 
 
 def work_once(generate: Callable[..., str] | None = None, model: str | None = None, today: date | None = None) -> bool:
-    """Claim the oldest queued step and run it; with no step waiting, the oldest job. False when nothing is waiting."""
+    """Go on from the steps no mode stops at, then claim the oldest queued step and run it; with no step waiting, the
+    oldest job. False when nothing is waiting."""
+    go_on()
     step = lq.claim_next_step()
     if step is None:
         job = lq.claim_next_job()
@@ -571,11 +590,18 @@ def work_once(generate: Callable[..., str] | None = None, model: str | None = No
 # ------------------------------------------------------------------------------ serving
 
 def recover() -> int:
-    """Fail every step a stopped worker left working, with Retry for the owner. Only one worker runs, so a
-    working step at start has nobody working on it."""
+    """Fail every step a stopped worker left working, with what it had spent and Retry for the owner. Only one worker
+    runs, so a working step at start has nobody working on it. In Semi-Auto and Auto nobody is waiting to press Retry,
+    so the worker queues the step again itself, once (PRO-969): a step cut off twice in a row waits for the owner."""
     left = lq.steps_in_state("working")
     for step in left:
-        lq.fail_step(step["id"], LEFT_WORKING)
+        lq.fail_step(step["id"], LEFT_WORKING, float(step["spent_usd"] or 0))
+        pursuit = lq.get_pursuit(step["pursuit_id"])
+        mode = lq.draft_mode(pursuit) if pursuit else "manual"
+        before = next((s for s in lq.pursuit_steps(step["pursuit_id"])
+                       if s["step"] == step["step"] and int(s["attempt"]) == int(step["attempt"]) - 1), None)
+        if mode != "manual" and not (before and before["error"] == LEFT_WORKING):
+            lq.retry_step(step["id"], lq.auto_approver(mode))
     return len(left)
 
 

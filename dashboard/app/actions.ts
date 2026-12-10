@@ -11,6 +11,7 @@ import { readListingChoice } from "@/lib/listing";
 import { isRating, sectionOfKey } from "@/lib/fitratings";
 import { FIT_NOTE_MAX, isFitChoice } from "@/lib/fitreview";
 import { isoNow, zonedToIso } from "@/lib/format";
+import { toMode } from "@/lib/modes";
 import { safeFrom, SIGNED_IN_COOKIE } from "@/lib/signin";
 import { timeZone } from "@/lib/me";
 import { aliasesFor } from "@/lib/people";
@@ -45,6 +46,7 @@ import {
   saveProfile,
   setCollaborators,
   setDirection,
+  setMode,
   startPursuit,
   tagOptions,
   tickChecklist,
@@ -470,7 +472,7 @@ export async function startDraftAction(formData: FormData): Promise<void> {
       callId,
       owner: viewer,
       format: FORMATS.includes(asked) ? asked : FORMATS[0],
-      approvalMode: formData.get("approval_mode") === "key_gates" ? "key_gates" : "every_step",
+      mode: toMode(formData.get("mode")) ?? "manual",
       direction: String(formData.get("direction") ?? "").slice(0, MAX_NOTE_CHARS),
       collaborators: [...new Set(formData.getAll("with").map(String))].filter((name) => names.includes(name) && name !== viewer),
       buildsOn: [...new Set(formData.getAll("builds_on").map(String))].filter(Boolean).slice(0, 20),
@@ -607,6 +609,14 @@ export async function approveStepAction(formData: FormData): Promise<void> {
     if (!direction) backTo(back, "error", "Write the new direction first, or keep yours.");
   }
   await workspaceWrite(back, () => approveStep({ stepId, by: viewer, expected, decision, note, conditions, direction }));
+}
+
+/** How far the draft runs before it stops for its owner (PRO-969): Manual, Semi-Auto or Auto, at any step. */
+export async function setModeAction(formData: FormData): Promise<void> {
+  const { viewer, back, pursuit } = await workspaceActor(formData, "decide");
+  const mode = toMode(formData.get("mode"));
+  if (!mode) backTo(back, "error", "Choose Manual, Semi-Auto or Auto.");
+  await workspaceWrite(back, () => setMode({ pursuitId: pursuit.id, by: viewer, mode }));
 }
 
 /** The Outline's last chance to change the direction (PW11), until it is approved. */

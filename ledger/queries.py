@@ -727,17 +727,20 @@ STEP_LABELS = {
     "draft": "First draft", "compliance": "Compliance check", "reviews": "Reviews", "final": "Final checks",
     "submit": "Submit",
 }
-KEY_GATES = ("go_no_go", "outline", "submit")     # the owner decides these even with key gates only (PW5)
 NO_GO_STEPS = STEPS[:5]                            # Stop here, no-go: steps 1 to 4 and the gate (PW4, PW10)
-APPROVAL_MODES = ("every_step", "key_gates")
+# How far a draft runs before it stops for its owner (PRO-969): manual after every step; semi_auto after each color
+# team's review and at the two gates; auto at Submit, and where the work says not to bid.
+MODES = ("manual", "semi_auto", "auto")
+MODE_LABELS = {"manual": "Manual", "semi_auto": "Semi-Auto", "auto": "Auto"}
+COLOR_TEAM_STEPS = ("alignment", "outline", "reviews", "final")   # each ends with a color team: Blue; Pink; Red and Gold; White glove
+SEMI_AUTO_STOPS = (*COLOR_TEAM_STEPS, "go_no_go", "submit")
 DEFAULT_BUDGET_USD = 200.0
 WORKER = "worker"
-AUTO_APPROVER = "worker (key gates only)"
 EVENT_KINDS = (
     "started", "step_saved", "approved", "auto_approved", "go", "go_with_conditions", "changes_asked", "retried",
     "failed", "blocked", "stopped", "no_go", "closed", "material", "collaborators", "builds_on", "direction",
     "checklist", "budget", "submitted", "result", "result_date", "check_again", "no_news", "slack_ready", "slack_behind",
-    "drive", "folder_moved", "filed", "outcome_filed", "stage", "blocker",
+    "drive", "folder_moved", "filed", "outcome_filed", "stage", "blocker", "mode",
 )
 # Shaun's round (PRO-891): a draft's review stage follows the seven gates of Shaun's color team white paper, in order.
 REVIEW_STAGES = ("blue", "black_hat", "pink", "red", "green", "gold", "white_glove")
@@ -760,9 +763,38 @@ def next_step(step: str) -> str | None:
     return STEPS[at + 1] if at + 1 < len(STEPS) else None
 
 
-def needs_owner(step: str, approval_mode: str) -> bool:
-    """Whether the owner approves this step, or the worker may (key gates only, PW5)."""
-    return approval_mode == "every_step" or step in KEY_GATES
+def draft_mode(pursuit: Mapping[str, Any]) -> str:
+    """The draft's mode (PRO-969). One started before migration 025 has none, and keeps what its approval setting meant."""
+    return pursuit.get("mode") or ("semi_auto" if pursuit.get("approval_mode") == "key_gates" else "manual")
+
+
+def auto_approver(mode: str) -> str:
+    """Who decided a step the worker went on from by itself, as the history says it."""
+    return f"{WORKER} ({MODE_LABELS[mode]})"
+
+
+def step_content(step: Mapping[str, Any]) -> dict[str, Any]:
+    """What a step saved for its card, or nothing when it saved none that can be read."""
+    try:
+        found = json.loads(step.get("content") or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def needs_owner(step: Mapping[str, Any], mode: str) -> bool:
+    """Whether this step waits for the owner in this mode, or the worker goes on by itself (PRO-969, David, 10 Dec
+    2026). Submit always waits. Auto also waits where the work says not to bid: a brief that does not recommend Go, one
+    nobody could read, or a Gold team that says no-bid."""
+    name = step["step"]
+    if mode == "manual" or name == "submit":
+        return True
+    if mode == "semi_auto":
+        return name in SEMI_AUTO_STOPS
+    if name == "go_no_go":
+        return step_content(step).get("recommendation") not in ("go", "go_with_conditions")
+    gold = step_content(step).get("gold_team") if name == "reviews" else None
+    return isinstance(gold, dict) and gold.get("recommendation") == "no_bid"
 
 
 def _label(step: Mapping[str, Any]) -> str:
@@ -815,7 +847,7 @@ def start_pursuit(
     owner: str,
     *,
     format: str | None = None,
-    approval_mode: str = "every_step",
+    mode: str = "manual",
     direction: str | None = None,
     collaborators: Sequence[str] = (),
     builds_on: Sequence[Mapping[str, Any]] = (),
@@ -824,8 +856,8 @@ def start_pursuit(
     """Start the draft (P6): the pursuit, its Discovery step queued for the worker, and the first line of
     its history. Refused, with the reason, for an unknown call, an umbrella or an announcement (PRO-922),
     a call marked Not relevant, or a call that already has a draft. Returns the pursuit's id."""
-    if approval_mode not in APPROVAL_MODES:
-        raise ValueError(f"unknown approval mode: {approval_mode}")
+    if mode not in MODES:
+        raise ValueError(f"unknown mode: {mode}")
     now = now_iso()
     with tx() as conn:
         call = one(q(conn, "SELECT human_status, listing FROM calls WHERE id = ?", (call_id,)))
@@ -838,16 +870,15 @@ def start_pursuit(
         held = one(q(conn, "SELECT owner, created_at FROM pursuits WHERE call_id = ?", (call_id,)))
         if held is not None:
             raise PursuitRefused(f"This call already has a draft, started by {held['owner']} on {held['created_at'][:10]}.")
-        cur = q(conn, "INSERT INTO pursuits (call_id, owner, collaborators, format, approval_mode, direction, builds_on, "
+        cur = q(conn, "INSERT INTO pursuits (call_id, owner, collaborators, format, mode, direction, builds_on, "
                       "current_step, state, budget_usd, created_at, updated_at) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'working', ?, ?, ?) RETURNING id",
-                (call_id, owner, _jsonify(list(collaborators)) if collaborators else None, format, approval_mode,
+                (call_id, owner, _jsonify(list(collaborators)) if collaborators else None, format, mode,
                  direction or None, _jsonify([dict(b) for b in builds_on]) if builds_on else None, STEPS[0],
                  budget_usd, now, now))
         pursuit_id = int(cur.fetchone()[0])
         step_id = _queue_step(conn, pursuit_id, STEPS[0], owner, None, now)
-        mode = "every step approved" if approval_mode == "every_step" else "key gates only"
-        _event(conn, pursuit_id, owner, "started", f"Started the draft: {format or 'format not set'}, {mode}", step_id, now)
+        _event(conn, pursuit_id, owner, "started", f"Started the draft: {format or 'format not set'}, {MODE_LABELS[mode]}", step_id, now)
         return pursuit_id
 
 
@@ -1007,10 +1038,12 @@ def _decide(conn: Any, step_id: int, state: str, decision: str, by: str, note: s
 
 
 def approve_step(step_id: int, by: str, *, decision: str | None = None, note: str | None = None,
-                 expected_updated_at: str | None = None) -> int | None:
+                 expected_updated_at: str | None = None, direction: str | None = None,
+                 conditions: Sequence[str] = ()) -> int | None:
     """Approve and continue: ready -> approved, and the next step queued. At the gate the decision is go
-    or go_with_conditions (PW10); by AUTO_APPROVER is the worker approving with key gates only (PW5).
-    Returns the next step's id, or None when the step was not waiting for this decision."""
+    or go_with_conditions (PW10), and each condition joins the checklist; at Alignment the direction given is
+    carried forward (PW8). By auto_approver is the worker going on in the draft's mode (PRO-969). The dashboard's
+    approveStep writes the same. Returns the next step's id, or None when the step was not waiting for this decision."""
     now = now_iso()
     with tx() as conn:
         step = one(q(conn, "SELECT * FROM pursuit_steps WHERE id = ?", (step_id,)))
@@ -1018,17 +1051,63 @@ def approve_step(step_id: int, by: str, *, decision: str | None = None, note: st
             return None
         chosen = _decision_for(step["step"], decision)
         following = next_step(step["step"])
-        if following is None or not _decide(conn, step_id, "approved", chosen, by, note, expected_updated_at, now):
+        wanted = [c.strip() for c in conditions if c.strip()] if chosen == "go_with_conditions" else []
+        if following is None or not _decide(conn, step_id, "approved", chosen, by, note or "\n".join(wanted) or None,
+                                            expected_updated_at, now):
             return None
-        queued = _queue_step(conn, step["pursuit_id"], following, by, None, now)
-        if by == AUTO_APPROVER:
-            kind, text = "auto_approved", f"{_label(step)} approved automatically (key gates only)"
+        pursuit_id = step["pursuit_id"]
+        if direction and direction.strip() and step["step"] == "alignment":
+            q(conn, "UPDATE pursuits SET direction = ?, updated_at = ? WHERE id = ?", (direction.strip(), now, pursuit_id))
+            _event(conn, pursuit_id, by, "direction", f"Direction: {direction.strip()}", step_id, now)
+        queued = _queue_step(conn, pursuit_id, following, by, None, now)
+        _add_conditions(conn, pursuit_id, wanted, now)
+        mode = next((label for key, label in MODE_LABELS.items() if by == auto_approver(key)), None)
+        if mode and chosen == "approved":
+            kind, text = "auto_approved", f"{_label(step)} approved automatically ({mode})"
         elif chosen == "approved":
             kind, text = "approved", _with_note(f"{_label(step)} approved", note)
         else:
-            kind, text = chosen, _with_note("Go" if chosen == "go" else "Go with conditions", note)
-        _event(conn, step["pursuit_id"], by, kind, text, step_id, now)
+            said = "Go" if chosen == "go" else "Go with conditions"
+            kind, text = chosen, f"{said}, as the brief recommends ({mode})" if mode else _with_note(said, note)
+        _event(conn, pursuit_id, by, kind, text, step_id, now)
         return queued
+
+
+def _add_conditions(conn: Any, pursuit_id: int, conditions: Sequence[str], now: str) -> None:
+    """The conditions of a Go, each a checklist item the owner owns (PW10), after the items already there."""
+    if not conditions:
+        return
+    owner = one(q(conn, "SELECT owner FROM pursuits WHERE id = ?", (pursuit_id,)))["owner"]
+    last = one(q(conn, "SELECT MAX(position) AS n FROM checklist_items WHERE pursuit_id = ?", (pursuit_id,)))["n"]
+    for position, text in enumerate(conditions, start=0 if last is None else int(last) + 1):
+        q(conn, "INSERT INTO checklist_items (pursuit_id, part, position, text, source, owner, due_date, origin, done, "
+                "created_at, updated_at) VALUES (?, 'inputs', ?, ?, 'Go with conditions', ?, NULL, 'condition', 0, ?, ?)",
+          (pursuit_id, position, text, owner, now, now))
+
+
+def set_mode(pursuit_id: int, mode: str, by: str) -> bool:
+    """Change a working draft's mode (PRO-969), with a line in its history. False when the draft is no longer worked or
+    is in that mode already. A step already waiting that the new mode does not stop at goes on at the worker's next look."""
+    if mode not in MODES:
+        raise ValueError(f"unknown mode: {mode}")
+    now = now_iso()
+    with tx() as conn:
+        pursuit = one(q(conn, "SELECT * FROM pursuits WHERE id = ? AND state = 'working'", (pursuit_id,)))
+        if pursuit is None or draft_mode(pursuit) == mode:
+            return False
+        q(conn, "UPDATE pursuits SET mode = ?, updated_at = ? WHERE id = ?", (mode, now, pursuit_id))
+        _event(conn, pursuit_id, by, "mode", f"Mode: {MODE_LABELS[mode]}, was {MODE_LABELS[draft_mode(pursuit)]}", None, now)
+        return True
+
+
+def steps_to_go_on() -> list[dict[str, Any]]:
+    """Steps waiting in a draft whose mode does not stop at them, each with its draft's mode and direction: the worker
+    approves these before it takes a step, so a switch of mode works while a step runs or waits."""
+    with tx() as conn:
+        waiting = rows(q(conn, "SELECT s.*, p.mode, p.approval_mode, p.direction FROM pursuit_steps s "
+                               "JOIN pursuits p ON p.id = s.pursuit_id WHERE s.state = 'ready' AND p.state = 'working' "
+                               "AND s.step = p.current_step ORDER BY s.id"))
+    return [step for step in waiting if not needs_owner(step, draft_mode(step))]
 
 
 def ask_changes(step_id: int, by: str, note: str, *, expected_updated_at: str | None = None) -> int | None:
@@ -1048,8 +1127,8 @@ def ask_changes(step_id: int, by: str, note: str, *, expected_updated_at: str | 
 
 
 def retry_step(step_id: int, by: str) -> int | None:
-    """Retry a failed or blocked attempt (PW15, PW19) as a new one; the old attempt keeps its error.
-    Returns the new attempt's id, or None when it was retried already or is not failed or blocked."""
+    """Retry a failed or blocked attempt (PW15, PW19) as a new one; the old attempt keeps its error. A redo keeps the
+    note it was asked for. Returns the new attempt's id, or None when it was retried already or is not failed or blocked."""
     now = now_iso()
     with tx() as conn:
         cur = q(conn, f"UPDATE pursuit_steps SET decision = 'retried', decided_by = ?, decided_at = ?, updated_at = ? "
@@ -1059,7 +1138,7 @@ def retry_step(step_id: int, by: str) -> int | None:
             return None
         step = one(q(conn, "SELECT * FROM pursuit_steps WHERE id = ?", (step_id,)))
         assert step is not None
-        redo = _queue_step(conn, step["pursuit_id"], step["step"], by, None, now)
+        redo = _queue_step(conn, step["pursuit_id"], step["step"], by, step["request_note"], now)
         _event(conn, step["pursuit_id"], by, "retried", f"Retried {STEP_LABELS.get(step['step'], step['step'])}", redo, now)
         return redo
 
@@ -1480,7 +1559,7 @@ def decide_change(change_id: int, by: str, decision: str, edited_text: str | Non
 
 
 def accept_open_changes(step_id: int, by: str) -> int:
-    """With key gates only, the worker accepts every change still proposed before it approves the step (PW5)."""
+    """In Auto, the worker accepts every change still proposed before it goes on from Reviews (PRO-969)."""
     with tx() as conn:
         cur = q(conn, "UPDATE step_changes SET state = 'accepted', decided_by = ?, decided_at = ? WHERE step_id = ? AND state = 'proposed'",
                 (by, now_iso(), step_id))
@@ -1547,7 +1626,7 @@ def lessons(limit: int = 8) -> list[dict[str, Any]]:
 
 # ------------------------------------------------------------------- workspace notices in Slack (PW18, phase 10)
 
-_NOTICE_COLUMNS = ("s.*, p.owner, p.approval_mode, p.call_id, p.target_dates, c.title, c.slack_channel, c.slack_ts "
+_NOTICE_COLUMNS = ("s.*, p.owner, p.mode, p.approval_mode, p.call_id, p.target_dates, c.title, c.slack_channel, c.slack_ts "
                    "FROM pursuit_steps s JOIN pursuits p ON p.id = s.pursuit_id JOIN calls c ON c.id = p.call_id")
 _LATEST = "s.id = (SELECT MAX(x.id) FROM pursuit_steps x WHERE x.pursuit_id = s.pursuit_id AND x.step = s.step)"
 

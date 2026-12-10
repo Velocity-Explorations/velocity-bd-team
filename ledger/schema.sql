@@ -535,3 +535,8 @@ ALTER TABLE pursuit_steps ADD COLUMN phase_count INTEGER;
 ALTER TABLE pursuit_steps ADD COLUMN phase_at TEXT;
 ALTER TABLE pursuit_steps ADD COLUMN spent_usd REAL;
 ALTER TABLE pursuit_steps ADD COLUMN phases TEXT;
+
+-- 025_draft_mode: how far a draft runs before it stops for its owner; NULL on a draft started before it, which keeps what
+-- its approval_mode meant.
+
+ALTER TABLE pursuits ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('manual', 'semi_auto', 'auto'));

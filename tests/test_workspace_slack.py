@@ -87,11 +87,14 @@ def test_a_pursued_call_without_a_card_gets_one_and_the_notice_goes_in_its_threa
 
 
 def test_steps_the_worker_approves_itself_are_not_announced(ledger_db: str) -> None:
-    pursuit_id = pursuit("sam-3", approval_mode="key_gates")
-    lq.approve_step(ready(pursuit_id, "discovery")["id"], lq.AUTO_APPROVER)
+    pursuit_id = pursuit("sam-3", mode="semi_auto")
+    lq.approve_step(ready(pursuit_id, "discovery")["id"], lq.auto_approver("semi_auto"))
     ready(pursuit_id, "summary")   # the worker approves it on its next pass
     slack = FakeSlack()
     assert workspace.announce(slack) == {"cards": 0, "ready": 0}
+    lq.approve_step(lq.latest_steps(pursuit_id)["summary"]["id"], lq.auto_approver("semi_auto"))
+    ready(pursuit_id, "alignment")                                 # the Blue team has finished: the owner's turn
+    assert workspace.announce(slack) == {"cards": 0, "ready": 1}
 
 
 def test_the_morning_posts_behind_target_once_and_a_digest_per_owner_once_a_day(ledger_db: str) -> None:

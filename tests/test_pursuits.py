@@ -35,13 +35,13 @@ def _kinds(pursuit_id: int) -> list[str]:
 # ------------------------------------------------------------------------------ starting
 
 def test_start_the_draft_queues_discovery_and_records_who_started_it(ledger_db: str) -> None:
-    pursuit_id = _started(format="white paper", approval_mode="key_gates", direction="Lead with Echo C2",
+    pursuit_id = _started(format="white paper", mode="semi_auto", direction="Lead with Echo C2",
                           collaborators=["Shaun Jones"], builds_on=[{"id": "d1", "name": "C2 prototype"}])
     pursuit = lq.get_pursuit(pursuit_id)
     assert pursuit is not None
     assert (pursuit["call_id"], pursuit["owner"], pursuit["state"], pursuit["current_step"]) == ("sam-1", "David Wood", "working",
                                                                                                     "discovery")
-    assert (pursuit["format"], pursuit["approval_mode"], pursuit["direction"]) == ("white paper", "key_gates", "Lead with Echo C2")
+    assert (pursuit["format"], pursuit["mode"], pursuit["direction"]) == ("white paper", "semi_auto", "Lead with Echo C2")
     assert json.loads(pursuit["collaborators"]) == ["Shaun Jones"]
     assert json.loads(pursuit["builds_on"]) == [{"id": "d1", "name": "C2 prototype"}]
     assert (pursuit["cost_usd"], pursuit["budget_usd"]) == (0, 200)
@@ -50,13 +50,12 @@ def test_start_the_draft_queues_discovery_and_records_who_started_it(ledger_db: 
     [step] = lq.pursuit_steps(pursuit_id)
     assert (step["step"], step["attempt"], step["state"], step["requested_by"]) == ("discovery", 1, "queued", "David Wood")
     [event] = lq.pursuit_events(pursuit_id)
-    assert (event["who"], event["kind"]) == ("David Wood", "started")
+    assert (event["who"], event["kind"], event["text"]) == ("David Wood", "started", "Started the draft: white paper, Semi-Auto")
 
 
-def test_the_defaults_are_every_step_and_a_200_dollar_cap(ledger_db: str) -> None:
+def test_the_defaults_are_manual_and_a_200_dollar_cap(ledger_db: str) -> None:
     pursuit = lq.get_pursuit(_started())
-    assert (pursuit["approval_mode"], pursuit["budget_usd"], pursuit["collaborators"], pursuit["builds_on"]) == (
-        "every_step", 200, None, None)
+    assert (pursuit["mode"], pursuit["budget_usd"], pursuit["collaborators"], pursuit["builds_on"]) == ("manual", 200, None, None)
 
 
 def test_a_call_is_pursued_once(ledger_db: str) -> None:
@@ -72,8 +71,8 @@ def test_a_call_marked_not_relevant_or_unknown_is_refused(ledger_db: str) -> Non
         lq.start_pursuit("sam-2", "David Wood")
     with pytest.raises(lq.PursuitRefused, match="No call"):
         lq.start_pursuit("sam-404", "David Wood")
-    with pytest.raises(ValueError, match="approval mode"):
-        lq.start_pursuit(_call("sam-3"), "David Wood", approval_mode="sometimes")
+    with pytest.raises(ValueError, match="unknown mode"):
+        lq.start_pursuit(_call("sam-3"), "David Wood", mode="sometimes")
     assert lq.list_pursuits() == []
 
 
@@ -226,14 +225,98 @@ def test_the_gate_takes_go_or_go_with_conditions(ledger_db: str) -> None:
     assert _kinds(pursuit_id)[-1] == "go_with_conditions"
 
 
-def test_the_worker_approves_steps_itself_with_key_gates_only(ledger_db: str) -> None:
-    pursuit_id = _started(approval_mode="key_gates")
-    step = _ready(pursuit_id)
-    assert not lq.needs_owner("discovery", "key_gates") and lq.needs_owner("discovery", "every_step")
-    assert all(lq.needs_owner(gate, "key_gates") for gate in ("go_no_go", "outline", "submit"))
-    lq.approve_step(step["id"], lq.AUTO_APPROVER)
-    assert lq.get_step(step["id"])["decided_by"] == "worker (key gates only)"
-    assert _kinds(pursuit_id)[-1] == "auto_approved"
+GATE_STEPS = {"manual": set(lq.STEPS), "auto": {"submit"},
+              "semi_auto": {"alignment", "go_no_go", "outline", "reviews", "final", "submit"}}
+
+
+@pytest.mark.parametrize("mode", lq.MODES)
+def test_each_mode_stops_where_david_said(mode: str) -> None:
+    """PRO-969 (David, 10 Dec 2026): Manual after every step; Semi-Auto after each color team review (Blue at Alignment,
+    Pink at the Outline, Red and Gold at Reviews, White glove at Final checks), at Go or no-go and at Submit; Auto only at
+    Submit when the brief says go."""
+    content = {"go_no_go": {"recommendation": "go"}, "reviews": {"gold_team": {"recommendation": "fix_first"}}}
+    stops = {step for step in lq.STEPS if lq.needs_owner({"step": step, "content": json.dumps(content.get(step, {}))}, mode)}
+    assert stops == GATE_STEPS[mode]
+
+
+@pytest.mark.parametrize(("step", "content", "waits"), [
+    ("go_no_go", {"recommendation": "go"}, False),
+    ("go_no_go", {"recommendation": "go_with_conditions"}, False),
+    ("go_no_go", {"recommendation": "no_go"}, True),
+    ("go_no_go", {"recommendation": None}, True),             # a brief nobody could read is the owner's to read
+    ("go_no_go", None, True),
+    ("reviews", {"gold_team": {"recommendation": "no_bid"}}, True),
+    ("reviews", {"gold_team": {"recommendation": "submit"}}, False),
+    ("reviews", {"gold_team": None}, False),
+])
+def test_auto_stops_when_the_work_says_not_to_bid(step: str, content: dict[str, object] | None, waits: bool) -> None:
+    saved = None if content is None else json.dumps(content)
+    assert lq.needs_owner({"step": step, "content": saved}, "auto") is waits
+
+
+def test_a_draft_from_before_the_modes_keeps_what_its_approval_setting_meant() -> None:
+    assert lq.draft_mode({"mode": None, "approval_mode": "every_step"}) == "manual"
+    assert lq.draft_mode({"mode": None, "approval_mode": "key_gates"}) == "semi_auto"
+    assert lq.draft_mode({"mode": "auto", "approval_mode": "key_gates"}) == "auto"
+
+
+def test_the_owner_changes_the_mode_at_any_step(ledger_db: str) -> None:
+    pursuit_id = _started()
+    _ready(pursuit_id)
+    assert lq.set_mode(pursuit_id, "auto", "David Wood") is True
+    assert lq.get_pursuit(pursuit_id)["mode"] == "auto"
+    assert [(e["who"], e["text"]) for e in lq.pursuit_events(pursuit_id) if e["kind"] == "mode"] == [
+        ("David Wood", "Mode: Auto, was Manual")]
+    assert lq.set_mode(pursuit_id, "auto", "David Wood") is False          # already there: nothing to record
+    with pytest.raises(ValueError, match="unknown mode"):
+        lq.set_mode(pursuit_id, "sometimes", "David Wood")
+    lq.close_pursuit(pursuit_id, "David Wood")
+    assert lq.set_mode(pursuit_id, "manual", "David Wood") is False        # only a draft being worked
+
+
+def test_the_worker_goes_on_only_from_the_steps_a_mode_does_not_stop_at(ledger_db: str) -> None:
+    _ready(_started())                                                    # a Manual draft waiting for its owner
+    _call("sam-2")
+    semi = lq.start_pursuit("sam-2", "David Wood", mode="semi_auto")
+    step = _ready(semi)
+    assert [s["id"] for s in lq.steps_to_go_on()] == [step["id"]]          # never the Manual draft's
+    assert lq.approve_step(step["id"], lq.auto_approver("semi_auto")) is not None
+    assert lq.get_step(step["id"])["decided_by"] == "worker (Semi-Auto)"
+    event = lq.pursuit_events(semi)[-1]
+    assert (event["kind"], event["text"]) == ("auto_approved", "Discovery approved automatically (Semi-Auto)")
+    assert lq.steps_to_go_on() == []
+
+
+def test_an_approval_carries_the_direction_and_the_conditions_as_the_owners_click_does(ledger_db: str) -> None:
+    pursuit_id = _started(mode="auto")
+    by = lq.auto_approver("auto")
+    for name in ("discovery", "summary"):
+        lq.approve_step(_ready(pursuit_id)["id"], by)
+    lq.approve_step(_ready(pursuit_id)["id"], by, direction="Lead with Echo-EDGE")          # Alignment
+    assert lq.get_pursuit(pursuit_id)["direction"] == "Lead with Echo-EDGE"
+    lq.approve_step(_ready(pursuit_id)["id"], by)                                           # Requirements and checklist
+    lq.save_checklist(pursuit_id, [{"part": "documents", "text": "White paper PDF"}], "requirements")
+    gate = _ready(pursuit_id)
+    lq.approve_step(gate["id"], by, decision="go_with_conditions", conditions=["Register by 11 Dec", " ", "Run the benchmark"])
+    assert (lq.get_step(gate["id"])["decision"], lq.get_step(gate["id"])["decision_note"]) == (
+        "go_with_conditions", "Register by 11 Dec\nRun the benchmark")
+    added = [c for c in lq.checklist(pursuit_id) if c["origin"] == "condition"]
+    assert [(c["text"], c["part"], c["source"], c["owner"], c["done"]) for c in added] == [
+        ("Register by 11 Dec", "inputs", "Go with conditions", "David Wood", 0),
+        ("Run the benchmark", "inputs", "Go with conditions", "David Wood", 0)]
+    assert [e["text"] for e in lq.pursuit_events(pursuit_id) if e["kind"] in ("direction", "go_with_conditions")] == [
+        "Direction: Lead with Echo-EDGE", "Go with conditions, as the brief recommends (Auto)"]
+
+
+def test_retry_keeps_the_note_of_the_redo_it_repeats(ledger_db: str) -> None:
+    """A redo cut off by a restart used to run again without what the owner had asked for."""
+    pursuit_id = _started()
+    first = _ready(pursuit_id)
+    redo = lq.ask_changes(first["id"], "David Wood", "Check the topic page")
+    lq.claim_next_step()
+    lq.fail_step(redo, "The worker stopped while it worked on this step. Retry runs it again.")
+    again = lq.retry_step(redo, "David Wood")
+    assert lq.get_step(again)["request_note"] == "Check the topic page"
 
 
 def test_submit_is_not_approved_like_a_step(ledger_db: str) -> None:
@@ -415,7 +498,7 @@ def test_a_reviewers_change_is_decided_once(ledger_db: str) -> None:
     assert [(r["reviewer"], r["state"], r["edited_text"], r["decided_by"]) for r in rows] == [
         ("evaluator_1", "accepted", None, "David Wood"), ("leadership", "edited", "b, better", "David Wood"),
         ("leadership", "proposed", None, None)]
-    assert lq.accept_open_changes(step["id"], lq.AUTO_APPROVER) == 1
+    assert lq.accept_open_changes(step["id"], lq.auto_approver("auto")) == 1
     assert [r["state"] for r in lq.step_changes(step["id"])] == ["accepted", "edited", "accepted"]
 
 

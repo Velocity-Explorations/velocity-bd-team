@@ -5,7 +5,7 @@ every component reads and writes these tables through `ledger/queries.py`, and t
 dashboard reads them directly. This document is complete enough to build against on its
 own.
 
-Current migration: `024_step_progress.sql`. The full current schema is in `ledger/schema.sql`.
+Current migration: `025_draft_mode.sql`. The full current schema is in `ledger/schema.sql`.
 
 ## Conventions
 
@@ -344,7 +344,7 @@ and its heartbeat in `workers`, not `runs`.
 | owner | TEXT, not null | the `DASHBOARD_USERS` name of the person who started it; only they approve and decide (PW17) | same |
 | collaborators | TEXT JSON | list of `DASHBOARD_USERS` names working with the owner (PW24), or NULL | Start the draft; People in the workspace header (the owner only) |
 | format | TEXT | what is being written, in words, for example `white paper`, `RFI response`, `SBIR or STTR technical volume` | Start the draft |
-| approval_mode | TEXT, not null, default `every_step` | `every_step`, or `key_gates`: the owner approves only Go or no-go, Outline and Submit (PW5) | same |
+| approval_mode | TEXT, not null, default `every_step` | read only on a draft started before migration 025, whose `mode` is NULL: `every_step` is Manual, `key_gates` is Semi-Auto. Nothing writes it now | Start the draft, before 10 Dec 2026 |
 | direction | TEXT | the owner's direction; after Alignment, the one that carries forward (PW8). Locked once the Outline is approved | Start the draft, Alignment |
 | builds_on | TEXT JSON | list of past work to build on, each `{"id": <drive_items.id>, "name": ...}`; locked once the Outline is approved (PW11) | Start the draft; the owner and the people working with them |
 | drive_folder_id | TEXT | the pursuit's folder on the shared drive, `02 Submissions/<YYYY-MM-DD_portal_short-title>/` | the worker, after Start |
@@ -367,6 +367,7 @@ and its heartbeat in `workers`, not `runs`.
 | submission_id | TEXT | the folder name the proposal was filed under, `YYYY-MM-DD_portal_short-title` with the day it went in: the Register row's `submission_id` and, after the next Register sync, `proposals.submission_id` | the worker, filing it after Mark submitted (phase 6b) |
 | review_stage | TEXT | NULL until set, then one of the seven gates of Shaun's color team white paper, in order: `blue`, `black_hat`, `pink`, `red`, `green`, `gold`, `white_glove` (spec RS1, migration 023, PRO-891). Submitted is the pursuit's `state`, not a stage | set by hand on a working pursuit (`set_review_stage`); the color team agents later |
 | blocker | TEXT | the next blocker in a few words, at most 300 characters, or NULL (RS1) | set by hand on a working pursuit (`set_blocker`) |
+| mode | TEXT | how far the draft runs before it stops for its owner (migration 025, PRO-969). `manual`: after every step. `semi_auto`: after each color team review (Alignment, Outline, Reviews, Final checks), at Go or no-go and at Submit. `auto`: at Submit, and where the work says not to bid (a brief that does not recommend Go, or a Gold team that says no-bid). NULL on a draft started before the migration: read with `draft_mode` | Start the draft; the owner, from the workspace's Progress panel (`set_mode`) |
 | created_at | TEXT timestamp, not null | when the draft was started | Start the draft |
 | updated_at | TEXT timestamp, not null | touched by every write | every writer |
 
@@ -405,16 +406,16 @@ The steps, in order (PW3): `discovery` (Discovery), `summary` (Opportunity summa
 | step | TEXT, not null | one of the steps above | same |
 | attempt | INTEGER, not null, default 1 | 1, then one more for each redo or retry | same |
 | state | TEXT, not null, default `queued` | `queued`, `working`, `ready`, `approved`, `changes_asked`, `failed`, `blocked`, `stopped`, `skipped` | see the lifecycle below |
-| requested_by | TEXT, not null | who queued it: the person who started, approved, asked for changes or retried, or `worker (key gates only)` | same |
-| request_note | TEXT | what to change, on an attempt queued by Ask for changes; the worker puts it in its prompt | Ask for changes (`ask_changes`) |
+| requested_by | TEXT, not null | who queued it: the person who started, approved, asked for changes or retried, or `worker (Semi-Auto)` or `worker (Auto)` | same |
+| request_note | TEXT | what to change, on an attempt queued by Ask for changes, and on a retry of one; the worker puts it in its prompt | Ask for changes (`ask_changes`), Retry (`retry_step`) |
 | summary | TEXT | the key points shown on the step (PW4) | the worker (`finish_step`) |
 | files | TEXT JSON | list of the step's files, each with `name`, `local` (the Markdown's path under `data/drafting/pursuits/`) and `word` (its Word file's, PRO-579); once Drive is set up, also `drive_id` and `link`, the Word file in the pursuit's `02_working/` (phase 6b). A file Drive did not take has no `link` and stays on the PC | same |
 | content | TEXT JSON | what the step shows beyond its summary, per step. Every step: `document` (its Markdown) and `question` (the owner's question on the card, PW4). Discovery: `tasks` (as in `task_states`), `owner_fetch` (pages and files for the owner to fetch) and `result_expected` (`date`, `source`). Opportunity summary: `worth_it` (`yes`, `no`, `unsure`). Alignment: `verdict`, `angle`, `comparison`, `direction`, `points` (each `tag`: `fits`, `past work`, `depends`, `risk`, `needs` or `no clash`; `text`; `source`). Requirements and checklist: `checklist_items`, `submit_by`, `milestones`, `requirements` (`volumes`, `page_limit`, `evaluation`, `eligibility`, `keywords`, a line each), `format` (the Word files' `font`, `size` in points, `margins` in inches and line `spacing`) and `format_source` (`the call` or `plain defaults`). Go or no-go: `fit` (Strong, Moderate, Stretch or Poor fit), `fit_reason`, `win_themes`, `gaps` (each `gap` and `mitigation`), `effort`, `recommendation` (`go`, `go_with_conditions`, `no_go`), `recommendation_text`, `conditions`. Outline: `sections` (each `title`, `criteria`, `share`, `evidence`), `page_limit`, `unmapped_criteria`, `evidence`, `direction`. First draft: `words`, `placeholders` (by kind), `slop` (the AI slop check's verdict on Draft v1). Compliance check: `corrections`, `warnings`, `slop` (on Draft v2). Reviews: `passes` (each `pass`, `code` and `reviewer`, `status`, the evaluators' `ratings` (each `criterion`, `rating` in words, `strengths`, `weaknesses`; PW25), `changes` proposed, `dropped` (changes whose text was not in the draft), `points`), and `changes`, the total; the changes themselves are `step_changes` rows. Final checks: `verdict`, `ready`, `band`, `open_placeholders`, `person_writes`, `dashes_fixed`, `changes_applied` and `changes_missed` (the decided changes put into Draft v3, and those whose text no longer matched), `checks` (the seven checks of PW13 in order, each `check`, `ok` true, false or null when not run, `result` in words such as `passed`, `1 to fix`, `2 left`, `not ready` or `not run`, and `detail`) and `placeholders` (each open placeholder in the final version: `kind`, `text`, `line`, `section`). Submit gate: `checks` (each `check`, `ok` true, false or null when not known, `detail`), `files` (each `file` and its portal `slot`), `portal_steps`, `deadline`, `call_page` | same |
 | task_states | TEXT JSON | Discovery's tasks and their states (PW6): `call_page`, `attachments`, `parent_instructions`, `key_facts`, `past_work`, `clashes`, `record` and `summary`, each `working` while the step runs, then `done` or `for_owner` (it needs a page, a login or a file the worker cannot reach) | the worker, while it works (`set_task_states`) |
 | error | TEXT | why it failed, or what it waits for when blocked (`budget reached`), in words: the model's error, `The worker cannot run <step> yet.`, or `The worker stopped while it worked on this step. Retry runs it again.` for a step a stopped worker left working | the worker (`fail_step`, `block_step`) |
 | cost_usd | REAL, not null, default 0 | what this attempt cost, in US dollars | the worker |
-| decision | TEXT | `approved`, `go`, `go_with_conditions`, `changes_asked`, `no_go`, `retried`, `submitted` | the owner's actions; the worker with key gates only |
-| decided_by | TEXT | who decided: the owner, or `worker (key gates only)` (PW5) | same |
+| decision | TEXT | `approved`, `go`, `go_with_conditions`, `changes_asked`, `no_go`, `retried`, `submitted` | the owner's actions; the worker, in Semi-Auto and Auto |
+| decided_by | TEXT | who decided: the owner, or `worker (Semi-Auto)` or `worker (Auto)` where the draft's mode does not stop (PRO-969); `worker (key gates only)` before 10 Dec 2026 | same |
 | decided_at | TEXT timestamp | | same |
 | decision_note | TEXT | the note given with the decision: the change asked for, the no-go reason, the conditions | same |
 | notified_at | TEXT timestamp | when Slack said the step is ready, so it says so once (PW18) | the Slack job |
@@ -444,11 +445,14 @@ Lifecycle of a row:
   or `go_with_conditions`), asks for changes (`changes_asked`, with the note), or, on steps 1 to 4
   and the gate, chooses no-go (`stopped` with decision `no_go`, and the pursuit becomes `no_go`).
   Each is guarded on `state = 'ready'` and the pursuit being `working`, and on `updated_at` when the
-  form carried it (spec C8's pattern), so a stale form changes nothing. With key gates only, the
-  worker approves every step except `go_no_go`, `outline` and `submit`, as
-  `worker (key gates only)`.
+  form carried it (spec C8's pattern), so a stale form changes nothing. Before it
+  takes a step, the worker approves each `ready` row its draft's `mode` does not stop at
+  (`steps_to_go_on`), as `worker (Semi-Auto)` or `worker (Auto)`, recording what the owner's click
+  would: the Writer's angle as the direction when there is none, the brief's recommendation and
+  conditions, and the reviewers' changes accepted.
 - **Retry.** A `failed` or `blocked` row is retried once: its `decision` becomes `retried`
-  (guarded on `decision IS NULL`) and a new attempt is queued.
+  (guarded on `decision IS NULL`) and a new attempt is queued, with the note when it was a redo. In
+  Semi-Auto and Auto the worker retries a step its own restart cut off, once.
 - **Submit.** `submit` is not approved like a step: Mark submitted records it (decision
   `submitted`) and makes the pursuit `submitted`.
 - **Closing.** Closing a pursuit stops its `queued`, `ready` and `blocked` rows; a `working` row is
@@ -492,8 +496,8 @@ added. Added by `008_pursuits.sql`.
 | pursuit_id | INTEGER, not null | `pursuits.id` | the helpers in `ledger/queries.py`, the dashboard's actions, the worker |
 | step_id | INTEGER | the `pursuit_steps.id` the line is about, when there is one | same |
 | at | TEXT timestamp, not null | | same |
-| who | TEXT, not null | a person's name, `worker`, or `worker (key gates only)` | same |
-| kind | TEXT, not null | one of `EVENT_KINDS` in `ledger/queries.py`: `started`, `step_saved`, `approved`, `auto_approved`, `go`, `go_with_conditions`, `changes_asked`, `retried`, `failed`, `blocked`, `stopped`, `no_go`, `closed`, `material`, `collaborators`, `builds_on`, `direction`, `checklist`, `budget`, `submitted`, `result`, `result_date`, `check_again` (Check again, PW22), `no_news` (No news yet, P4), `slack_ready` and `slack_behind` (a step's notice posted to Slack, PW18; who is `slack`), `drive` (the worker made the pursuit's Drive folder), `folder_moved` (a no-go pursuit's folder moved to `02 Submissions/_no-go/`), `filed` (a submitted proposal filed in the Proposal Library), `outcome_filed` (its result filed with it), `stage` (the review stage set or cleared, RS1) and `blocker` (the next blocker set or cleared) | same |
+| who | TEXT, not null | a person's name, `worker`, `worker (Semi-Auto)` or `worker (Auto)` | same |
+| kind | TEXT, not null | one of `EVENT_KINDS` in `ledger/queries.py`: `started`, `step_saved`, `approved`, `auto_approved`, `go`, `go_with_conditions`, `changes_asked`, `retried`, `failed`, `blocked`, `stopped`, `no_go`, `closed`, `material`, `collaborators`, `builds_on`, `direction`, `checklist`, `budget`, `submitted`, `result`, `result_date`, `check_again` (Check again, PW22), `no_news` (No news yet, P4), `slack_ready` and `slack_behind` (a step's notice posted to Slack, PW18; who is `slack`), `drive` (the worker made the pursuit's Drive folder), `folder_moved` (a no-go pursuit's folder moved to `02 Submissions/_no-go/`), `filed` (a submitted proposal filed in the Proposal Library), `outcome_filed` (its result filed with it), `stage` (the review stage set or cleared, RS1) `blocker` (the next blocker set or cleared) and `mode` (the draft's mode changed, PRO-969) | same |
 | text | TEXT, not null | the line in words, for example `Discovery approved`, or the link someone added | same |
 
 Index: `(pursuit_id, id)`. Add material (PW4: a link or a note) writes a `material` row; the
@@ -814,7 +818,7 @@ done row for a call fills the dialog in for the person to change. One request wa
 | call_id | TEXT, not null | the call the draft would be for | the dashboard |
 | asked_by | TEXT, not null | who pressed Suggest | the dashboard |
 | state | TEXT, not null | `queued`, `working`, `done` or `failed` | the dashboard, then `run.py --assistant` |
-| suggestion | TEXT JSON | `{"format", "format_why", "approval_mode", "approval_why", "direction", "builds_on": [{"id", "why"}]}`; `builds_on` ids are `drive_items` ids, and anything not on the dialog's lists is left out | `run.py --assistant` |
+| suggestion | TEXT JSON | `{"format", "format_why", "mode", "mode_why", "direction", "builds_on": [{"id", "why"}]}`; `builds_on` ids are `drive_items` ids, and anything not on the dialog's lists is left out. Before 10 Dec 2026 the mode was `approval_mode` and `approval_why` | `run.py --assistant` |
 | note | TEXT | why there is no suggestion (the day's budget, Claude unreachable) | same |
 | model | TEXT | the model that answered, the Writer's (WRITER_MODEL) | same |
 | cost_usd | REAL | what it cost, counted in Ask Grok's daily budget (ASSISTANT_DAILY_USD) | same |

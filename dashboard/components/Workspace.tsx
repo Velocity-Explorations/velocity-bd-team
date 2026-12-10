@@ -4,6 +4,7 @@ import { addMaterialAction, approveStepAction, askChangesAction, checkAgainActio
 import { GateReviews } from "@/components/GateReview";
 import { Diamond } from "@/components/bits";
 import { HeaderActions, type HeaderAction } from "@/components/HeaderActions";
+import { ModeSwitch } from "@/components/ModeSwitch";
 import { Notice } from "@/components/Notice";
 import { PersonName } from "@/components/PersonName";
 import { PortalLogo } from "@/components/PortalLogo";
@@ -25,6 +26,7 @@ import {
   SummaryView,
 } from "@/components/StepScreens";
 import { formatDue, formatTime, isoNow, localDay, localInput } from "@/lib/format";
+import { decidedByWorker, draftMode, goesOnIn } from "@/lib/modes";
 import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
 import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag, nextStage, nextStageLabel } from "@/lib/stages";
@@ -145,7 +147,6 @@ export function WorkspacePanels({ call, pursuit, checklist, events, step, can, p
           <strong><PersonName by={pursuit.owner}>{label(pursuit.owner)}</PersonName></strong>, the owner
           {collaborators.length ? <>; working with <PersonList names={collaborators} label={label} /></> : "; nobody else is working on it yet"}.
         </p>
-        <p>User approval required: {pursuit.approval_mode === "key_gates" ? "key gates only" : "every step"}</p>
         <p className="hint">
           Only the owner approves steps and decides the gates. The people working with them add material and past work, and
           tick checklist items.
@@ -218,9 +219,9 @@ function clock(iso: string | null, tz: string): string {
   return iso ? `${shortDay(iso, tz)}, ${formatTime(iso, tz).slice(11, 16)}` : "";
 }
 
-/** Who decided a step, in words: the worker approves on its own with key gates only. */
+/** Who decided a step, in words: in Semi-Auto and Auto the worker goes on from some by itself (PRO-969). */
 function decider(who: string | null, label: Label): string {
-  return who === "worker (key gates only)" ? "the worker" : label(who ?? "");
+  return decidedByWorker(who) ? "the worker" : label(who ?? "");
 }
 
 /** Where the draft stands, beside Progress (WV6): the step's number, the gate it waits at, or how it ended. */
@@ -257,7 +258,7 @@ export function StepList({ latest, open, call, pursuit, checklist, can, label, t
   const opened = new Set([stepInfo(pursuit.current_step)?.stage, stepInfo(open)?.stage, ...live]);
   return (
     <nav className="ws-steps" aria-label="Progress and steps">
-      <StageTrack latest={latest} pursuit={pursuit} call={call} states={states} tags={tags} tz={tz} percent={percent} />
+      <StageTrack latest={latest} pursuit={pursuit} call={call} states={states} tags={tags} tz={tz} percent={percent} open={open} can={can} />
       {STAGES.map((stage) => {
         const date = stageDate(stage.name, { state: states[stage.name], latest, targets, due: call.due_date });
         const late = date?.word === "target" && localDay(date.date, tz) < today;
@@ -288,8 +289,9 @@ export function StepList({ latest, open, call, pursuit, checklist, can, label, t
 }
 
 /** The track (WV6): six stages, each its name, a bar that fills as its steps finish, and its color team gates as
- *  diamonds; Go or no-go is a white diamond, and Submit shows the deadline. */
-function StageTrack({ latest, pursuit, call, states, tags, tz, percent }: {
+ *  diamonds; Go or no-go is a white diamond, and Submit shows the deadline. Under it, how far the draft runs before it
+ *  stops for its owner (PRO-969). */
+function StageTrack({ latest, pursuit, call, states, tags, tz, percent, open, can }: {
   latest: Map<string, StepRow>;
   pursuit: PursuitRow;
   call: WorkspaceCall;
@@ -297,9 +299,13 @@ function StageTrack({ latest, pursuit, call, states, tags, tz, percent }: {
   tags: GateTag[];
   tz: string;
   percent: number | null;
+  open: string;
+  can: Can;
 }) {
   const gate = latest.get("go_no_go");
   const go = gate?.state === "approved";
+  const current = latest.get(pursuit.current_step);
+  const waiting = current?.state === "ready" ? { label: stepInfo(current.step)?.label ?? current.step, goesOn: goesOnIn(current) } : null;
   return (
     <div className="ws-progress">
       <div className="ws-progress-head">
@@ -339,6 +345,9 @@ function StageTrack({ latest, pursuit, call, states, tags, tz, percent }: {
           </li>
         ))}
       </ol>
+      {pursuit.state === "working" ? (
+        <ModeSwitch callId={call.id} step={open} mode={draftMode(pursuit)} waiting={waiting} canChange={can.decide} />
+      ) : null}
     </div>
   );
 }

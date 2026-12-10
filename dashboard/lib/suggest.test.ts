@@ -6,16 +6,18 @@ const FORMATS = ["White paper", "RFI response", "Full proposal"];
 
 test("a stored suggestion is read defensively, keeping only what the dialog offers", () => {
   const s = parseSuggestion(JSON.stringify({
-    format: "White paper", format_why: "It asks for white papers.", approval_mode: "key_gates", approval_why: "Familiar.",
+    format: "White paper", format_why: "It asks for white papers.", mode: "semi_auto", mode_why: "Familiar.",
     direction: "Lead with PP-01.", builds_on: [{ id: "fold-a", why: "Closest bid." }, { id: "gone", why: "x" }, { id: 4 }],
   }), FORMATS, new Set(["fold-a", "fold-b"]));
   assert.deepEqual(s, {
-    format: "White paper", formatWhy: "It asks for white papers.", approvalMode: "key_gates", approvalWhy: "Familiar.",
+    format: "White paper", formatWhy: "It asks for white papers.", mode: "semi_auto", modeWhy: "Familiar.",
     direction: "Lead with PP-01.", buildsOn: [{ id: "fold-a", why: "Closest bid." }],
   });
-  const odd = parseSuggestion('{"format":"Poem","approval_mode":"sometimes","builds_on":"no"}', FORMATS, new Set());
+  const odd = parseSuggestion('{"format":"Poem","mode":"sometimes","builds_on":"no"}', FORMATS, new Set());
   assert.equal(odd?.format, null);
-  assert.equal(odd?.approvalMode, null);
+  assert.equal(odd?.mode, null);
+  const kept = parseSuggestion('{"approval_mode":"key_gates","approval_why":"Familiar."}', FORMATS, new Set());   // from before the modes
+  assert.deepEqual([kept?.mode, kept?.modeWhy], ["semi_auto", "Familiar."]);
   assert.deepEqual(odd?.buildsOn, []);
   assert.equal(parseSuggestion("not json", FORMATS, new Set()), null);
   assert.equal(parseSuggestion(null, FORMATS, new Set()), null);

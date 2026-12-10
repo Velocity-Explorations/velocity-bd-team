@@ -1,5 +1,5 @@
 """The Writer's worker (PRO-577): its own lock, the heartbeat, claiming and running steps, what they cost
-against the pursuit's cap, key gates approval, Ask for changes, cancel, and steps a stopped worker left.
+against the pursuit's cap, the draft's mode, Ask for changes, cancel, and steps a stopped worker left.
 The model is a stand-in; nothing here reaches Anthropic."""
 from __future__ import annotations
 
@@ -178,16 +178,55 @@ def test_a_step_is_saved_ready_with_what_it_cost_and_waits_for_the_owner(ledger_
     assert worker.work_once(generate=model) is False         # every step approved: it waits for David
 
 
-def test_with_key_gates_only_the_worker_approves_and_runs_on_to_the_gate(ledger_db: str, local: Path) -> None:
-    pursuit_id = _pursuit(approval_mode="key_gates")
+def test_in_semi_auto_the_worker_runs_on_to_the_blue_team(ledger_db: str, local: Path) -> None:
+    """PRO-969: Discovery and the summary go on by themselves; Alignment ends with the Blue team, so it waits."""
+    pursuit_id = _pursuit(mode="semi_auto")
     model = Model()
-    assert _drain(model) == 5
-    assert _steps(pursuit_id) == [("discovery", 1, "approved"), ("summary", 1, "approved"), ("alignment", 1, "approved"),
-                                  ("requirements", 1, "approved"), ("go_no_go", 1, "ready")]
-    assert {s["decided_by"] for s in lq.pursuit_steps(pursuit_id)[:4]} == {lq.AUTO_APPROVER}
-    assert [e["kind"] for e in lq.pursuit_events(pursuit_id)].count("auto_approved") == 4
-    assert model.labels() == ["discovery", "opportunity summary", "alignment", "blue team review", "analyzing requirements",
-                              "submission checklist", "go or no-go brief"]
+    assert _drain(model) == 3
+    assert _steps(pursuit_id) == [("discovery", 1, "approved"), ("summary", 1, "approved"), ("alignment", 1, "ready")]
+    assert {s["decided_by"] for s in lq.pursuit_steps(pursuit_id)[:2]} == {"worker (Semi-Auto)"}
+    assert [e["kind"] for e in lq.pursuit_events(pursuit_id)].count("auto_approved") == 2
+    assert model.labels() == ["discovery", "opportunity summary", "alignment", "blue team review"]
+    lq.approve_step(lq.pursuit_steps(pursuit_id)[-1]["id"], "David Wood")
+    _drain(model)
+    assert _steps(pursuit_id)[3:] == [("requirements", 1, "approved"), ("go_no_go", 1, "ready")]   # the bid is the owner's
+
+
+def test_switching_the_mode_takes_effect_while_a_step_runs_and_while_one_waits(ledger_db: str, local: Path) -> None:
+    pursuit_id = _pursuit()
+    model = Model(on_call=lambda label: label == "discovery" and lq.set_mode(pursuit_id, "semi_auto", "David Wood"))
+    assert _drain(model) == 3                                   # Semi-Auto from the middle of Discovery
+    assert _steps(pursuit_id)[-1] == ("alignment", 1, "ready")
+    lq.set_mode(pursuit_id, "manual", "David Wood")
+    assert worker.work_once(generate=model) is False            # Manual: it still waits
+    lq.set_mode(pursuit_id, "auto", "David Wood")
+    assert worker.work_once(generate=model) is True             # Auto approves what waits and goes on
+    assert lq.latest_steps(pursuit_id)["alignment"]["decided_by"] == "worker (Auto)"
+    lq.set_mode(pursuit_id, "manual", "David Wood")
+    assert _steps(pursuit_id)[-1] == ("requirements", 1, "ready") and worker.work_once(generate=model) is False
+
+
+def test_auto_carries_the_writers_angle_and_the_briefs_conditions(ledger_db: str, local: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What the owner's clicks record at Alignment and at Go: three drafts run by the worker had no direction at all."""
+    monkeypatch.setitem(REPLIES, "alignment",
+                        f'# Alignment\nStrong.\n{FENCE}json\n{{"verdict": "Strong fit", "angle": "Lead with Echo-EDGE"}}\n{FENCE}')
+    monkeypatch.setitem(REPLIES, "go or no-go brief",
+                        f'# Go or no-go brief\nGo.\n{FENCE}json\n{{"recommendation": "go_with_conditions", "conditions": ["Register first"]}}\n{FENCE}')
+    mine, none = _pursuit(mode="auto", direction="Lead with Chatter to Clarity"), _pursuit("sam-2", mode="auto")
+    _drain(Model())
+    assert lq.get_pursuit(none)["direction"] == "Lead with Echo-EDGE"
+    assert lq.get_pursuit(mine)["direction"] == "Lead with Chatter to Clarity"      # the owner's own direction stands
+    gate = lq.latest_steps(none)["go_no_go"]
+    assert (gate["decision"], gate["decided_by"]) == ("go_with_conditions", "worker (Auto)")
+    assert [c["text"] for c in lq.checklist(none) if c["origin"] == "condition"] == ["Register first"]
+    assert lq.latest_steps(none)["submit"]["state"] == "ready"
+
+
+def test_auto_waits_for_the_owner_when_the_brief_says_no_go(ledger_db: str, local: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(REPLIES, "go or no-go brief", f'# Brief\nPass.\n{FENCE}json\n{{"recommendation": "no_go"}}\n{FENCE}')
+    pursuit_id = _pursuit(mode="auto")
+    _drain(Model())
+    assert _steps(pursuit_id)[-1] == ("go_no_go", 1, "ready")
 
 
 def test_ask_for_changes_reruns_the_step_with_the_note_and_the_last_version(ledger_db: str, local: Path) -> None:
@@ -213,7 +252,7 @@ def test_a_step_that_would_start_over_the_cap_waits_for_the_owner(ledger_db: str
 
 
 def test_spending_that_crosses_the_cap_stops_the_step_there(ledger_db: str, local: Path) -> None:
-    pursuit_id = _pursuit(approval_mode="key_gates", budget_usd=1.0)
+    pursuit_id = _pursuit(mode="auto", budget_usd=1.0)
     model = Model(tokens={"analyzing requirements": (1_000_000, 0)})       # $4 on Opus 5.5 (PRO-953)
     _drain(model)
     requirements = lq.pursuit_steps(pursuit_id)[-1]
@@ -236,7 +275,7 @@ def test_closing_the_pursuit_stops_its_step_and_keeps_the_cost(ledger_db: str, l
 def test_a_running_step_records_its_phase_its_place_and_its_spend(ledger_db: str, local: Path) -> None:
     """PRO-927 (David, 7 Dec 2026): reading the record, each model call by its label, then saving to Drive, with what the
     step has spent and each finished phase's time and cost, so the workspace can show where it has got to."""
-    pursuit_id = _pursuit(approval_mode="key_gates")
+    pursuit_id = _pursuit(mode="auto")
     seen: list[tuple[Any, ...]] = []
 
     def look(label: str) -> None:
@@ -329,7 +368,7 @@ def test_the_idle_worker_closes_drafts_of_closed_calls_even_without_drive(ledger
 
 
 def test_a_pursuit_closed_between_two_calls_makes_no_more(ledger_db: str, local: Path) -> None:
-    pursuit_id = _pursuit(approval_mode="key_gates")
+    pursuit_id = _pursuit(mode="auto")
     model = Model(on_call=lambda label: label == "analyzing requirements" and lq.close_pursuit(pursuit_id, "David Wood"))
     _drain(model)
     assert lq.pursuit_steps(pursuit_id)[-1]["state"] == "stopped"
@@ -347,12 +386,9 @@ def test_a_failed_step_says_why(ledger_db: str, local: Path) -> None:
 def test_a_step_the_worker_cannot_run_yet_fails_with_the_reason(ledger_db: str, local: Path,
                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(worker, "RUNNERS", {step: run for step, run in worker.RUNNERS.items() if step != "outline"})
-    pursuit_id = _pursuit(approval_mode="key_gates")
+    pursuit_id = _pursuit(mode="auto")
     model = Model()
     _drain(model)
-    gate = lq.pursuit_steps(pursuit_id)[-1]
-    lq.approve_step(gate["id"], "David Wood", decision="go")
-    worker.work_once(generate=model)
     outline = lq.pursuit_steps(pursuit_id)[-1]
     assert (outline["step"], outline["state"], outline["error"]) == ("outline", "failed", "The worker cannot run Outline yet.")
 
@@ -361,19 +397,12 @@ def test_every_step_has_its_work() -> None:
     assert set(worker.RUNNERS) == set(lq.STEPS)
 
 
-def test_with_key_gates_a_pursuit_runs_from_discovery_to_the_submit_gate(ledger_db: str, local: Path) -> None:
-    pursuit_id = _pursuit(approval_mode="key_gates")
+def test_in_auto_a_draft_runs_from_discovery_to_the_submit_gate(ledger_db: str, local: Path) -> None:
+    pursuit_id = _pursuit(mode="auto")
     model = Model()
     _drain(model)
-    lq.approve_step(lq.pursuit_steps(pursuit_id)[-1]["id"], "David Wood", decision="go")   # the owner's gate
-    _drain(model)
-    outline = lq.pursuit_steps(pursuit_id)[-1]
-    assert (outline["step"], outline["state"]) == ("outline", "ready")                     # a key gate waits
-    lq.approve_step(outline["id"], "David Wood")
-    _drain(model)
-    assert [(step, state) for step, _, state in _steps(pursuit_id)][5:] == [
-        ("outline", "approved"), ("draft", "approved"), ("compliance", "approved"), ("reviews", "approved"),
-        ("final", "approved"), ("submit", "ready")]
+    assert [(step, state) for step, _, state in _steps(pursuit_id)] == [(step, "approved") for step in lq.STEPS[:-1]] + [("submit", "ready")]
+    assert worker.work_once(generate=model) is False            # a person submits
     work = local / "drafting" / "pursuits" / f"pursuit-{pursuit_id}"
     saved = {path.name for path in work.iterdir()}
     assert {"outline.md", "draft_v1.md", "draft_v2.md", "draft_v3.md", "draft_final.md", "submission_packet.md"} <= saved
@@ -383,7 +412,7 @@ def test_with_key_gates_a_pursuit_runs_from_discovery_to_the_submit_gate(ledger_
     assert chr(0x2014) not in draft["content"] and "Echo C2 runs offline, on laptops" in json.loads(draft["content"])["document"]
     reviews = next(s for s in lq.pursuit_steps(pursuit_id) if s["step"] == "reviews")
     changes = lq.step_changes(reviews["id"])
-    assert len(changes) == 1 and {(c["state"], c["decided_by"]) for c in changes} == {("accepted", lq.AUTO_APPROVER)}
+    assert len(changes) == 1 and {(c["state"], c["decided_by"]) for c in changes} == {("accepted", "worker (Auto)")}
     assert "# White paper v2, reviewed" in (work / "draft_v3.md").read_text(encoding="utf-8")
     assert [s["draft_name"] for s in _scans(pursuit_id)] == ["draft_v1.md", "draft_v2.md", "draft_final.md"]
     submit = json.loads(lq.pursuit_steps(pursuit_id)[-1]["content"])
@@ -408,6 +437,41 @@ def test_serving_once_beats_recovers_left_steps_and_stops_cleanly(ledger_db: str
     assert (beat["state"], beat["doing"]) == ("stopped", None)
     assert not worker.LOCK_FILE.exists()
     assert _steps(pursuit_id) == [("discovery", 1, "failed")]
+
+
+@pytest.mark.parametrize("mode", ["semi_auto", "auto"])
+def test_a_step_a_restart_cut_off_runs_again_by_itself_once(mode: str, ledger_db: str, local: Path) -> None:
+    """PRO-969: the power cut of 10 Dec 2026 stopped the Outline until someone pressed Retry. What the step had spent
+    counts against the cap, which nobody is there to watch."""
+    pursuit_id = _pursuit(mode=mode)
+    left = lq.claim_next_step()
+    lq.step_spent(left["id"], 0.75, [])
+    assert worker.recover() == 1
+    assert _steps(pursuit_id) == [("discovery", 1, "failed"), ("discovery", 2, "queued")]
+    assert lq.get_pursuit(pursuit_id)["cost_usd"] == pytest.approx(0.75)
+    assert lq.get_step(left["id"])["decided_by"] == lq.auto_approver(mode)
+    lq.claim_next_step()
+    worker.recover()                                            # cut off again: now it waits for the owner
+    assert _steps(pursuit_id) == [("discovery", 1, "failed"), ("discovery", 2, "failed")]
+
+
+def test_a_step_that_failed_on_its_own_waits_for_the_owner_in_every_mode(ledger_db: str, local: Path) -> None:
+    pursuit_id = _pursuit(mode="auto")
+    _drain(Model(fail={"opportunity summary"}))
+    assert _steps(pursuit_id) == [("discovery", 1, "approved"), ("summary", 1, "failed")]
+
+
+def test_a_retried_redo_still_has_the_note_and_the_version_it_is_about(ledger_db: str, local: Path) -> None:
+    pursuit_id = _pursuit()
+    model = Model()
+    worker.work_once(generate=model)
+    redo = lq.ask_changes(lq.pursuit_steps(pursuit_id)[0]["id"], "David Wood", "Check the DSIP topic page too")
+    lq.claim_next_step()
+    lq.fail_step(redo, worker.LEFT_WORKING)                     # cut off before it saved anything
+    lq.retry_step(redo, "David Wood")
+    worker.work_once(generate=model)
+    prompt = model.calls[-1]["prompt"]
+    assert "Check the DSIP topic page too" in prompt and "Found the notice." in prompt
 
 
 def test_a_second_worker_leaves_quietly(ledger_db: str, local: Path, monkeypatch: pytest.MonkeyPatch) -> None:
