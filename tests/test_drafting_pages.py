@@ -151,6 +151,47 @@ def test_a_cut_that_drops_a_placeholder_or_a_heading_or_cuts_nothing_is_thrown_a
     assert next(c for c in result.content["checks"] if c["check"] == "Page fit")["ok"] is False
 
 
+VOLUMES = {"pages": 3, "sections": [
+    {"title": "Part 1.1 Feasibility & Test Data", "pages": 1}, {"title": "Part 2.1 Objectives", "share": "under the limit"},
+    {"title": "Marketplace abstract and video pitch", "share": "outside the page limit"},
+    {"title": "Vol 3 Cost Volume", "share": "outside the page limit"}]}
+INSIDE, OUTSIDE = "counted " * 100, "apart " * 300
+
+
+def _as_formatted(*extra: str) -> str:
+    """A final version as the formatting pass leaves it: every heading numbered, the parts grouped."""
+    return "\n\n".join(["# The topic", "## 1. Part 1: Feasibility", "### 1.1 Feasibility & Test Data", INSIDE, "## 2. Part 2: Approach", "### 2.1 Objectives",
+                        INSIDE, "## 3. Marketplace abstract and video pitch", OUTSIDE, *extra, "## 5. Vol 3 Cost Volume", OUTSIDE])
+
+
+def test_the_limit_knows_its_sections_under_the_numbers_the_formatting_pass_gives_them(ledger_db: str, tmp_path: Path) -> None:
+    """PRO-972: on 10 Dec 2026 a final version read 2,121 words against 1,050, since "5. Vol 3 Cost Volume" was not known for the
+    section the outline had put outside the limit."""
+    ctx = _context(tmp_path, Model(), "final")
+    outline_step(ctx.pursuit["id"], VOLUMES)
+    budget = write.page_budget(ctx)
+    assert budget.count(_as_formatted()) == 200 + steps.text_words("The topic 1. Part 1: Feasibility 1.1 Feasibility & Test Data 2. Part 2: Approach 2.1 Objectives")
+    fit = write.page_fit(budget, _as_formatted())
+    assert fit["ok"] is True and "2 sections are outside the limit" in fit["detail"]
+
+
+def test_a_volume_the_outline_never_listed_takes_no_room_in_the_one_the_limit_covers(ledger_db: str, tmp_path: Path) -> None:
+    """A round of fixes added the cover sheet's abstract, 219 words that then counted against another volume's three pages."""
+    ctx = _context(tmp_path, Model(), "final")
+    outline_step(ctx.pursuit["id"], VOLUMES)
+    budget = write.page_budget(ctx)
+    added = ["## 4. Vol 1 Cover Sheet: Technical Abstract", OUTSIDE]
+    assert budget.count(_as_formatted(*added)) == budget.count(_as_formatted())
+    assert "apart" not in write._set_aside(budget, _as_formatted(*added))[0]          # and a trim leaves it whole
+    whole = "\n\n".join(["# The topic", "## Vol 2 Technical Volume", "### 1.1 Feasibility & Test Data", INSIDE, "## Vol 3 Cost Volume", OUTSIDE])
+    assert budget.count(whole) >= 100                                                  # a volume that holds the limited sections counts
+    assert budget.covers("Appendix A")                                                 # what names no volume counts, as before
+    plain = write.Budget(3, (("Technical Approach", 3.0),), ("Resumes",), ("Technical Approach",))
+    assert plain.covers("Vol 1 Cover Sheet") and not plain.covers("7. Resumes")        # no volume is outside by name: nothing to go by
+    named = write.Budget(3, (("Volume 2: Technical", 3.0),), ("Volume 3: Cost",), ("Volume 2: Technical",))
+    assert named.covers("2. Vol 2: Technical approach") and not named.covers("1. Volume 1: Cover sheet") and not named.covers("Vol 3: Cost")
+
+
 def test_every_kind_of_placeholder_is_left_out_of_the_count() -> None:
     assert steps.text_words("Due [NEEDS FACT: the CAGE code] on [CONFIRM the date with the TPOC] by [F-03: CAGE] noon.") == 4
 

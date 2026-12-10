@@ -356,6 +356,8 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   draft's Drive folder.
 - The facts check reads the notes (10 Dec 2026, PRO-980): a claim that says no more than the owner's direction or a note is
   listed as resting on what the team told the Writer, not as a claim with no fact, so it starts no round of fixes.
+- The page count knows every volume (10 Dec 2026, PRO-972): a section outside the limit stays outside under the number the
+  formatting pass gives its heading, and a volume the outline never listed takes no room in the one the limit covers.
 - The call's files (10 Dec 2026, PRO-959, David): every step of a draft reads the files in its 00_solicitation folder on
   Drive, whole, scanned PDFs included: Claude copies a scan into text once and saves the copy beside it. The workspace lists
   each file with how it was read, or why not (docs/RUNBOOK.md, The call's files in drafts).

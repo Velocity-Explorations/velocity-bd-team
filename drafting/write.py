@@ -194,6 +194,15 @@ def _key(title: str) -> str:
     return re.sub(r"\bvolume\b", "vol", re.sub(r"[^a-z0-9]+", " ", title.lower())).strip()
 
 
+NUMBERED = re.compile(r"^\s*(?:\d+(?:\.\d+)*[.)]?|[ivx]+[.)])\s+", re.I)   # the number the formatting pass gives a heading
+VOLUME = re.compile(r"^vol (\d+|[ivx]+)\b")                                  # in a title as _bare gives it
+
+
+def _bare(title: str) -> str:
+    """A heading as _key compares it, without the number it starts with: "5. Vol 3 Cost Volume" is "Vol 3 Cost Volume"."""
+    return _key(NUMBERED.sub("", title))
+
+
 def _blocks(text: str) -> list[tuple[str, str]]:
     """A draft cut at its main headings, each title with its text, its heading line included; what comes before the first
     has an empty title. The main headings are the highest level with more than one, so a title page stays in front."""
@@ -212,17 +221,29 @@ class Budget:
     pages: float
     sections: tuple[tuple[str, float], ...]
     outside: tuple[str, ...] = ()
+    covered: tuple[str, ...] = ()   # every section under the limit, with or without a share of its own
 
     @property
     def words(self) -> int:
         return round(self.pages * WORDS_PER_PAGE)
 
-    def covers(self, title: str) -> bool:
-        return _key(title) not in {_key(t) for t in self.outside}
+    def covers(self, title: str, block: str = "") -> bool:
+        """Whether the limit counts a section of the draft. Not one the outline puts outside it, whatever number the formatting
+        pass gave its heading. Nor, where the outline puts other volumes outside by name, one of a volume it never listed, such
+        as a cover sheet's abstract that a round of fixes added, unless the block holds a section the limit does count."""
+        bare = _bare(title)
+        if bare in {_bare(t) for t in self.outside}:
+            return False
+        volume = VOLUME.match(bare)
+        if not volume or not any(VOLUME.match(_bare(t)) for t in self.outside):
+            return True
+        named = {m.group(1) for t in self.covered if (m := VOLUME.match(_bare(t)))}
+        holds = {_heading_key(m.group(0)) for m in HEADING.finditer(block)} & {_heading_key(t) for t in self.covered}
+        return volume.group(1) in named or bool(holds)
 
     def inside(self, text: str) -> str:
         """The draft without the sections outside the limit."""
-        return "".join(block for title, block in _blocks(text) if self.covers(title)) if self.outside else text
+        return "".join(block for title, block in _blocks(text) if self.covers(title, block)) if self.outside else text
 
     def count(self, text: str) -> int:
         """The words of the draft the limit counts, placeholders left out."""
@@ -274,7 +295,8 @@ def budget_for(pursuit_id: int) -> Budget | None:
     sections = [s for s in content.get("sections") or [] if isinstance(s, dict) and str(s.get("title") or "").strip()]
     outside = [s for s in sections if _outside(s)]
     shares = [(str(s["title"]).strip(), _pages(s.get("pages")) or _pages(s.get("share"))) for s in sections if s not in outside]
-    return Budget(pages, tuple((title, share) for title, share in shares if share), tuple(str(s["title"]).strip() for s in outside))
+    return Budget(pages, tuple((title, share) for title, share in shares if share), tuple(str(s["title"]).strip() for s in outside),
+                  tuple(title for title, _ in shares))
 
 
 def _outside(section: Mapping[str, Any]) -> bool:
@@ -381,7 +403,7 @@ def _set_aside(budget: Budget, text: str) -> tuple[str, dict[str, str]]:
         return text, {}
     kept, aside = [], {}
     for title, block in _blocks(text):
-        if budget.covers(title):
+        if budget.covers(title, block):
             kept.append(block)
             continue
         heading, _, body = block.partition("\n")
