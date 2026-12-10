@@ -199,7 +199,11 @@ def seed() -> dict[str, int]:
         _saved(found[key], "submit")
         lq.set_review_stage(found[key], "white_glove", "worker")
     found["report"] = _pursuit("ws-report", "Workspace report")   # PRO-975: its teams have all finished
-    _through(found["report"], "final")
+    _through(found["report"], "reviews")
+    looked = _saved(found["report"], "reviews", content={"gold_team": {"recommendation": "fix_first", "blockers": ["No schedule", "No total price"],
+                                                                       "waiting": [{"finding": "No total price", "person": "David prices it"}]}})
+    lq.approve_step(looked["id"], "David Wood")
+    lq.save_checklist(found["report"], [{"part": "inputs", "text": "Price Volume 3", "owner": "David Wood", "done": False}], "reviews")
     final = _saved(found["report"], "final", content={"color_team_review": {"text": REPORT, "done": 5, "of": 5}},
                    files=[{"name": "Color Team Review", "link": "https://drive.example.invalid/report"}])
     lq.approve_step(final["id"], "David Wood")
@@ -781,6 +785,21 @@ def test_the_color_team_review_opens_from_any_step_and_from_the_submission_packe
     assert page.get_by_role("link", name="Color Team Review").count() == 0
     page.goto(f"{WEB}/proposals/ws-back-submit?step=submit&view=review", wait_until="load", timeout=120_000)
     assert page.locator(".ws-card .ws-step-head h2").count() == 1 and page.locator(".ws-report").count() == 0
+
+
+def test_the_color_team_review_is_at_the_top_under_the_stage_track(page: Any, site: dict[str, int]) -> None:
+    """PRO-975 (David, 10 Dec 2026): "somewhere closer to the top of the page ... kind of like up in the status area"."""
+    open_workspace(page, "ws-report", "discovery")
+    bar = page.locator(".ws-progress .ws-report-bar")
+    assert bar.locator(".ws-report-bar-line").inner_text() == "5 of 5 teams. Gold team: fix first. 1 still open in the text, 1 task for people."
+    box, track = bar.bounding_box(), page.locator(".ws-track").bounding_box()
+    assert box and track and track["y"] + track["height"] <= box["y"] and box["y"] + box["height"] < 560   # in the first view
+    assert bar.get_attribute("aria-current") is None
+    bar.click()
+    page.locator(".ws-report").wait_for()
+    assert page.locator(".ws-report-bar").get_attribute("aria-current") == "page"
+    open_workspace(page, "ws-approve")
+    assert page.locator(".ws-report-bar").count() == 0   # no team has looked yet
 
 
 def test_a_draft_that_has_stopped_says_what_it_needs_from_its_owner(page: Any, site: dict[str, int]) -> None:
