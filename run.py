@@ -476,7 +476,8 @@ def rejudge_open(dry_run: bool = False) -> int:
 
 def workspace_notices(morning: bool = False) -> int:
     """The proposal workspace's notices in Slack (PW18): every few minutes, cards and steps ready; at 08:00, steps
-    behind target and the digest. Nothing posts until WORKSPACE_SLACK is on. They never take the pipeline's lock."""
+    behind target and the digest. Nothing posts until WORKSPACE_SLACK is on. Every few minutes too, the drafts that have
+    stopped for their owners (PRO-974), once DRAFT_SLACK is on. They never take the pipeline's lock."""
     from slack import workspace
 
     _console_logging()
@@ -485,6 +486,10 @@ def workspace_notices(morning: bool = False) -> int:
         print("Workspace notices in Slack are off; set WORKSPACE_SLACK=on in .env to turn them on.")
     else:
         print("Workspace notices in Slack: " + ", ".join(f"{n} {kind}" for kind, n in done.items()))
+    if not morning:
+        drafts = workspace.drafts_needing_owners()
+        print("Drafts that need their owners are not posted; set DRAFT_SLACK=on in .env to turn that on." if drafts.get("off")
+              else "Drafts that need their owners: " + ", ".join(f"{n} {kind}" for kind, n in drafts.items()))
     return 0
 
 

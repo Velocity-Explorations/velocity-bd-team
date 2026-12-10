@@ -273,30 +273,43 @@ def _claims(latest: Mapping[str, Mapping[str, Any]], folder: Path) -> list[str]:
     return []
 
 
-def _open(latest: Mapping[str, Mapping[str, Any]], checklist: Sequence[Mapping[str, Any]], folder: Path) -> tuple[list[str], list[str]]:
-    """What is still open, once, and how many of each kind, for the summary."""
+def still_open(steps: Sequence[Mapping[str, Any]], checklist: Sequence[Mapping[str, Any]], folder: Path) -> dict[str, Any]:
+    """What is still open in a draft: the findings its text could fix, from the last Red and Gold team look, the claims the
+    newest facts check found no fact for, the tasks the teams, the gate and Final checks left for people, and the final
+    version's placeholders by kind. The report lists it and the Slack notice counts it; the page's lib/needs.ts reads the
+    same from the steps (PRO-974)."""
+    latest = {row["step"]: row for row in steps if row.get("content")}
     reviews, final = lq.step_content(latest.get("reviews") or {}), lq.step_content(latest.get("final") or {})
-    text = gate_findings("reviews", {**reviews, "unsupported": []})[1]
-    tasks = [i for i in checklist if i["origin"] in TASK_ORIGINS and not i["done"]]
-    claims = _claims(latest, folder)
-    left = Counter(str(p.get("kind")) for p in _items(final.get("placeholders")))
+    return {"findings": gate_findings("reviews", {**reviews, "unsupported": []})[1], "claims": _claims(latest, folder),
+            "tasks": [i for i in checklist if i["origin"] in TASK_ORIGINS and not i["done"]],
+            "placeholders": dict(Counter(str(p.get("kind")) for p in _items(final.get("placeholders"))).most_common())}
+
+
+def open_counts(found: Mapping[str, Any]) -> list[str]:
+    """How much of each kind is still open, in words, leaving out what there is none of."""
+    text, claims, tasks, left = len(found["findings"]), len(found["claims"]), len(found["tasks"]), sum(found["placeholders"].values())
+    return [said for n, said in (
+        (text, f"{text} {'finding' if text == 1 else 'findings'} in the text"),
+        (claims, f"{claims} {'claim' if claims == 1 else 'claims'} with no fact behind {'it' if claims == 1 else 'them'}"),
+        (tasks, f"{tasks} {'task' if tasks == 1 else 'tasks'} for a person"),
+        (left, f"{left} {'placeholder' if left == 1 else 'placeholders'} to fill")) if n]
+
+
+def _open_lines(found: Mapping[str, Any]) -> list[str]:
+    """What is still open, once, as the report lists it."""
     lines: list[str] = []
-    counts: list[str] = []
-    if text:
-        counts.append(f"{len(text)} {'finding' if len(text) == 1 else 'findings'} in the text")
-        lines += ["", "### In the text, from the last Red and Gold team look", "", *(f"- {line}" for line in text)]
-    if claims:
-        counts.append(f"{len(claims)} {'claim' if len(claims) == 1 else 'claims'} with no fact behind {'it' if len(claims) == 1 else 'them'}")
-        lines += ["", "### Claims with no fact behind them", "", *(f"- {claim}" for claim in claims)]
-    if tasks:
-        counts.append(f"{len(tasks)} {'task' if len(tasks) == 1 else 'tasks'} for a person")
+    if found["findings"]:
+        lines += ["", "### In the text, from the last Red and Gold team look", "", *(f"- {line}" for line in found["findings"])]
+    if found["claims"]:
+        lines += ["", "### Claims with no fact behind them", "", *(f"- {claim}" for claim in found["claims"])]
+    if found["tasks"]:
         lines += ["", "### For a person, from the submission checklist", "", "| What | Who | By |", "|---|---|---|",
-                  *(f"| {_cell(i['text'])} | {_cell(i['owner']) or 'nobody yet'} | {i['due_date'] or 'no date'} |" for i in tasks)]
+                  *(f"| {_cell(i['text'])} | {_cell(i['owner']) or 'nobody yet'} | {i['due_date'] or 'no date'} |" for i in found["tasks"])]
+    left = found["placeholders"]
     if left:
-        kinds = ", ".join(f"{n} {kind}" for kind, n in left.most_common())
-        counts.append(f"{sum(left.values())} placeholders to fill")
+        kinds = ", ".join(f"{n} {kind}" for kind, n in left.items())
         lines += ["", f"The final version has {sum(left.values())} placeholders to fill: {kinds}."]
-    return lines, counts
+    return lines
 
 
 def _reviewers_changes(steps: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -317,11 +330,11 @@ def _reviewers_changes(steps: Sequence[Mapping[str, Any]]) -> list[str]:
 def build(title: str, steps: Sequence[Mapping[str, Any]], checklist: Sequence[Mapping[str, Any]], folder: Path, now: str,
           direction: str = "") -> tuple[str, int]:
     """The report's text, in Markdown, and how many of the teams have reviewed the draft."""
-    latest = {row["step"]: row for row in steps if row.get("content")}
     looks = {team.gate: [row for row in steps if row["step"] == team.step and row.get("content")
                          and found_by(team.gate, lq.step_content(row)) is not None] for team in TEAMS}
     done = sum(1 for team in TEAMS if looks[team.gate])
-    still, counts = _open(latest, checklist, folder)
+    found = still_open(steps, checklist, folder)
+    still, counts = _open_lines(found), open_counts(found)
     again = any(len(rows) > 1 for rows in looks.values())
     gold = verdict("gold", lq.step_content(looks["gold"][-1])) if looks["gold"] else ""
     lines = [f"# {TITLE}", "", f"**{title}**", "",
@@ -333,8 +346,8 @@ def build(title: str, steps: Sequence[Mapping[str, Any]], checklist: Sequence[Ma
                    else ["| Team | What it read | Found | Verdict |", "|---|---|---|---|"])]
     for team in TEAMS:
         rows = looks[team.gate]
-        found = [len(found_by(team.gate, lq.step_content(row)) or []) for row in rows]
-        cells = ([len(rows), found[0], found[-1]] if again else [found[0]]) if rows else (["none yet", "", ""] if again else [""])
+        each = [len(found_by(team.gate, lq.step_content(row)) or []) for row in rows]
+        cells = ([len(rows), each[0], each[-1]] if again else [each[0]]) if rows else (["none yet", "", ""] if again else [""])
         said = verdict(team.gate, lq.step_content(rows[-1])) if rows else "Has not reviewed it yet"
         lines.append(f"| {team.name} | {team.reads} | {' | '.join(str(c) for c in cells)} | {said} |")
     if still:

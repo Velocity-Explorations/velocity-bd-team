@@ -5175,6 +5175,91 @@ a.ws-row:hover {
   font: var(--type-small);
 }
 
+/* What a draft that has stopped needs from its owner (PRO-974): yellow, the color of the owner's turn. */
+.ws-needs {
+  margin-bottom: 8px;
+  padding: 14px 16px;
+  background: #1E1E1E;
+  border: 1px solid var(--line-subtle);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-card);
+  font: var(--type-small);
+}
+
+.ws-needs h3 {
+  margin: 0;
+  font: 600 16px/1.3 var(--font-body);
+}
+
+.ws-needs-why {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+}
+
+.ws-needs dl {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 10px 14px;
+  margin: 12px 0 0;
+}
+
+.ws-needs dt {
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.ws-needs dd {
+  margin: 0;
+}
+
+.ws-needs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-needs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ws-needs li + li {
+  margin-top: 6px;
+}
+
+.ws-needs-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ws-needs-who {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.ws-needs-who.late {
+  color: var(--caution);
+}
+
+.ws-needs dd > a,
+.ws-needs dd > .btn-text {
+  display: inline-block;
+  min-height: 0;
+  margin-top: 6px;
+  font: var(--type-small);
+}
+
+.ws-needs dd > a {
+  margin-top: 0;
+}
+
+.ws-needs ul + a {
+  margin-top: 6px;
+}
+
 /* The Color Team Review (PRO-975): its line above the checklist, and the report itself. */
 .ws-report-link {
   display: grid;

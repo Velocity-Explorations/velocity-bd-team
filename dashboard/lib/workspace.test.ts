@@ -50,6 +50,7 @@ import {
   sendBackSteps,
   stageStates,
   stateTone,
+  stillOpen,
   waitingOn,
   stateWord,
   STEPS,
@@ -394,6 +395,21 @@ test("the Color Team Review is the newest one a step saved, with its Word file (
   assert.equal(latestReport(steps.slice(0, 1))?.link, null);
   assert.equal(latestReport([row("final", { content: JSON.stringify({ color_team_review: { text: " " } }) })]), null);
   assert.equal(latestReport([]), null);
+});
+
+test("what is still open comes from the last look, the newest facts check and the final version (PRO-974)", () => {
+  const saved = (id: number, name: string, content: unknown) => ({ id, step: name, content: content === null ? null : JSON.stringify(content) });
+  const steps = [
+    saved(1, "draft", { placeholders: { "NEEDS FACT": 9, other: 0 }, unsupported: ["Old"] }),
+    saved(2, "compliance", { unsupported: ["From v2"] }),
+    saved(3, "reviews", { passes: [{ ratings: [{ criterion: "Merit", deficiencies: ["No plan"] }] }], gold_team: { blockers: ["Gone"] } }),
+    saved(4, "reviews", { passes: [{ ratings: [{ criterion: "Merit", deficiencies: ["No schedule", "No test"], waiting: [{ finding: "No test", person: "Run it" }] }] }, null],
+      gold_team: { blockers: ["No price", "No status"], waiting: [{ finding: "No status", person: "Ask" }] }, unsupported: ["The test ran"] }),
+    saved(6, "final", null)];
+  assert.deepEqual(stillOpen(steps), { findings: ["Merit: No schedule", "No price"], claims: ["The test ran"], placeholders: { "NEEDS FACT": 9, other: 0 } });
+  const done = stillOpen([...steps, saved(7, "final", { unsupported: [], placeholders: [{ kind: "NEEDS INPUT" }, { kind: "NEEDS INPUT" }, { kind: "PERSON WRITES" }] })]);
+  assert.deepEqual([done.claims, done.placeholders], [[], { "NEEDS INPUT": 2, "PERSON WRITES": 1 }]);
+  assert.deepEqual(stillOpen([]), { findings: [], claims: [], placeholders: {} });
 });
 
 test("a gate says how many of its findings wait for a person, and which (PRO-973)", () => {

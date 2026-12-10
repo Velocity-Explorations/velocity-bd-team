@@ -189,6 +189,18 @@ def seed() -> dict[str, int]:
                    files=[{"name": "Color Team Review", "link": "https://drive.example.invalid/report"}])
     lq.approve_step(final["id"], "David Wood")
     _saved(found["report"], "submit")
+    found["needs"] = _pursuit("ws-needs", "Workspace needs", mode="auto")   # PRO-974: stopped, with work left for people
+    for step in lq.STEPS[:-1]:
+        content = {"reviews": {"passes": [{"code": "evaluator_1", "status": "done", "ratings": [
+                       {"criterion": "Key people", "rating": "Marginal", "deficiencies": ["No schedule", "No letter"],
+                        "waiting": [{"finding": "No letter", "person": "Get it signed"}]}]}], "gold_team": {"recommendation": "fix_first", "blockers": []}},
+                   "final": {"unsupported": ["The test ran"], "placeholders": [{"kind": "NEEDS INPUT"}, {"kind": "NEEDS FACT"}, {"kind": "NEEDS FACT"}]}}.get(step)
+        lq.approve_step(_saved(found["needs"], step, content=content)["id"], "worker (Auto)", decision="go" if step == "go_no_go" else None)
+    _saved(found["needs"], "submit")
+    lq.save_checklist(found["needs"], [
+        {"part": "inputs", "text": "Run the benchmark", "owner": "Shaun Jones", "due_date": "2099-01-18"},
+        {"part": "inputs", "text": "Open the account", "owner": "David Wood", "due_date": "2025-12-11"},
+        {"part": "inputs", "text": "Any time", "owner": "David Wood"}], "reviews")
     _call("ws-undrafted", "Workspace with no draft")
     for key in ("rev-view", "rev-decide", "rev-stale", "rev-check"):   # before seed_screens, which leaves a step queued
         found[key] = _reviews(key)
@@ -754,6 +766,31 @@ def test_the_color_team_review_opens_from_any_step_and_from_the_submission_packe
     assert page.get_by_role("link", name="Color Team Review").count() == 0
     page.goto(f"{WEB}/proposals/ws-back-submit?step=submit&view=review", wait_until="load", timeout=120_000)
     assert page.locator(".ws-card .ws-step-head h2").count() == 1 and page.locator(".ws-report").count() == 0
+
+
+def test_a_draft_that_has_stopped_says_what_it_needs_from_its_owner(page: Any, site: dict[str, int]) -> None:
+    """PRO-974 (David, 10 Dec 2026): "tell them where everything is at and what needs their attention, approval, feedback"."""
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-needs", "submit")
+    needs = page.locator(".ws-card .ws-needs")
+    text = " ".join(needs.inner_text().split())
+    for expected in ("Needs you It has reached its submission packet. Nothing has been sent: only its owner can submit it.",
+                     "Decide Submit it on the portal, or send it back to a step to use what has been added since.",
+                     "Supply 1 input, 2 company facts, each marked in the draft. See where",
+                     "Do next Open the account David Wood, late, was due 11 Dec Run the benchmark Shaun Jones, by 18 Jan 1 more on the checklist",
+                     "Still wrong No fact behind it: The test ran Key people: No schedule", "Dates Due 15 Jan"):
+        assert expected in text, (expected, text)
+    assert "No letter" not in text                                            # it waits for a person: its task says so
+    assert needs.get_by_role("link", name="See where").get_attribute("href") == "?step=final"
+    needs.get_by_role("button", name="1 more on the checklist").click()
+    page.locator("#ws-checklist").wait_for()
+    open_workspace(page, "ws-needs", "final")                                 # a step it has passed
+    assert page.locator(".ws-needs").count() == 0
+    open_workspace(page, "ws-working")                                        # the worker has it
+    assert page.locator(".ws-needs").count() == 0
+    log_in(page, "Shaun Jones")
+    open_workspace(page, "ws-needs", "submit")
+    assert page.locator(".ws-needs h3").inner_text() == "Needs David Wood"
 
 
 def test_the_gate_is_decided_from_the_card_with_go(page: Any, site: dict[str, int]) -> None:
