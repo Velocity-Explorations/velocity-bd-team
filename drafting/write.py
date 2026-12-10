@@ -36,7 +36,7 @@ from drafting import llm, past_bids, pipeline, prompts, scan, slop_gate
 from drafting.company import profile
 from drafting.dates import deadline_day
 from drafting.facts import claims_without_a_fact
-from drafting.inputs import builds_on_text, call_facts, draft_inputs, hoverslam_bid, material_lines
+from drafting.inputs import builds_on_text, call_facts, draft_inputs, hoverslam_bid, material_lines, told_text
 from drafting.phases import Phase
 from drafting.prompts import Prompt
 from drafting.steps import (FACT_POINTER, NEEDS_PERSON, OTHER_NOTE, PLACEHOLDER, StepContext, StepResult, bullets, count_dashes, draft_title, fix_dashes,
@@ -495,24 +495,24 @@ FACTS_TOKENS = 8_000
 
 def _facts_used(ctx: StepContext, text: str, version: str, title: str) -> tuple[dict[str, str] | None, str, list[str] | None]:
     """A draft's Facts used notes (PRO-565): one more call lists each fact id the draft rests on and each claim about
-    the company that rests on none; the notes add what needs a person's review. A failed check leaves the draft as it
-    is and says so on the card. Returns the file, the card's line, and the claims with no fact behind them, which a round
+    the company that rests on none; the notes add what needs a person's review. A claim that says no more than the owner's
+    direction or a note is listed apart (PRO-980). A failed check leaves the draft as it is and says so on the card. Returns the file, the card's line, and the claims with no fact behind them, which a round
     of fixes takes up (PRO-973), or None for those when the check did not run."""
     found = ctx.record.facts
     if found is None:
         return None, "Facts used: no facts were read for this step", None
     hoverslam = hoverslam_bid(ctx.record)
     try:
-        reply = ctx.ask(found.trace_prompt(text), f"facts used: {title}", FACTS_TOKENS)
+        reply = ctx.ask(found.trace_prompt(text, told_text(ctx.record)), f"facts used: {title}", FACTS_TOKENS)
     except llm.PhaseError as exc:
         return None, f"Facts used: the check did not run ({str(exc)[:150]})", None
     _, data = split_reply(reply)
     used = [u for u in data.get("used") or [] if isinstance(u, dict) and str(u.get("id") or "").strip()]
-    unsupported = strings(data.get("unsupported"))
+    unsupported, told = strings(data.get("unsupported")), strings(data.get("told"))
     needs = placeholder_counts(text)["NEEDS FACT"]
-    saved = ctx.save(f"facts_used_{version}.md", found.notes(used, unsupported, title, hoverslam, needs), f"Facts used, {title}")
+    saved = ctx.save(f"facts_used_{version}.md", found.notes(used, unsupported, title, hoverslam, needs, told), f"Facts used, {title}")
     return saved, (f"Facts used: {len(used)} cited, {len(found.to_review(used))} to review, "
-                   f"{len(unsupported)} with no fact"), unsupported
+                   + (f"{len(told)} from what the team told the Writer, " if told else "") + f"{len(unsupported)} with no fact"), unsupported
 
 
 # ------------------------------------------------------------------------- Plan and Draft

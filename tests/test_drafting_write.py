@@ -405,6 +405,28 @@ def test_each_draft_is_written_from_the_facts_and_gets_its_facts_used_notes(ledg
     assert result.summary.splitlines()[-1] == "- Facts used: 2 cited, 1 to review, 1 with no fact"
 
 
+def test_the_facts_check_reads_the_owners_direction_and_notes_and_lists_what_rests_on_them_apart(ledger_db: str, tmp_path: Path) -> None:
+    """PRO-980: what people told the Writer is no claim without a fact, so it starts no round of fixes."""
+    class Told(Model):
+        def __call__(self, prompt: Prompt, label: str, max_tokens: int) -> str:
+            if not label.startswith("facts used: "):
+                return super().__call__(prompt, label, max_tokens)
+            self.asked.append((label, prompt, max_tokens))
+            return f"{FENCE}json\n" + json.dumps({"used": [], "told": ["The benchmark due 18 Dec (David's note)"], "unsupported": []}) + f"\n{FENCE}"
+
+    model = Told()
+    ctx = _context(tmp_path, model, "draft", {**EARLIER, "outline.md": "# Proposal outline"})
+    lq.add_event(ctx.pursuit["id"], "David Wood", "material", "The benchmark is due Fri 18 Dec")
+    ctx.record = inputs.gather(ctx.pursuit["id"])
+    result = write.draft(ctx)
+    asked = model.prompt("facts used: Draft v1").user
+    assert asked.index("The owner's direction:\nLead with Echo C2") < asked.index("The benchmark is due Fri 18 Dec") < asked.index("THE DRAFT")
+    assert result.summary.splitlines()[-1] == "- Facts used: 0 cited, 0 to review, 1 from what the team told the Writer, 0 with no fact"
+    assert result.content["unsupported"] == []
+    notes = (ctx.work_dir / "facts_used_v1.md").read_text(encoding="utf-8")
+    assert "- The benchmark due 18 Dec (David's note)" in notes and "## Claims with no fact behind them" not in notes
+
+
 def test_a_failed_facts_check_leaves_the_draft_and_says_so(ledger_db: str, tmp_path: Path) -> None:
     model = Model(fail={"facts used: "})
     ctx = _context(tmp_path, model, "draft", {**EARLIER, "outline.md": "# Proposal outline"})

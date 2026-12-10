@@ -256,6 +256,13 @@ def material_lines(record: CallRecord) -> list[str]:
     return ["", MATERIAL_HEAD] + [f"- {(m.get('at') or '')[:10]} {m['who']}: {m['text']}" for m in reversed(found.values())]
 
 
+def told_text(record: CallRecord) -> str:
+    """What the owner and the team told the Writer, for the check of a draft's claims (PRO-980): the direction, then the notes
+    and links people added. Empty when nobody said anything."""
+    direction = (record.pursuit.get("direction") or "").strip()
+    return "\n".join([*(["The owner's direction:", direction] if direction else []), *material_lines(record)]).strip()
+
+
 def draft_inputs(record: CallRecord) -> DraftInputs:
     """The reference pipeline's inputs for this call, so its phases can run on it."""
     call, pursuit = record.call, record.pursuit
