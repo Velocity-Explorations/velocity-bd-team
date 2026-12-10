@@ -64,6 +64,7 @@ class StepContext:
     phases: Callable[[int], None] = lambda calls: None     # how many model calls the step will make, once it knows (PRO-927)
     kept: Path | None = None                               # the final version, kept as a numbered draft when it was sent back (PRO-976)
     last_text: str = ""                                    # what a First draft sent back works from: the newest draft, not its own
+    edited: bool = False                                   # whether people changed the draft this step made, asked to make it again (PRO-983)
 
     @property
     def note(self) -> str:
@@ -72,9 +73,10 @@ class StepContext:
 
     @property
     def sent_back(self) -> bool:
-        """Whether the owner sent the draft back to this step after approving it (PRO-976), rather than asking for changes
-        to the version that waited."""
-        return bool(self.note) and (self.previous or {}).get("state") == "approved"
+        """Whether the step goes on from the newest draft: the owner sent the draft back to it after approving it (PRO-976), or
+        asked for changes to a version people have edited since, whose edits would be lost with it (PRO-983). Otherwise it makes
+        the version that waited again, from what it read the last time."""
+        return bool(self.note) and ((self.previous or {}).get("state") == "approved" or self.edited)
 
     def earlier(self, name: str) -> str:
         """A document an earlier step saved in the pursuit's folder, whole, or empty. Cut at 25,000 or 30,000 characters, the
@@ -374,6 +376,18 @@ def saved_drafts(pursuit_id: int) -> list[str]:
     return sorted(names, key=_version, reverse=True)
 
 
+def saved_draft(pursuit_id: int, work_dir: Path) -> Path | None:
+    """The newest draft a saved step made or read, the one whose Word file people have on Drive. The folder may also hold a
+    newer one, from a step that was cut off; only when no step has saved one does the folder's newest stand."""
+    for step in reversed(lq.pursuit_steps(pursuit_id)):
+        if step["step"] in WROTE or step["step"] == "reviews":
+            made = lq.step_content(step).get("draft") or WROTE.get(step["step"]) if step["content"] else None
+            path = work_dir / ("draft_final.md" if made and step["step"] == "final" else str(made or ""))
+            if made and path.is_file():
+                return path
+    return latest_draft(work_dir)
+
+
 def next_draft(pursuit_id: int, *others: Path | None) -> str:
     """The file name of the draft after the newest one, by whole numbers: draft_v1.md for the first."""
     taken = [*saved_drafts(pursuit_id), *(p.name for p in others if p is not None)]
@@ -398,10 +412,10 @@ def owner_or(ctx: StepContext, who: Any) -> str:
     return str(ctx.pursuit["owner"]) if not name or name.lower() in OWNER_WORDS else name
 
 
-def submit_by(ctx: StepContext) -> str | None:
+def submit_by(pursuit: Mapping[str, Any]) -> str | None:
     """The internal submit-by date from Requirements and checklist, or None."""
     try:
-        return json.loads(ctx.pursuit.get("target_dates") or "{}").get("submit_by")
+        return json.loads(pursuit.get("target_dates") or "{}").get("submit_by")
     except ValueError:
         return None
 

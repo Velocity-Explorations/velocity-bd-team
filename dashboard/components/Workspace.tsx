@@ -31,8 +31,9 @@ import { formatDue, formatTime, isoNow, localDay, localInput } from "@/lib/forma
 import { firstLine, materialNotes, mayRemove, readLine, withLinks } from "@/lib/material";
 import { decidedByWorker, draftMode, goesOnIn } from "@/lib/modes";
 import { nothingSent } from "@/lib/progress";
-import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
-import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
+import type { ChecklistRow, EditsRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
+import { draftLabel, finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
+import { editsCount, leftInWord, wordEdits, type WordChange } from "@/lib/wordedits";
 import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag, nextStage, nextStageLabel, stageLabel } from "@/lib/stages";
 import { actionsFor, approveLabel, changeCounts, checklistProgress, driveFolderPath, expectedDefault, factsFormat, gateResult, headerChoices, isAhead, latestReport, latestSteps, locked, materialMenu, money, openChangesReason, openChecklistItems, parseJson, reachedSteps, runsAgain, sendBackSteps, shortDay, stageDate, stageFill, stageStates, STAGES, stateTone, stateWord, statusTag, stepInfo, STEPS, stillOpen, teamsLine, type ChangeRow, type GateResult, type StepRow, type Viewer, draftMoves } from "@/lib/workspace";
 
@@ -242,7 +243,7 @@ function progressLine(pursuit: PursuitRow): string {
  * submission checklist. A reached step opens; nothing in the list decides (PRO-925's row decisions left with layout v2,
  * David, 8 Dec 2026): the card does.
  */
-export function StepList({ latest, open, reading, call, pursuit, checklist, events, steps, folder, viewer: viewerName, can, label, tz, percent }: {
+export function StepList({ latest, open, reading, call, pursuit, checklist, events, steps, folder, edits, viewer: viewerName, can, label, tz, percent }: {
   latest: Map<string, StepRow>;
   open: string;
   reading: boolean;         // whether the Color Team Review is open in the card's place (PRO-975)
@@ -252,6 +253,7 @@ export function StepList({ latest, open, reading, call, pursuit, checklist, even
   events: EventRow[];       // the history, for the material people added (PRO-971)
   steps: StepRow[];         // every attempt, for what each read of it
   folder: FolderFile[];     // the call's files in the draft's folder, as the idle worker last saw them (PRO-959)
+  edits: EditsRow[];        // what people changed in the drafts' Word files (PRO-983)
   viewer: string | null;
   can: Can;
   label: Label;
@@ -298,6 +300,7 @@ export function StepList({ latest, open, reading, call, pursuit, checklist, even
       <ChecklistBlock checklist={checklist} label={label} tz={tz} today={today} />
       <FilesBlock pursuit={pursuit} steps={steps} inFolder={folder} />
       <MaterialBlock call={call} pursuit={pursuit} events={events} steps={steps} open={open} can={can} viewer={viewerName} label={label} tz={tz} />
+      <WordEditsBlock rows={edits} tz={tz} />
     </nav>
   );
 }
@@ -652,6 +655,51 @@ function MaterialBlock({ call, pursuit, events, steps, open, can, viewer, label,
   );
 }
 
+/** A change in a draft's Word file: its section, then its old words and its new ones. */
+function WordChangeItem({ change }: { change: WordChange }) {
+  return (
+    <li>
+      <strong>{change.section || "The draft"}</strong>
+      <dl className="ws-change-text">
+        <div><dt className="field-label">Before</dt><dd className="ws-passage-before">{change.before || "Nothing: this is new."}</dd></div>
+        <div><dt className="field-label">Now</dt><dd>{change.after || "Nothing: this was taken out."}</dd></div>
+      </dl>
+    </li>
+  );
+}
+
+/** What people changed in the drafts' Word files on Drive, under what they added (PRO-983): each reading of a file with who
+ *  saved it and when, and each change with its old and new words. */
+function WordEditsBlock({ rows, tz }: { rows: EditsRow[]; tz: string }) {
+  const found = wordEdits(rows);
+  if (!found.length) return null;
+  return (
+    <section className="ws-check-block ws-material" aria-label="Changes made in Word">
+      <div className="ws-progress-head">
+        <span className="ws-label">Changes made in Word</span>
+        <span>{editsCount(found)}</span>
+      </div>
+      <ul>
+        {found.map((edits) => (
+          <li key={edits.id}>
+            <details>
+              <summary>
+                <ChevronRight className="ws-chev" aria-hidden="true" />
+                <span className="ws-material-first">{draftLabel(edits.draft)}, {editsCount([edits])}</span>
+                <span className="ws-material-meta">{edits.who} saved it {clock(edits.savedAt, tz)}. Read {clock(edits.readAt, tz)}.</span>
+              </summary>
+              <ul className="ws-word-changes">{edits.changes.map((change, i) => <WordChangeItem key={i} change={change} />)}</ul>
+              {leftInWord(edits) ? <p className="hint">{leftInWord(edits)}</p> : null}
+              {edits.missed.length ? <ul className="ws-word-changes">{edits.missed.map((change, i) => <WordChangeItem key={i} change={change} />)}</ul> : null}
+              {edits.link ? <p className="hint"><a href={edits.link} target="_blank" rel="noreferrer">Open the Word file in Drive</a></p> : null}
+            </details>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * What a ready step's decisions need: the step's saved content, the changes made on it, why Approve waits (Reviews
  * until every change is decided, PW12; Final checks until the final version is Ready, PW13), and the result date's default.
@@ -711,7 +759,7 @@ function sendBackChoice({ call, pursuit, row, steps, can }: {
         <p className="hint">
           {here ? `Runs again: ${labels.join(", ")}.${cost ? ` They cost ${money(cost)} last time.` : ""} ` : "That step and the ones after it run again. "}
           They go on from the newest text of the draft, so nothing fixed or filled in since is lost, and every earlier version is kept.
-          The Writer does not read edits made in the Word files: put those, and any new facts, in Add material first.
+          What people changed in the newest draft&apos;s Word file on Drive is read first. Put any new facts in Add material.
         </p>
         <label className="field">
           <span className="field-label">Why it goes back, and what to change</span>
@@ -1127,7 +1175,7 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
         </div>
       </div>
       <div className="ws-card-body">
-        <NeedsYou call={call} pursuit={pursuit} row={row} steps={steps} checklist={checklist} changes={mine} owner={can.decide} label={label} tz={tz} />
+        <NeedsYou call={call} pursuit={pursuit} row={row} steps={steps} checklist={checklist} changes={mine} scan={scan} owner={can.decide} label={label} tz={tz} />
         <p className="ws-purpose">{stepInfo(row.step)?.purpose}</p>
         {row.state === "working" ? <LivePhases step={row.step} /> : null}
         {row.request_note ? <p className="ws-redo">{decidedByWorker(row.requested_by) ? "Redone by the worker" : `Redone after ${label(row.requested_by)} asked`}: {row.request_note}</p> : null}
@@ -1140,8 +1188,9 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
         ) : null}
         {row.state === "ready" && row.step === "final" && waiting ? (
           <p className="hint">
-            Until Drive is set up, the final version is on the scan PC. Check again scans it once more; the result here updates
-            when the worker has run it.
+            {pursuit.drive_folder_id
+              ? "Fill in what is open in the final version's Word file on Drive. The worker reads what you saved about five minutes after you stop, or at once when you choose Check again."
+              : "Until Drive is set up, the final version is on the scan PC. Check again scans it once more; the result here updates when the worker has run it."}
             {checking === "queued" || checking === "working" ? " A check is waiting for the worker now." : ""}
           </p>
         ) : null}

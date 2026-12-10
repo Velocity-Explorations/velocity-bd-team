@@ -50,6 +50,7 @@ class CallRecord:
     material: list[dict[str, Any]] = field(default_factory=list)   # what people added on the workspace (PW4)
     facts: Facts | None = None   # Velocity's facts, read from Drive for this step
     files: CallFiles | None = None   # the call's own files, read from the draft's Drive folder for this step (PRO-959)
+    set_words: list[str] = field(default_factory=list)   # the sentences people set in the draft by hand (PRO-983)
 
 
 def _json_list(value: Any) -> list[Any]:
@@ -245,15 +246,19 @@ MATERIAL_HEAD = ("MATERIAL THE TEAM ADDED, OLDEST FIRST. It is newer than the do
                  "follow this.")
 
 
+SET_HEAD = ("WORDS PEOPLE SET IN THE DRAFT BY HAND. Keep each one as it is, word for word, where it stands. Only a newer note, or what "
+            "was asked for when the draft came back, changes one.")
+
+
 def material_lines(record: CallRecord) -> list[str]:
-    """The notes and links people added on the workspace (Add material, PW4), oldest first. A note added twice is sent
-    once, where it was last added. Every step that writes or checks the proposal sends them (PRO-968)."""
+    """The notes and links people added on the workspace (Add material, PW4), oldest first, then the words they set in the
+    draft itself (PRO-983). A note added twice is sent once, where it was last added. Every step that writes or checks the
+    proposal sends them (PRO-968)."""
     found: dict[str, dict[str, Any]] = {}
     for m in reversed(record.material):
         found.setdefault(str(m["text"]).strip(), m)
-    if not found:
-        return []
-    return ["", MATERIAL_HEAD] + [f"- {(m.get('at') or '')[:10]} {m['who']}: {m['text']}" for m in reversed(found.values())]
+    notes = ["", MATERIAL_HEAD] + [f"- {(m.get('at') or '')[:10]} {m['who']}: {m['text']}" for m in reversed(found.values())] if found else []
+    return notes + (["", SET_HEAD, *(f"- {sentence}" for sentence in record.set_words)] if record.set_words else [])
 
 
 def told_text(record: CallRecord) -> str:

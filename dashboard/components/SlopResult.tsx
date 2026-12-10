@@ -306,7 +306,8 @@ export function SlopResult({ call, pursuit, row, scan, job, hasDraft, canCheck, 
           <p className="hint">
             The scan runs in the worker, never in this page; the result here updates when it finishes. The steps carry on
             meanwhile, but Submit opens only once the newest draft is Ready.
-            {pursuit.drive_folder_id ? "" : " Until Drive is set up, the drafts are on the scan PC."}
+            {pursuit.drive_folder_id ? " Edit the newest draft in its Word file on Drive: what you save there is read first."
+              : " Until Drive is set up, the drafts are on the scan PC."}
           </p>
           {canCheck && pursuit.state === "working" && hasDraft ? (
             <div className="ws-actions">

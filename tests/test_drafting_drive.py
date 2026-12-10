@@ -2,8 +2,10 @@
 02_working/, the index of past work for Builds on, and the no-go move. A fake Drive stands in; no test reaches Google."""
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +32,8 @@ class FakeDrive:
     def add(self, name: str, mime: str, parent: str | None, modified: str = "2026-10-01T00:00:00Z") -> dict[str, Any]:
         item_id = next(self.ids)
         item = {"id": item_id, "name": name, "mimeType": mime, "parents": [parent] if parent else [], "trashed": False,
-                "webViewLink": f"https://drive.example.invalid/{item_id}", "modifiedTime": modified, "content": b""}
+                "webViewLink": f"https://drive.example.invalid/{item_id}", "modifiedTime": modified, "content": b"",
+                "md5Checksum": hashlib.md5(b"").hexdigest(), "lastModifyingUser": {"displayName": "the worker", "me": True}}
         self.items[item_id] = item
         return item
 
@@ -56,8 +59,13 @@ class FakeDrive:
     def upload(self, parent_id: str, path: Path, name: str, mime: str) -> dict[str, Any]:
         self._check()
         found = self.find(parent_id, name, folder=False) or self.add(name, mime, parent_id)
-        found["content"] = path.read_bytes()
-        return found
+        return self.saves(found, path.read_bytes())
+
+    def saves(self, item: dict[str, Any], data: bytes, who: str = "", at: str = "2026-10-01T00:00:00Z") -> dict[str, Any]:
+        """A file saved, by the worker or by someone named."""
+        item.update(content=data, md5Checksum=hashlib.md5(data).hexdigest(), modifiedTime=at,
+                    lastModifyingUser={"displayName": who} if who else {"displayName": "the worker", "me": True})
+        return item
 
     def move(self, item_id: str, to_parent: str) -> None:
         self._check()
@@ -130,6 +138,13 @@ def test_a_file_goes_into_02_working_and_a_second_save_replaces_it(fake: FakeDri
     assert first == second == {"id": first["id"], "link": f"https://drive.example.invalid/{first['id']}"}
     assert fake.path_of(first["id"]) == "02 Submissions/2026-10-29_sam-gov_edge-ai-for/02_working/draft_v1.docx"
     assert fake.items[first["id"]]["mimeType"] == DOCX and fake.items[first["id"]]["content"] == b"two"
+    # One someone has saved since stays beside the new one, under a name that says whose it is (PRO-983)
+    fake.saves(fake.items[first["id"]], b"with my changes", "Shaun Jones", "2026-11-03T21:05:00Z")
+    page.write_bytes(b"three")
+    third = drive.upload(fake, folder["id"], page)
+    at = datetime(2026, 11, 3, 21, 5, tzinfo=timezone.utc).astimezone()
+    assert fake.items[first["id"]]["name"] == f"draft_v1 (Shaun Jones, {at:%Y-%m-%d %H%M}).docx"
+    assert third["id"] != first["id"] and fake.items[first["id"]]["content"] == b"with my changes"
 
 
 def test_the_library_is_indexed_for_builds_on(fake: FakeDrive) -> None:

@@ -48,11 +48,12 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from drafting import attachments, costs, dates, inputs, llm, qualify, review_report, scan, slop_gate, slop_rewrite, solicitation, word, write
+from drafting import (attachments, costs, dates, inputs, llm, people, qualify, review_report, scan, slop_gate, slop_rewrite, solicitation,
+                      word, word_edits, write)
 from drafting import drive as gdrive
 from drafting.pipeline import PHASE_TIMEOUT_S
 from drafting.prompts import Prompt
-from drafting.steps import ROUND_STEPS, StepContext, StepResult, fix_dashes, gate_findings, latest_draft
+from drafting.steps import ROUND_STEPS, StepContext, StepResult, draft_title, fix_dashes, gate_findings, placeholder_counts, saved_draft
 from ledger import queries as lq
 from ledger.db import now_iso
 from ledger.db import release as release_connection
@@ -70,7 +71,9 @@ DIRECTION_CHARS = 2000   # what the workspace's direction box holds
 OPEN_CHARS = 1500        # what the history keeps of a color team's open findings
 MAX_ROUNDS = 3           # how often the worker sends a step back for what its color team found (PRO-973, David, 10 Dec 2026)
 REFRESH_S = 15 * 60   # how often the idle worker refreshes the Proposal Library's index
-LOOK_S = 2 * 60       # and how often it looks for files people put in the drafts' 00_solicitation folders
+LOOK_S = 2 * 60       # and how often it looks for files people put in the drafts' folders, and for changes in their Word files
+QUIET_S = 5 * 60      # how long a draft's Word file has been left alone before the worker checks it again by itself (PRO-983)
+REMADE = ("draft", "compliance", "final")   # the steps that, asked for changes, make their version again from an older draft
 _refreshed_at: list[float] = []
 _looked_at: list[float] = []
 
@@ -328,6 +331,10 @@ def _to_drive(files: list[dict[str, Any]], pursuit: Mapping[str, Any]) -> list[d
             if path.is_file():
                 saved = gdrive.upload(found, folder, path)
                 entry = {**entry, "link": saved["link"], "drive_id": saved["id"]}
+                if saved.get("aside"):
+                    lq.add_event(pursuit["id"], lq.WORKER, "drive", f"Kept the {path.name} people worked in as {saved['aside']}, beside the new one")
+                if path.stem.startswith("draft_") and path.suffix == ".docx":
+                    word_edits.remember(path, known=word_edits.version(path.read_bytes()))
             out.append(entry)
         return out
     except gdrive.DriveError as exc:
@@ -356,6 +363,94 @@ def _call_files(pursuit: Mapping[str, Any], call: dict[str, Any], transcribe: so
     files = solicitation.read(found, folder, work, transcribe, attachments.origins(work))
     files.to_fetch = got.left
     return files
+
+
+def _newest(pursuit_id: int) -> Path | None:
+    """The draft people have: the newest a step has saved."""
+    return saved_draft(pursuit_id, WORK_ROOT / f"pursuit-{pursuit_id}")
+
+
+def _file_id(pursuit_id: int, draft: Path) -> str:
+    """The Drive id of a draft's Word file, as the last step that uploaded it saved it."""
+    name = draft.with_suffix(".docx").name
+    for step in reversed(lq.pursuit_steps(pursuit_id)):
+        files = json.loads(step["files"] or "[]")
+        for entry in files if isinstance(files, list) else []:
+            if str(entry.get("word") or "").endswith(f"/{name}") and entry.get("drive_id"):
+                return str(entry["drive_id"])
+    return ""
+
+
+def _read_word(found: gdrive.Drive | None, pursuit: Mapping[str, Any]) -> word_edits.Edits | None:
+    """What people changed in the newest draft's Word file on Drive, put in the draft (PRO-983); None when nobody touched it. A
+    file that cannot be read is told once in the history and left alone, and no upload writes over it."""
+    draft, folder = _newest(pursuit["id"]), pursuit.get("drive_folder_id")
+    if found is None or not folder or draft is None:
+        return None
+    item = None
+    try:
+        item = word_edits.changed(found, str(folder), draft, _file_id(pursuit["id"], draft))
+        edits = word_edits.read(found, item, draft) if item else None
+    except gdrive.DriveError as exc:
+        log.warning("Drive: %s; pursuit %s's Word file was not looked at", exc, pursuit["id"])
+        return None
+    except Exception as exc:   # noqa: BLE001 (a file Word itself may not open must not stop the step)
+        log.warning("Pursuit %s: %s could not be read back: %s", pursuit["id"], draft.with_suffix(".docx").name, type(exc).__name__)
+        word_edits.remember(draft.with_suffix(".docx"), unread=str((item or {}).get("md5Checksum") or ""))
+        why = str(exc) if isinstance(exc, ValueError) else "the file could not be opened"
+        lq.add_event(pursuit["id"], lq.WORKER, "drive", f"Did not read {gdrive.saver(item or {})}'s changes to {draft_title(draft)} in its Word "
+                     f"file: {why}. The file is kept. Put the changes in Add material.")
+        return None
+    if edits and (edits.changes or edits.missed or edits.comments):
+        lq.add_event(pursuit["id"], lq.WORKER, "drive", edits.line())
+    return edits
+
+
+def _changed_meanwhile(pursuit: Mapping[str, Any], draft: Path | None, label: str) -> None:
+    """Tell, once, of changes someone saved in a draft's Word file while a step worked from it: the step's own draft has none."""
+    found, folder = _drive() if draft else None, (lq.get_pursuit(pursuit["id"]) or {}).get("drive_folder_id")
+    if found is None or draft is None or not folder:
+        return
+    try:
+        item = word_edits.changed(found, str(folder), draft, _file_id(pursuit["id"], draft))
+    except gdrive.DriveError as exc:
+        log.warning("Drive: %s; pursuit %s's Word file was not looked at", exc, pursuit["id"])
+        return
+    if item and _newest(pursuit["id"]) != draft:
+        word_edits.remember(draft.with_suffix(".docx"), unread=str(item.get("md5Checksum") or ""))
+        lq.add_event(pursuit["id"], lq.WORKER, "drive", f"{gdrive.saver(item)} saved changes to {draft_title(draft)}'s Word file while {label} "
+                     "ran, so the new draft does not have them. Make them in its Word file, or put them in Add material.")
+
+
+def _check_draft(pursuit_id: int, record: inputs.CallRecord, draft: Path, edits: word_edits.Edits | None) -> dict[str, Any]:
+    """The newest draft scanned as people left it (Check again, PW22), with its page fit, what was rewritten in it (PRO-954)
+    and what was read from its Word file; the final version's open placeholders are listed and counted again too. It asks no
+    model."""
+    fixed, _ = scan.fix_text(draft.read_text(encoding="utf-8"))   # the text as the scan reads it
+    extra = {"page_fit": write.page_fit(write.budget_for(pursuit_id), fixed), **slop_rewrite.carried(pursuit_id, draft.name)}
+    if edits and edits.changes:
+        extra["edits"] = edits.saved()
+    if draft.name == "draft_final.md":   # Final checks shows these in place of its own once people have filled some in
+        extra["placeholders"] = write.placeholder_list(fixed)
+        write.final_checklist(record.pursuit, placeholder_counts(fixed))
+    return scan.check(pursuit_id, None, draft, slop_gate.solicitation_text(inputs.draft_inputs(record)), extra=extra)
+
+
+def look_for_edits(found: gdrive.Drive, now: datetime | None = None) -> int:
+    """A Check again for each working draft whose newest Word file someone saved and has since left alone, so what they filled
+    in counts without anyone asking (PRO-983). The check reads the file. How many it queued."""
+    now, queued = now or datetime.now().astimezone(), 0
+    for pursuit in lq.working_folders():
+        draft = _newest(pursuit["id"])
+        try:
+            item = word_edits.changed(found, pursuit["drive_folder_id"], draft, _file_id(pursuit["id"], draft)) if draft else None
+        except gdrive.DriveError as exc:
+            log.warning("Could not look at pursuit %s's Word file: %s", pursuit["id"], exc)
+            continue
+        if item and (now - gdrive.saved_at(item)).total_seconds() >= QUIET_S:
+            lq.queue_job("slop_scan", pursuit["id"], None, lq.WORKER)
+            queued += 1
+    return queued
 
 
 def look_in_folders(found: gdrive.Drive) -> int:
@@ -388,6 +483,7 @@ def _file_submissions(found: gdrive.Drive, sheets: gdrive.Sheets) -> int:
     for pursuit in lq.pursuits_to_file():
         call = lq.get_call(pursuit["call_id"]) or {}
         final = WORK_ROOT / f"pursuit-{pursuit['id']}" / "draft_final.docx"
+        _read_word(found, pursuit)   # what goes in 01_submitted is the Word file as people left it (PRO-983)
         try:
             done = gdrive.file_submission(found, sheets, str(gdrive.library_id()), pursuit, call, final if final.is_file() else None,
                                           _local_day(pursuit["submitted_at"]), lq.drive_folder_ids())
@@ -459,7 +555,7 @@ def _closed_because(draft: Mapping[str, Any], today: date) -> str | None:
 
 def housekeeping(now: float | None = None, today: date | None = None) -> dict[str, Any]:
     """While idle: drafts whose call has closed closed (PRO-924), the library's index every 15 minutes, a look in the working
-    drafts' 00_solicitation folders every two (PRO-959), each no-go pursuit's folder moved to 02 Submissions/_no-go/, and
+    drafts' 00_solicitation folders (PRO-959) and at their newest Word files (PRO-983) every two, each no-go pursuit's folder moved to 02 Submissions/_no-go/, and
     each submitted proposal and recorded result filed in the Proposal Library. Closing needs no Drive, so it runs first."""
     closed = close_drafts_of_closed_calls(today)
     found = _drive()
@@ -477,6 +573,7 @@ def housekeeping(now: float | None = None, today: date | None = None) -> dict[st
     if not _looked_at or now < _looked_at[-1] or now - _looked_at[-1] >= LOOK_S:
         _looked_at[:] = [now]
         look_in_folders(found)
+        look_for_edits(found)
     moved = 0
     for pursuit in lq.pursuits_to_tidy():
         try:
@@ -516,6 +613,7 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
     meter = Meter(float(pursuit["cost_usd"]), float(pursuit["budget_usd"]), abort, on_cost=progress.spend)
     first = ""   # Velocity's facts, read for this step: sent first in every call, so the API caches them
     files = ""   # and after them the call's own files, whole (PRO-959)
+    newest: Path | None = None   # the draft people have as the step starts
     notes: list[Mapping[str, Any]] = []   # what people added (Add material)
     read: set[int] = set()                # and which of it this step's prompts hold, for the page to show (PRO-971)
 
@@ -549,11 +647,16 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
         progress.read_files(record.files, time.monotonic() - started)
         first, files = inputs.facts_block(record), record.files.block()
         notes[:] = record.material
+        edits, newest = _read_word(_drive(), pursuit), _newest(pursuit["id"])
+        if edits and edits.changes and newest:
+            _check_draft(pursuit["id"], record, newest, edits)
         ctx = StepContext(pursuit=pursuit, step=step, record=record,
                           work_dir=WORK_ROOT / f"pursuit-{pursuit['id']}", ask=ask,
                           progress=lambda states: lq.set_task_states(step["id"], states), previous=_previous(step),
-                          today=today, word_format=_word_format(pursuit["id"]), phases=progress.expect)
+                          today=today, word_format=_word_format(pursuit["id"]), phases=progress.expect,
+                          edited=step["step"] in REMADE and people.edited(pursuit["id"], newest))
         kept = write.keep_final(ctx) if ctx.sent_back else None   # PRO-976
+        record.set_words = list(people.set_by(ctx).values())
         result = runner(ctx)
         if kept is not None and ctx.kept is not None:
             result.files, result.content = [kept, *(result.files or [])], {**(result.content or {}), "kept": ctx.kept.name}
@@ -586,6 +689,7 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
         log.info("Step %s finished after its pursuit was closed; stopped", step["id"])
         return
     log.info("Step %s ready, $%.4f", step["id"], meter.cost)
+    _changed_meanwhile(pursuit, newest, label)
 
 
 def _report(ctx: StepContext, result: StepResult) -> None:
@@ -703,17 +807,13 @@ def run_job(job: dict[str, Any]) -> None:
         if job["kind"] != "slop_scan":
             lq.finish_job(job["id"], "failed", f"The worker has no job called {job['kind']}.")
             return
-        draft = latest_draft(WORK_ROOT / f"pursuit-{job['pursuit_id']}")
+        draft = _newest(job["pursuit_id"])
         if draft is None:
             lq.finish_job(job["id"], "failed", "There is no draft to check yet.")
             return
         record = inputs.gather(job["pursuit_id"])
         record.files = solicitation.saved(WORK_ROOT / f"pursuit-{job['pursuit_id']}")
-        words = slop_gate.solicitation_text(inputs.draft_inputs(record))
-        fixed, _ = scan.fix_text(draft.read_text(encoding="utf-8"))   # the text as the scan reads it
-        fit = write.page_fit(write.budget_for(job["pursuit_id"]), fixed)   # Final checks shows it once the owner has filled in
-        found = scan.check(job["pursuit_id"], None, draft, words,
-                           extra={"page_fit": fit, **slop_rewrite.carried(job["pursuit_id"], draft.name)})
+        found = _check_draft(job["pursuit_id"], record, draft, _read_word(_drive(), lq.get_pursuit(job["pursuit_id"]) or {"id": job["pursuit_id"]}))
         lq.finish_job(job["id"], "done" if found["scan_id"] else "failed", found["verdict"])
     except Exception as exc:   # noqa: BLE001 (the job's failure is said on the page that asked for it)
         lq.finish_job(job["id"], "failed", _why(exc))

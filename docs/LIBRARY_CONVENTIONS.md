@@ -10,7 +10,8 @@ The Proposal Library holds every proposal, white paper, RFI response and pitch V
 - `02 Submissions/<submission_id>/`: one folder per submission, named `YYYY-MM-DD_portal_short-title`, for example `2026-03-17_vulcan-sof_vigilant-eagle-27`. The date is the day it was submitted. While a proposal is being drafted, its folder is the draft's folder: the worker makes it at Start the draft, dated the day the draft started, and renames it to the day it went in when it files the submission. When the submission date is not known, the name starts with `nodate` instead: `nodate_portal_short-title`, for example `nodate_sofwerx_field-sensor`. Each holds four folders:
   - `00_solicitation/`: what we responded to: the call, RFP, BAA or topic, and its attachments. The Writer reads every file here at each step of a draft, and saves a scan's text beside it as `<name> (transcribed text).md`.
   - `01_submitted/`: exactly what went in.
-  - `02_working/`: drafts and working files. The drafting pipeline writes here.
+  - `02_working/`: drafts and working files. The drafting pipeline writes here, and reads back what people change in the
+    newest draft's Word file. A file someone has saved is never written over: theirs stays, named for them and the time.
   - `03_outcome/`: the award letter or rejection, the debrief, evaluator comments.
 
 Portal slugs: vulcan-sof, ssc-front-door, sam-gov, nstxl, diu, afwerx, iarpa, space-force, doe-sbir, bidnet-co, bidnet-fl, dsip, apfit, xtech, antx, tencap, sofwerx, sparx, nasa-sbir, dhs-sbir, piee, tacfi, other.

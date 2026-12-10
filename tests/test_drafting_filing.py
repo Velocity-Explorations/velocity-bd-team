@@ -3,13 +3,15 @@ final version copied into 01_submitted/, the Register row added; and once its re
 03_outcome/ and the outcome on the Register row. Fake Drive and Sheets stand in; no test reaches Google."""
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+from docx import Document
 
-from drafting import drive, worker
+from drafting import drive, word, worker
 from ledger import queries as lq
 from ledger.db import q, tx
 from tests.test_drafting_drive import FOLDER, FakeDrive
@@ -101,6 +103,30 @@ def test_a_submitted_proposal_is_filed_in_the_library(ledger_db: str, local: Pat
     assert any(e["kind"] == "filed" for e in lq.pursuit_events(pursuit_id))
     assert worker.housekeeping(0.0)["filed"] == 0             # filed once
     assert len(sheets.rows) == 3
+
+
+def test_the_word_file_people_finished_by_hand_is_the_one_filed(ledger_db: str, local: Path, google: tuple[FakeDrive, FakeSheets]) -> None:
+    """The last touches are made in Word on Drive, after the last check: what is filed is that file, formatting and all (PRO-983)."""
+    found, _ = google
+    pursuit_id = _pursuit()
+    worker.work_once(generate=Model())
+    work = local / "drafting" / "pursuits" / f"pursuit-{pursuit_id}"
+    (work / "draft_final.md").write_text("# White paper\n\nThe price is [NEEDS INPUT: price].\n", encoding="utf-8")
+    made = word.to_docx((work / "draft_final.md").read_text(encoding="utf-8"), work / "draft_final.docx")
+    drive.upload(found, lq.get_pursuit(pursuit_id)["drive_folder_id"], made)
+    doc, out = Document(str(made)), io.BytesIO()
+    doc.paragraphs[1].runs[1].text = "$250,000"
+    doc.paragraphs[1].runs[1].italic = True
+    doc.save(out)
+    folder = found.find(lq.get_pursuit(pursuit_id)["drive_folder_id"], "02_working", folder=True)
+    item = found.find(folder["id"], "draft_final.docx", folder=False)
+    assert item is not None
+    found.saves(item, out.getvalue(), "Shaun Jones", "2026-11-24T22:30:00Z")
+    _submitted(pursuit_id)
+    worker.housekeeping()
+    filed = found.find(found.find(lq.get_pursuit(pursuit_id)["drive_folder_id"], "01_submitted", folder=True)["id"], "white-paper.docx", folder=False)
+    assert filed is not None and filed["content"] == out.getvalue()
+    assert (work / "draft_final.md").read_text(encoding="utf-8") == "# White paper\n\nThe price is $250,000.\n"
 
 
 def test_the_result_goes_to_03_outcome_and_the_register(ledger_db: str, local: Path, google: tuple[FakeDrive, FakeSheets]) -> None:

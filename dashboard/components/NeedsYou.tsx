@@ -1,6 +1,7 @@
 import { localDay } from "@/lib/format";
 import { draftMode, needsOwner } from "@/lib/modes";
 import { needsYou } from "@/lib/needs";
+import { openNow, type OpenPlaceholder, type ScanRow } from "@/lib/slop";
 import type { ChecklistRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { gateRowsAfter, stageLabel } from "@/lib/stages";
 import { changeCounts, gateResult, latestReport, latestSteps, parseJson, RECOMMENDATIONS, shortDay, stepInfo, stillOpen, type ChangeRow, type StepRow } from "@/lib/workspace";
@@ -11,13 +12,14 @@ import { changeCounts, gateResult, latestReport, latestSteps, parseJson, RECOMME
  * fixes. Nothing while the worker has the draft or goes on by itself, nor when there is no more to say than the header's
  * Your call.
  */
-export function NeedsYou({ call, pursuit, row, steps, checklist, changes, owner, label, tz }: {
+export function NeedsYou({ call, pursuit, row, steps, checklist, changes, scan, owner, label, tz }: {
   call: WorkspaceCall;
   pursuit: PursuitRow;
   row: StepRow;
   steps: StepRow[];
   checklist: ChecklistRow[];
   changes: ChangeRow[];
+  scan: ScanRow | null;
   owner: boolean;
   label: (name: string) => string;
   tz: string;
@@ -28,14 +30,17 @@ export function NeedsYou({ call, pursuit, row, steps, checklist, changes, owner,
   const content = parseJson<Record<string, unknown>>(row.content, {});
   const gate = gateRowsAfter(row.step).at(-1);
   const result = gate ? gateResult(gate, content) : null;
+  const final = latestSteps(steps).get("final");
+  const found = parseJson<{ placeholders?: OpenPlaceholder[] }>(final?.content ?? null, {}).placeholders;
+  const left = final && Array.isArray(found) ? openNow(found, scan, final.finished_at) : null;   // what people filled in since counts (PRO-983)
   const needs = needsYou({
     step: { name: row.step, label: stepInfo(row.step)?.label ?? row.step, state: row.state, error: row.error },
     gate: gate && result ? { name: stageLabel(gate), word: result.word, unread: result.unread } : null,
-    brief: RECOMMENDATIONS[String(content.recommendation)] ?? null, mode, budget: Number(pursuit.budget_usd), proposed: changeCounts(changes).proposed, open: stillOpen(steps), checklist,
+    brief: RECOMMENDATIONS[String(content.recommendation)] ?? null, mode, budget: Number(pursuit.budget_usd), proposed: changeCounts(changes).proposed, open: stillOpen(steps, left), checklist,
     submitBy: parseJson<{ submit_by?: string }>(pursuit.target_dates, {}).submit_by ?? null, due: call.due_date, today: localDay(new Date().toISOString(), tz),
   });
   if (!needs.supply.length && !needs.wrong.items.length && !needs.tasks.items.length) return null;
-  const marked = latestSteps(steps).get("final")?.content ? "final" : "draft";   // where the placeholders are listed
+  const marked = final?.content ? "final" : "draft";   // where the placeholders are listed
   const report = latestReport(steps);
   return (
     <section className="ws-needs" aria-label={owner ? "Needs you" : "Needs its owner"}>

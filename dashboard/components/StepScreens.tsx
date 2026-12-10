@@ -13,7 +13,7 @@ import { callFiles } from "@/lib/callfiles";
 import { formatDue, formatTime } from "@/lib/format";
 import { decidedByWorker } from "@/lib/modes";
 import type { ChecklistRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
-import { draftLabel, finalChecks, slopHref, type FinalCheck, type ScanRow } from "@/lib/slop";
+import { draftLabel, finalChecks, openNow, slopHref, type FinalCheck, type OpenPlaceholder, type ScanRow } from "@/lib/slop";
 import {
   changeCounts,
   changeTone,
@@ -735,8 +735,6 @@ function Checks({ checks }: { checks: FinalCheck[] }) {
   );
 }
 
-type Open = { kind: string; text: string; line: number; section: string };
-
 /**
  * Step 9 (PW13): the final checks with their result in words, what is still open in the final version with the
  * line it is on, then the checklist to tick. A newer scan from Check again updates the placeholder sweep, the page
@@ -753,7 +751,7 @@ export function FinalView({ callId, row, content, scan, checklist, editable, own
   label: Label;
 }) {
   const checks = finalChecks(Array.isArray(content.checks) ? (content.checks as FinalCheck[]) : [], scan, row.finished_at);
-  const open = Array.isArray(content.placeholders) ? (content.placeholders as Open[]) : [];
+  const open = openNow(Array.isArray(content.placeholders) ? (content.placeholders as OpenPlaceholder[]) : [], scan, row.finished_at);
   const stillOpen = checks.find((c) => c.check === "Placeholder sweep")?.ok === true ? [] : open;
   const done = checklist.filter((item) => item.done).length;
   return (

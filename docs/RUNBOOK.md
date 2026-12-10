@@ -263,8 +263,7 @@ round of fixes at Reviews, with `fixes_v2.1.md` saying what became of each findi
 (the reviewers' changes the owner accepted, put in at the start of Final checks) and `draft_final.md`
 (Final checks). When the owner sends a draft back (PRO-976), the worker keeps its final version, as it stands in
 the folder, as the next number (`draft_v4.md`), and each step after that makes the number after it, so no earlier
-draft is overwritten. Edits made in the Word files on Drive are not read back. `color_team_review.md`, with its Word
-file, is the Color Team Review (PRO-975): one report of what every color team checked, found and changed, replaced after
+draft is overwritten. `color_team_review.md`, with its Word file, is the Color Team Review (PRO-975): one report of what every color team checked, found and changed, replaced after
 each of their reviews. Each new draft gets the AI slop check: the worker first replaces dashes and removes
 tracking parameters from links, then runs the scanner from `AI_SLOP_SCAN`, or from the skill's default
 place in your profile, and keeps the result in the ledger (`slop_scans`); without the scanner the step
@@ -276,17 +275,33 @@ draft. New text is used only when it keeps every figure, link, name and placehol
 figure or name the draft does not already have, keeps to the page limit and scans better; then the draft is scanned
 again and both scans are kept. A passage the Writer leaves with a reason is not asked about again until the facts,
 the call's files or the added material change. Each call costs about $0.20. Check again on the dashboard queues a
-scan of the newest draft, which the worker runs when no step is waiting. The result page (See the result in Reviews) shows the newest scan
-and the text as scanned; to clear a placeholder, edit the newest draft in the pursuit's folder, then
-choose Check again. Final checks also runs the compliance check once more on the final version (`final_compliance.md`).
+scan of the newest draft, which the worker runs when no step is waiting. The result page (See the result in Reviews)
+shows the newest scan and the text as scanned; to clear a placeholder, fill it in in the newest draft's Word file on
+Drive (Editing a draft in Word, below). Final checks also runs the compliance check once more on the final version (`final_compliance.md`).
 What it can fix where it stands, such as a keyword, a reference the solicitation names or a glossary entry,
 goes into the final version. A corrected version that would drop a placeholder or a heading, lose text or run
 over the page budget is not used, and the check says why. Fix the rest by hand. The worker
-cannot open portal pages or download attachments yet, so its steps work from what the scanner saved and
-list what the owner should fetch. Login-gated text (Vulcan SOF, NSTXL member pages) goes to the Anthropic
+cannot open portal pages: its steps work from what the scanner saved and the call's files in the draft's folder (The
+call's files in drafts). Login-gated text (Vulcan SOF, NSTXL member pages) goes to the Anthropic
 API and these local files, by David's decision of 27 Oct, and never into the repo. The log is
 `data\drafting\logs\worker.log`, a new file each midnight with the last 30 kept; it records step ids,
 states and costs, never a call's text.
+
+**Editing a draft in Word.** People edit the newest draft in its Word file on Drive, the one its step's card links to, in
+Word or in Google Docs (PRO-983). The worker reads what they saved before every step, at Check again, before it files a
+submitted proposal, and by itself: while idle it looks every two minutes, and checks a changed file once nobody has saved
+it for five, which asks no model. It compares the file with the one it made and puts each heading, paragraph, list item
+and table row that changed into the draft's Markdown; every other line stays to the letter. Tracked changes count as made.
+The workspace lists each reading under Changes made in Word: who saved the file, when, and each change. Formatting,
+pictures and comments stay in the Word file, which becomes this PC's copy too and is the one filed in `01_submitted`.
+- A file someone has saved is never written over. When a step makes a draft of the same name again, theirs stays beside it
+  as `draft_final (<name>, 2026-12-10 1405).docx`.
+- Only the newest draft's own Word file is read, renamed or not: not a copy of it, such as one saved as a Google Doc, an
+  earlier draft, or the other documents. Changes saved while a step runs are told in the history, and stay in their file.
+- The sentences people set go to every later step with the instruction to keep them, the line editor leaves them alone, and a
+  step's card says when one is gone (`drafting/people.py`). Asked for changes, a step goes on from the version people edited.
+- A file the worker cannot read is told once in the history. `word_edits.json` in the draft's folder holds each file's
+  checksum as the worker last uploaded or read it.
 
 **One step by hand.** With the venv active, `python -m drafting.worker --once` runs the oldest queued
 step, if there is one, and exits. While the scheduled worker runs it holds `data\drafting\worker.lock`,
@@ -458,8 +473,8 @@ On 2 Nov a final version ran 5,320 words, 1,110 of them inside 92 placeholders; 
 - **Page fit:** one of the eight final checks. It passes up to a twentieth over the budget, since 350 words a
   page is an estimate with a wider margin than that, and says how many words are left for the placeholders still
   to fill. Check again measures it once more on the final version as the owner left it, and the card shows that.
-- **Submit gate:** checks the page fit again on the final version as the owner left it in the pursuit's folder,
-  since filling the placeholders adds words. A version over the budget shows on the gate's card with how much to
+- **Submit gate:** checks the page fit again on the final version as the owner left it, since filling the placeholders
+  adds words. A version over the budget shows on the gate's card with how much to
   cut.
 
 A call with no page limit gets no budget, and Page fit reads not run.
@@ -675,7 +690,8 @@ stays on this PC.
 Once Drive is set up, the worker (docs/RUNBOOK.md, The worker) makes each pursuit's folder,
 `02 Submissions/<YYYY-MM-DD_portal_short-title>/` with its four folders, the first time one of its steps runs;
 the date is the day the draft started. Each step's Word files go to its `02_working/`, a new version replacing
-the last under the same link, and the step's card links to them. If Drive fails, the files stay on this PC
+the last under the same link unless someone has saved it since (Editing a draft in Word, above), and the step's card links
+to them. If Drive fails, the files stay on this PC
 and the card says so. While idle the worker refreshes the library's index for Builds on every quarter of an hour
 (`drive_items`), and moves a no-go pursuit's folder to `02 Submissions/_no-go/`.
 

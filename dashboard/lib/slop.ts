@@ -351,6 +351,20 @@ export function finalGate(scan: ScanRow | null): string | null {
   return `The AI slop check says ${scan.verdict}. Fill what is left in the final version, then choose Check again.`;
 }
 
+export type OpenPlaceholder = { kind: string; text: string; line: number; section: string };
+
+/** What is still open in the final version: as Final checks found it, or as a newer check of it did, once people have filled
+ *  some in (PRO-983). */
+export function openNow(open: OpenPlaceholder[], scan: ScanRow | null, finishedAt: string | null): OpenPlaceholder[] {
+  if (!scan || !(scan.draft_name ?? "").startsWith(FINAL) || (finishedAt && scan.scanned_at <= finishedAt)) return open;
+  try {
+    const found = JSON.parse(scan.result_json)?.placeholders;
+    return Array.isArray(found) ? found.filter((p) => p && typeof p.text === "string") : open;
+  } catch {
+    return open;
+  }
+}
+
 export type FinalCheck = { check: string; ok: boolean | null; result?: string; detail: string };
 
 /** The page fit the worker measured on the version Check again scanned, or null for a scan without one. */

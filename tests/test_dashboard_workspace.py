@@ -537,6 +537,28 @@ def _submitted(call_id: str, title: str, expected: str | None, **pursuit: Any) -
     return pursuit_id
 
 
+def _filled_in_word(found: dict[str, int]) -> None:
+    """A final version someone filled in in its Word file on Drive, as the worker read it and checked it again (PRO-983)."""
+    from ledger.db import q, tx
+
+    found["fin-word"] = _pursuit("ws-fin-word", "Workspace final in Word")
+    lq.set_drive_folder(found["fin-word"], "folder-word", "02 Submissions/2026-12-10_sam-gov_final-in-word")
+    _through(found["fin-word"], "final")
+    open_ = [{"kind": "NEEDS INPUT", "text": f"[NEEDS INPUT: {what}]", "line": n, "section": "2. Price"}
+             for n, what in ((5, "hours per task"), (6, "the rates"), (7, "the total"))]
+    _saved(found["fin-word"], "final", content={"checks": FINAL_CHECKS, "verdict": "Not ready: 3 NEEDS INPUT; band clean (provisional)",
+                                                "placeholders": open_})
+    change = {"section": "2. Price", "before": "Hours: [NEEDS INPUT: hours per task]", "after": "Hours: 40 for each task"}
+    edits = {"draft": "draft_final.md", "who": "Shaun Jones", "at": "2026-12-10T21:05:00Z", "link": "https://drive.example.invalid/final",
+             "changes": [change, {"section": "3. Team", "before": "", "after": "Our crews trained on it for a year."}], "missed": [], "comments": 1, "pictures": 0}
+    with tx() as conn:   # Final checks finished a while before anyone opened the file
+        q(conn, "UPDATE pursuit_steps SET finished_at = '2026-12-01T18:00:00Z' WHERE pursuit_id = ? AND step = 'final'", (found["fin-word"],))
+    lq.save_slop_scan(found["fin-word"], None, "draft_final.md", {
+        "words": 900, "band": "clean", "confidence": "full", "points": 0, "thresholds": {"calibrated": False}, "families": {}, "hot_paragraphs": [],
+        "findings": [{"family": "prop_open_item", "tier": "proposal", "line": 7, "column": 1, "match": "[NEEDS INPUT: the total]", "exempt": ""}],
+        "placeholders": open_[2:], "edits": edits}, ready=False, fixed_count=0, verdict="Not ready: 1 NEEDS INPUT; band clean (provisional)", text=FINAL_TEXT)
+
+
 def seed_end(found: dict[str, int]) -> None:
     """Pursuits at Final checks and the Submit gate, and calls waiting on a result (PW13, PW14, P4)."""
     found["fin-gate"] = _pursuit("ws-fin-gate", "Workspace final gate")
@@ -548,6 +570,7 @@ def seed_end(found: dict[str, int]) -> None:
                                                 "placeholders": [{"kind": "NEEDS INPUT", "text": "[NEEDS INPUT: hours per task]",
                                                                   "line": 3, "section": "White paper"}]})
     _scan_final(found["fin-gate"], ready=False)
+    _filled_in_word(found)
     for key in ("sub-gate", "sub-stale"):
         found[key] = _pursuit(f"ws-{key}", f"Workspace {key}")
         _through(found[key], "submit")
@@ -1760,6 +1783,29 @@ def test_a_line_link_opens_the_scanned_text_beside_the_list(page: Any, site: dic
 
 
 SLOP_CHECK = f"{WEB}/proposals/ws-rev-check?step=reviews&view=slop"
+
+
+def test_what_people_changed_in_word_is_listed_and_what_they_filled_in_counts(page: Any, site: dict[str, int]) -> None:
+    """PRO-983: the worker reads a draft's Word file, and the page shows whose changes it read, each with its old and new words."""
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-fin-word", "final")
+    block = page.locator("[aria-label='Changes made in Word']")
+    assert block.locator(".ws-progress-head").inner_text().split("\n") == ["CHANGES MADE IN WORD", "2 changes"]
+    assert "Final version, 2 changes" in block.locator("summary").inner_text() and "Shaun Jones saved it" in block.locator("summary").inner_text()
+    block.locator("summary").click()
+    first, second = block.locator(".ws-word-changes > li").all()
+    assert first.locator("dd").all_inner_texts() == ["Hours: [NEEDS INPUT: hours per task]", "Hours: 40 for each task"]
+    assert "3. Team" in second.inner_text() and second.locator("dd").all_inner_texts() == ["Nothing: this is new.", "Our crews trained on it for a year."]
+    assert "1 comment stays in the Word file alone. Put what the Writer should know in Add material." in block.inner_text()
+    assert block.locator("a", has_text="Open the Word file in Drive").get_attribute("href") == "https://drive.example.invalid/final"
+    card = page.locator(".ws-card")
+    assert "still open in the final version, 1" in card.inner_text().lower() and "[NEEDS INPUT: the total]" in card.inner_text()
+    assert "[NEEDS INPUT: the rates]" not in card.locator(".ws-screen").inner_text()          # filled in since Final checks
+    assert "1 input" in card.locator(".ws-needs").inner_text() and "3 inputs" not in card.inner_text()
+    assert "Fill in what is open in the final version's Word file on Drive." in card.inner_text()
+    open_workspace(page, "ws-fin-gate", "final")
+    assert page.locator("[aria-label='Changes made in Word']").count() == 0
+    assert "Until Drive is set up, the final version is on the scan PC." in page.locator(".ws-card").inner_text()
 
 
 def test_check_again_queues_a_scan_and_shows_its_state(page: Any, site: dict[str, int]) -> None:

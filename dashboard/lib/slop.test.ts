@@ -13,6 +13,7 @@ import {
   finalGate,
   jobState,
   lineNotes,
+  openNow,
   parseLines,
   placeholderKind,
   sectionAt,
@@ -165,6 +166,18 @@ test("what was rewritten is shown with the verdict before, each text's marks, an
   assert.deepEqual(view.left[1].marks, ["Sentence copied from the solicitation"]);   // the mark is the whole passage, shown under it
   assert.equal(view.failed, "");
   assert.doesNotMatch(JSON.stringify(view), /GPT/);
+});
+
+test("what is still open in the final version follows a newer check of it", () => {
+  const open = [{ kind: "NEEDS INPUT", text: "[NEEDS INPUT: price]", line: 3, section: "1" }, { kind: "NEEDS FACT", text: "[NEEDS FACT: UEI]", line: 5, section: "2" }];
+  const check = (over: Partial<ScanRow>, placeholders: unknown = [open[1]]) => scan({ draft_name: "draft_final.md", scanned_at: "2026-12-10T21:00:00Z",
+    result_json: JSON.stringify({ ...REPORT, placeholders }), ...over });
+  assert.deepEqual(openNow(open, check({}), "2026-12-10T18:00:00Z"), [open[1]]);
+  assert.deepEqual(openNow(open, check({}, []), "2026-12-10T18:00:00Z"), []);
+  assert.deepEqual(openNow(open, check({}, null), "2026-12-10T18:00:00Z"), open);                       // a check from before PRO-983
+  assert.deepEqual(openNow(open, check({ scanned_at: "2026-12-10T17:00:00Z" }), "2026-12-10T18:00:00Z"), open);
+  assert.deepEqual(openNow(open, check({ draft_name: "draft_v2.md" }), "2026-12-10T18:00:00Z"), open);
+  assert.deepEqual(openNow(open, null, null), open);
 });
 
 test("a scan with nothing rewritten shows none, and one whose rewrite did not run says why", () => {

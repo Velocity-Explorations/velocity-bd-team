@@ -32,7 +32,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from drafting import llm, past_bids, pipeline, prompts, slop_gate, slop_rewrite
+from drafting import llm, past_bids, people, pipeline, prompts, slop_gate, slop_rewrite, word_edits
 from drafting.company import profile
 from drafting.dates import deadline_day
 from drafting.facts import claims_without_a_fact
@@ -136,7 +136,11 @@ def keep_final(ctx: StepContext) -> dict[str, str] | None:
     name = next_draft(ctx.pursuit["id"])
     label = f"{draft_title(Path(name))}, the final version before it went back"
     if final.exists():
+        made = final.with_suffix(".docx")
+        theirs = made.read_bytes() if word_edits.theirs(made) else b""
         entry = ctx.save(name, final.read_text(encoding="utf-8"), label)
+        if theirs:   # the Word file people worked in is kept as they left it, formatting and all (PRO-983)
+            (ctx.work_dir / name).with_suffix(".docx").write_bytes(theirs)
         for path in (final, final.with_suffix(".docx")):
             path.unlink(missing_ok=True)
     elif (ctx.work_dir / name).exists():
@@ -166,6 +170,15 @@ def _scan(ctx: StepContext, name: str) -> dict[str, Any]:
     and the scan again (PRO-954), each scan kept in slop_scans. `said` is the verdict and what the rewrite did, for the card."""
     found = slop_rewrite.check(ctx, name, slop_gate.solicitation_text(draft_inputs(ctx.record)), page_budget(ctx))
     return {**found, "said": found["verdict"] + slop_rewrite.said(found)}
+
+
+def _lost_words(ctx: StepContext, before: str, after: str) -> list[str]:
+    """For the card: how many of the sentences people set in the draft a step read are not in the new one word for word, and one
+    of them (PRO-983). The Writer is told to keep them, and a decided change or a cut to the page limit may still take one."""
+    old, new = people.plain(before), people.plain(after)
+    gone = [sentence for key, sentence in people.set_by(ctx).items() if people.has(old, key) and not people.has(new, key)]
+    return [f"{len(gone)} {'sentence' if len(gone) == 1 else 'sentences'} people set {'is' if len(gone) == 1 else 'are'} no longer in it word "
+            f"for word{', such as' if len(gone) > 1 else ':'} \"{gone[0][:120]}\""] if gone else []
 
 
 def _alignment(ctx: StepContext) -> str:
@@ -327,7 +340,7 @@ def _person_tasks(ctx: StepContext, tasks: Sequence[Mapping[str, Any]], source: 
         what = fix_dashes(str(task.get("task") or "").strip())
         if what:
             items.setdefault(what.lower(), {"part": "inputs", "text": what, "source": source, "owner": owner_or(ctx, task.get("who")),
-                                            "due_date": iso_date(task.get("by")) or submit_by(ctx)})
+                                            "due_date": iso_date(task.get("by")) or submit_by(ctx.pursuit)})
     lq.save_checklist(ctx.pursuit["id"], list(items.values()), origin)
     return len(items)
 
@@ -751,8 +764,9 @@ def draft(ctx: StepContext) -> StepResult:
     document = (ctx.work_dir / name).read_text(encoding="utf-8")
     counts, words = placeholder_counts(document), len(document.split())
     notes, facts_line, unsupported = _facts_used(ctx, document, title.removeprefix("Draft "), title)
+    lost = _lost_words(ctx, newest.read_text(encoding="utf-8"), document) if newest is not None else []
     return StepResult(summary=bullets([f"{words:,} words", placeholder_line(counts), *writer_lines,
-                                       f"AI slop check: {slop['said']}", bids.line, facts_line]),
+                                       f"AI slop check: {slop['said']}", *lost, bids.line, facts_line], limit=7),
                       files=[saved, *bid_files, *([notes] if notes else [])],
                       content={"document": document, "words": words, "placeholders": counts, "slop": slop["verdict"],
                                "writers": writers, "draft": name, "unsupported": unsupported or [], "question": QUESTIONS["draft"]})
@@ -793,7 +807,9 @@ def compliance(ctx: StepContext) -> StepResult:
         lines.append(f"Put back as {'it was' if len(back) == 1 else 'they were'}, since the check left "
                      f"{'it' if len(back) == 1 else 'them'} out: {'; '.join(back)}")
     lines.append(f"AI slop check: {slop['said']}")
-    notes, facts_line, unsupported = _facts_used(ctx, (ctx.work_dir / name).read_text(encoding="utf-8"), title.removeprefix("Draft "), title)
+    document = (ctx.work_dir / name).read_text(encoding="utf-8")
+    lines += _lost_words(ctx, current, document)
+    notes, facts_line, unsupported = _facts_used(ctx, document, title.removeprefix("Draft "), title)
     files += [notes] if notes else []
     lines.append(facts_line)
     return StepResult(summary=bullets(lines), files=files,
@@ -1083,7 +1099,8 @@ def _round(ctx: StepContext, last: Mapping[str, Any]) -> Round:
     slop = _scan(ctx, name)
     files = [ctx.entry(name, title),
              ctx.save(f"fixes_{version}.md", _round_report(number, title, draft_title(base), fixes, why), f"What round {number} fixed")]
-    notes, facts_line, unsupported = _facts_used(ctx, (ctx.work_dir / name).read_text(encoding="utf-8"), version, title)
+    document = (ctx.work_dir / name).read_text(encoding="utf-8")
+    notes, facts_line, unsupported = _facts_used(ctx, document, version, title)
     files += [notes] if notes else []
     left = sum(1 for f in fixes if not f["fixed"] and f["how"])
     done = (f"{sum(f['fixed'] for f in fixes)} of {len(fixes)} {'finding' if len(fixes) == 1 else 'findings'} fixed" if fixes
@@ -1094,7 +1111,8 @@ def _round(ctx: StepContext, last: Mapping[str, Any]) -> Round:
     if back:
         lines.append(f"Put back as {'it was' if len(back) == 1 else 'they were'}, since the fixes left "
                      f"{'it' if len(back) == 1 else 'them'} out: {'; '.join(back)}")
-    lines += [*([tightened] if tightened else []), f"AI slop check on {title}: {slop['said']}", facts_line]
+    lines += [*([tightened] if tightened else []), f"AI slop check on {title}: {slop['said']}", *_lost_words(ctx, current, document),
+              facts_line]
     lq.add_event(ctx.pursuit["id"], lq.WORKER, "step_saved", f"{title} saved: {done}{rest}" if not why else
                  f"{title} saved with the decided changes; the fixes were not used, since {why}", ctx.step["id"])
     return Round(number, ctx.work_dir / name, fixes, strings(last.get("unsupported")) if unsupported is None else unsupported,
@@ -1354,7 +1372,7 @@ WHITE_GLOVE_TOKENS = 6000
 def _time_left(ctx: StepContext) -> tuple[int | None, str]:
     """Days from today to the deadline, and the line the White glove reads, with the internal submit-by date."""
     deadline = deadline_day(ctx.record.call.get("due_date"))
-    days, due = (deadline - ctx.today).days if deadline else None, submit_by(ctx)
+    days, due = (deadline - ctx.today).days if deadline else None, submit_by(ctx.pursuit)
     head = ("the deadline is not a date" if deadline is None or days is None
             else f"the deadline, {deadline.isoformat()}, has passed" if days < 0
             else f"{days} {'day' if days == 1 else 'days'} to the deadline, {deadline.isoformat()}")
@@ -1398,11 +1416,13 @@ def white_glove(ctx: StepContext, final_text: str) -> tuple[dict[str, Any], dict
                           "days_left": days}
 
 
-def _final_checklist(ctx: StepContext, counts: dict[str, int]) -> None:
-    """What is left to fill joins the checklist for the owner, due by the internal submit-by date (PW13)."""
-    items = [{"part": "inputs", "text": (one if n == 1 else many.format(n=n)), "source": "Final checks", "owner": ctx.pursuit["owner"],
-              "due_date": submit_by(ctx)} for kind, (one, many) in KIND_TASKS.items() if (n := counts.get(kind, 0))]
-    lq.save_checklist(ctx.pursuit["id"], items, "final")
+def final_checklist(pursuit: Mapping[str, Any], counts: Mapping[str, int]) -> None:
+    """What is left to fill joins the checklist for the owner, due by the internal submit-by date (PW13). A check of the final
+    version after people filled some in counts it again (PRO-983); while it counts the same, the rows stay as they are."""
+    items = [{"part": "inputs", "text": (one if n == 1 else many.format(n=n)), "source": "Final checks", "owner": pursuit["owner"],
+              "due_date": submit_by(pursuit)} for kind, (one, many) in KIND_TASKS.items() if (n := counts.get(kind, 0))]
+    if [i["text"] for i in items] != [i["text"] for i in lq.checklist(pursuit["id"]) if i["origin"] == "final" and not i["done"]]:
+        lq.save_checklist(pursuit["id"], items, "final")
 
 
 def final(ctx: StepContext) -> StepResult:
@@ -1442,7 +1462,7 @@ def final(ctx: StepContext) -> StepResult:
     if report:
         files.append(report)
     counts = placeholder_counts(document)
-    _final_checklist(ctx, counts)
+    final_checklist(ctx.pursuit, counts)
     glove_check, glove_file, glove = white_glove(ctx, document)   # color team gate 7 (PRO-909)
     files += [glove_file] if glove_file else []
     notes, facts_line, unsupported = _facts_used(ctx, document, "final", "final version")
@@ -1477,12 +1497,13 @@ def final(ctx: StepContext) -> StepResult:
     if back:
         lines.append(f"Put back as {'it was' if len(back) == 1 else 'they were'}, since the formatting pass left "
                      f"{'it' if len(back) == 1 else 'them'} out: {'; '.join(back)}")
+    lines += _lost_words(ctx, numbered.read_text(encoding="utf-8"), document)
     if stage_line:
         lines.append(stage_line.removeprefix("- "))
     lines.append(facts_line)
     passed = sum(1 for c in checks if c["ok"])
     lines.insert(0, f"{passed} of {len(checks)} final checks passed")
-    return StepResult(summary=bullets(lines, limit=8), files=files,
+    return StepResult(summary=bullets(lines, limit=9), files=files,
                       content={"document": document, "verdict": verdict, "ready": bool(slop["ready"]), "band": slop["band"],
                                "open_placeholders": slop["placeholders"], "person_writes": person_writes, "dashes_fixed": dashes,
                                "changes_applied": applied, "changes_missed": missed, "checks": checks, "white_glove": glove,
@@ -1508,7 +1529,7 @@ def _gate_checks(ctx: StepContext, final_text: str) -> list[dict[str, Any]]:
     else:
         slop = _check("AI slop check", None, "not run")
     dashes = count_dashes(final_text)
-    if due := submit_by(ctx):
+    if due := submit_by(ctx.pursuit):
         passed = ctx.today.isoformat() > due
         deadline = _check("Internal submit-by date", not passed, f"{due} has passed" if passed else f"by {due}")
     else:
