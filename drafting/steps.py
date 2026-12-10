@@ -287,10 +287,11 @@ def placeholder_counts(text: str) -> dict[str, int]:
 
 def text_words(text: str) -> int:
     """The proposal's own words: placeholders, the instructions in them, are left out of the count, since filling one
-    replaces its words (on 2 Nov, 92 placeholders held 1,110 of a final version's 5,320 words)."""
+    replaces its words (on 2 Nov, 92 placeholders held 1,110 of a final version's 5,320 words). Marks that only lay the
+    text out, such as a table's bars and a heading's hashes, are not words (PRO-972)."""
     for pattern in (PLACEHOLDER, OTHER_NOTE, FACT_POINTER):
         text = pattern.sub(" ", text)
-    return len(text.split())
+    return sum(1 for word in text.split() if any(c.isalnum() for c in word))
 
 
 def placeholder_line(counts: Mapping[str, int]) -> str:

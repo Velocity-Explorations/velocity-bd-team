@@ -25,6 +25,7 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -70,7 +71,7 @@ OUTLINE_SPEC = """{"key_points": ["three to six short points for the step's card
  "page_limit": "the page limit, in words, or null when the call sets none",
  "pages": "the page limit as a number of pages, such as 13, or null when the call sets none",
  "sections": [{"title": "the section's number and title", "criteria": ["each evaluation criterion it answers"],
-               "share": "its share of the page limit, for example 4 pages, about 1,400 words",
+               "share": "its share of the page limit, for example 4 pages, about 1,400 words; or outside the page limit, for a part the limit does not cover, such as an abstract for a portal, a cost volume, a form or resumes",
                "pages": "that share as a number of pages, such as 4, or null for a part outside the limit",
                "writer": "who drafts it: technical (the approach, and any section no other writer owns), management (management, staffing, schedule, facilities) or past performance (relevant past work)",
                "evidence": ["the past work and evidence it draws on"]}],
@@ -144,27 +145,65 @@ def _pages(value: Any) -> float | None:
     return float(found.group(1)) if found and float(found.group(1)) > 0 else None
 
 
+OUTSIDE_LIMIT = re.compile(r"\b(outside|beyond|excluded|exempt|not count(ed)?|no (page )?limit)\b", re.I)   # a share no limit covers
+HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$", re.M)
+
+
+def _key(title: str) -> str:
+    """A heading as two spellings of it compare: its words in lower case, with volume short as vol."""
+    return re.sub(r"\bvolume\b", "vol", re.sub(r"[^a-z0-9]+", " ", title.lower())).strip()
+
+
+def _blocks(text: str) -> list[tuple[str, str]]:
+    """A draft cut at its main headings, each title with its text, its heading line included; what comes before the first
+    has an empty title. The main headings are the highest level with more than one, so a title page stays in front."""
+    found = list(HEADING.finditer(text))
+    levels = [len(m.group(1)) for m in found]
+    main = next((level for level in sorted(set(levels)) if levels.count(level) > 1), None)
+    starts = [m for m, level in zip(found, levels) if level == main]
+    cuts = [0, *(m.start() for m in starts), len(text)]
+    return [(title, text[a:b]) for title, a, b in zip(["", *(m.group(2) for m in starts)], cuts, cuts[1:]) if title or text[a:b]]
+
+
 @dataclass(frozen=True)
 class Budget:
-    """The page limit the outline found, in words at WORDS_PER_PAGE, with each section's share of it."""
+    """The page limit the outline found, in words at WORDS_PER_PAGE, with each section's share of it. The limit may cover
+    part of the draft: sections the outline puts outside it are named, and their words do not count (PRO-972)."""
     pages: float
     sections: tuple[tuple[str, float], ...]
+    outside: tuple[str, ...] = ()
 
     @property
     def words(self) -> int:
         return round(self.pages * WORDS_PER_PAGE)
 
+    def covers(self, title: str) -> bool:
+        return _key(title) not in {_key(t) for t in self.outside}
+
+    def inside(self, text: str) -> str:
+        """The draft without the sections outside the limit."""
+        return "".join(block for title, block in _blocks(text) if self.covers(title)) if self.outside else text
+
+    def count(self, text: str) -> int:
+        """The words of the draft the limit counts, placeholders left out."""
+        return text_words(self.inside(text))
+
     def lines(self, words_now: int | None = None, with_changes: int | None = None) -> str:
         """The budget as a prompt states it; with the draft's length once there is a draft, and what the changes
         reviewers proposed so far would make it."""
         text = [f"PAGE BUDGET: the call allows {self.pages:g} pages. Velocity's submitted volumes run about {WORDS_PER_PAGE} "
-                f"words a page, so the whole document gets about {self.words:,} words, tables and captions included."]
+                f"words a page, so {'the sections the limit covers get' if self.outside else 'the whole document gets'} about "
+                f"{self.words:,} words{' together' if self.outside else ''}, tables and captions included."]
         text += [f"- {title}: {pages:g} {'page' if pages == 1 else 'pages'}, about {round(pages * WORDS_PER_PAGE):,} words"
                  for title, pages in self.sections]
+        if self.outside:
+            text.append(f"Outside the page limit: {'; '.join(self.outside)}. Keep each of these in the document, whole; do not "
+                        "count it or cut it to fit.")
         if words_now is not None:
             then = words_now if with_changes is None else with_changes
             over = then - self.words
-            text.append(f"It now runs {words_now:,} words, not counting placeholders" + (
+            text.append(f"{'The sections under the limit now run' if self.outside else 'It now runs'} {words_now:,} words, not "
+                        "counting placeholders" + (
                 f", and the changes proposed so far would make it {then:,}" if then != words_now else "") + ", " + (
                 f"{over:,} over: cut before you add, and pay for any addition with a cut of the same length." if over > 0
                 else f"{-over:,} under: keep it within the budget."))
@@ -192,9 +231,15 @@ def budget_for(pursuit_id: int) -> Budget | None:
     pages = _pages(content.get("pages")) or _pages(content.get("page_limit"))
     if not pages:
         return None
-    shares = [(str(s.get("title") or "").strip(), _pages(s.get("pages")) or _pages(s.get("share")))
-              for s in content.get("sections") or [] if isinstance(s, dict)]
-    return Budget(pages, tuple((title, share) for title, share in shares if title and share))
+    sections = [s for s in content.get("sections") or [] if isinstance(s, dict) and str(s.get("title") or "").strip()]
+    outside = [s for s in sections if _outside(s)]
+    shares = [(str(s["title"]).strip(), _pages(s.get("pages")) or _pages(s.get("share"))) for s in sections if s not in outside]
+    return Budget(pages, tuple((title, share) for title, share in shares if share), tuple(str(s["title"]).strip() for s in outside))
+
+
+def _outside(section: Mapping[str, Any]) -> bool:
+    """Whether the outline puts a section outside the page limit, in its share's words."""
+    return bool(OUTSIDE_LIMIT.search(str(section.get("share") or "")))
 
 
 TIGHTEN_SYSTEM = prompts.role("editor")   # the editor cuts a draft to its page budget (drafting/roles/editor.md)
@@ -255,21 +300,69 @@ def _unfit(before_text: str, fixed: str, budget: Budget | None) -> str:
     reply cut short, or a rewrite), or a page budget it would break; empty when it can."""
     words, now = text_words(before_text), text_words(fixed)
     return (_dropped(before_text, fixed) or ("it lost text" if now < words * 0.9 else "")
-            or ("it would run over the page budget" if budget and now > budget.words * 1.05 >= words else ""))
+            or ("it would run over the page budget" if budget
+                and budget.count(fixed) > budget.words * 1.05 >= budget.count(before_text) else ""))
+
+
+def _set_aside(budget: Budget, text: str) -> tuple[str, dict[str, str]]:
+    """The draft with each section outside the limit down to its heading and a marker, so a cut to fit the limit cannot
+    touch it; and the text each marker stands for."""
+    if not budget.outside:
+        return text, {}
+    kept, aside = [], {}
+    for title, block in _blocks(text):
+        if budget.covers(title):
+            kept.append(block)
+            continue
+        heading, _, body = block.partition("\n")
+        marker = f"[SET ASIDE, OUTSIDE THE PAGE LIMIT: {title}]"
+        aside[marker] = body.strip()
+        kept.append(f"{heading}\n\n{marker}\n\n")
+    return "".join(kept), aside
+
+
+def _put_back(before: str, after: str, note: str = "") -> tuple[str, list[str]]:
+    """A rewrite of a draft with each main section it left out put back as it was, after the section it followed, and
+    those sections' titles (PRO-972). A section under a new name is not a dropped one, and a section the owner's note
+    asks to take out stays out."""
+    sections, there = _blocks(before), [m.group(2) for m in HEADING.finditer(after)]
+    free = [title for title in there if _key(title) not in {_key(t) for t, _ in sections}]
+    at: dict[str, str] = {}                                     # each section's title, as the rewrite has it
+    for title, _ in sections:
+        same = next((t for t in there if _key(t) == _key(title)), None)
+        near = max(free, key=lambda t: SequenceMatcher(None, _key(t), _key(title)).ratio(), default=None)
+        if same is None and near and SequenceMatcher(None, _key(near), _key(title)).ratio() >= 0.6:
+            free.remove(near)
+            same = near
+        if same is not None:
+            at[title] = same
+    back = []
+    for n, (title, block) in enumerate(sections):
+        asked = re.search(rf"\b(drop|remove|delete|cut|take out|leave out)\b[^.\n]{{0,80}}{re.escape(title)}", note, re.I)
+        if not title or title in at or asked:
+            continue
+        blocks = _blocks(after)
+        before_it = next((at[t] for t, _ in reversed(sections[:n]) if t in at), None)
+        place = next((i + 1 for i, (t, _) in enumerate(blocks) if t == before_it), len(blocks))
+        parts = [b.strip() for _, b in blocks]
+        after = "\n\n".join([*parts[:place], block.strip(), *parts[place:]])
+        at[title] = title
+        back.append(title)
+    return after, back
 
 
 def _tighten(ctx: StepContext, budget: Budget | None, text: str) -> tuple[str, str]:
     """Draft v3 cut to the page budget when its own words, placeholders left out, run more than a twentieth over
     (Final checks), in a pass of its own: the formatting pass may not change wording. A pass aims a twentieth under
     the budget, and a second follows when the first falls short. A cut that loses a placeholder or a heading, or cuts
-    nothing, is thrown away; the card says which."""
-    words = text_words(text)
+    nothing, is thrown away; the card says which. Sections outside the limit are set aside while it cuts."""
+    words = budget.count(text) if budget else 0
     if budget is None or words <= budget.words * 1.05:
         return text, ""
-    current, passes = text, 0
+    (current, aside), passes = _set_aside(budget, text), 0
     for _ in range(2):
         try:
-            cut = ctx.ask(Prompt(TIGHTEN_SYSTEM, f"{budget.lines(text_words(current))}\n\nCut it to about "
+            cut = ctx.ask(Prompt(TIGHTEN_SYSTEM, f"{budget.lines(budget.count(current))}\n\nCut it to about "
                                                  f"{round(budget.words * 0.95):,} words.\n\nTHE DRAFT\n{current}"),
                           "tightening to the page budget", pipeline.rewrite_room("7.5", current)).strip()
         except llm.PhaseError as exc:
@@ -282,9 +375,12 @@ def _tighten(ctx: StepContext, budget: Budget | None, text: str) -> tuple[str, s
                 return text, f"Tightening kept Draft v3: {why}"
             break   # the first pass's cut stands
         current, passes = cut, passes + 1
-        if text_words(current) <= budget.words * 1.05:
+        if budget.count(current) <= budget.words * 1.05:
             break
-    return current, (f"Tightened from {words:,} to {text_words(current):,} words{' in two passes' if passes == 2 else ''} "
+    now = budget.count(current)
+    for marker, body in aside.items():
+        current = current.replace(marker, body)
+    return current, (f"Tightened from {words:,} to {now:,} words{' in two passes' if passes == 2 else ''} "
                      f"for the {budget.pages:g}-page limit")
 
 
@@ -294,15 +390,18 @@ def page_fit(budget: Budget | None, document: str) -> dict[str, Any]:
     over still fits: the words-a-page figure is an estimate with a wider margin than that."""
     if budget is None:
         return _check("Page fit", None, "the outline found no page limit to check against", "not run")
-    words, open_items = text_words(document), sum(placeholder_counts(document).values())
+    counted = budget.inside(document)
+    words, open_items = text_words(counted), sum(placeholder_counts(counted).values())
+    apart = len(budget.outside)
+    rest = f"; {apart} {'section is' if apart == 1 else 'sections are'} outside the limit" if apart else ""
     about = (f"about {words / WORDS_PER_PAGE:.0f} pages of proposal text ({words:,} words at {WORDS_PER_PAGE} a page) "
              f"for a limit of {budget.pages:g} pages")
     if words <= budget.words * 1.05:
         room = budget.words - words
         left = f", with about {room:,} words of room" if room > 0 else ""
         filling = f" for the {open_items} {'placeholder' if open_items == 1 else 'placeholders'} still to fill" if open_items and room > 0 else ""
-        return _check("Page fit", True, about + left + filling, "fits")
-    return _check("Page fit", False, f"{about}: cut about {words - budget.words:,} words", "over")
+        return _check("Page fit", True, about + left + filling + rest, "fits")
+    return _check("Page fit", False, f"{about}: cut about {words - budget.words:,} words{rest}", "over")
 
 
 def _past_bids(ctx: StepContext) -> tuple[past_bids.PastBids, list[dict[str, str]]]:
@@ -400,10 +499,13 @@ def _your_part(key: str, shares: list[tuple[dict[str, Any], str]], first: bool) 
              if first else "Do not write a title page or an introduction: begin with the heading of your first section.",
              "The other writers draft these sections. Do not write them, and do not repeat what they cover:",
              *[f"- {section['title']} (the {WRITERS[writer][0].lower()})" for section, writer in shares if writer != key]]
-    pages = sum(_pages(s.get("pages")) or _pages(s.get("share")) or 0.0 for s in mine)
+    pages = sum(_pages(s.get("pages")) or _pages(s.get("share")) or 0.0 for s in mine if not _outside(s))
     if pages:
         lines.append(f"Your sections' share of the page limit: {pages:g} {'page' if pages == 1 else 'pages'}, "
                      f"about {round(pages * WORDS_PER_PAGE):,} words.")
+    apart = [str(s["title"]) for s in mine if _outside(s)]
+    if apart:
+        lines.append(f"Outside the page limit, so write each as long as its own rules allow: {'; '.join(apart)}.")
     return "\n".join(lines)
 
 
@@ -544,19 +646,22 @@ def draft(ctx: StepContext) -> StepResult:
 
 def compliance(ctx: StepContext) -> StepResult:
     """Step 7: the reference's mechanical check against the requirements' terminology section; its report, and
-    the corrected draft as Draft v2."""
-    path, current = _draft(ctx, "Compliance check")
+    the corrected draft as Draft v2. It always checks Draft v1: on a redo the newest draft is its own last version, which
+    may have left a section out (PRO-972)."""
+    first = ctx.work_dir / "draft_v1.md"
+    current = first.read_text(encoding="utf-8") if first.exists() else _draft(ctx, "Compliance check")[1]
     d = draft_inputs(ctx.record)
     p = prompts.p675_compliance(company=profile(), knowledge_base=d.company_context, alignment_context=_alignment(ctx),
                                 title=d.title, agency=d.agency, opp_type=d.opp_type, due_date=d.due_date,
                                 requirements=ctx.earlier("requirements.md", 25_000), draft=current)
     budget = page_budget(ctx)
     reply = ctx.ask(Prompt(p.system, p.user + _workspace(ctx, direction=False, placeholders=True,
-                                                         budget=budget.lines(text_words(current)) if budget else "")),
+                                                         budget=budget.lines(budget.count(current)) if budget else "")),
                     "compliance check", pipeline.rewrite_room("6.75", current))
     report, corrected = reply.split(prompts.CORRECTED_DRAFT_SEPARATOR, 1) if prompts.CORRECTED_DRAFT_SEPARATOR in reply else ("", reply)
     files = [ctx.save("compliance_report.md", report.strip(), "Compliance report")] if report.strip() else []
-    ctx.save("draft_v2.md", corrected.strip() or current, "Draft v2")
+    fixed, back = _put_back(current, corrected.strip() or current, ctx.note)
+    ctx.save("draft_v2.md", fixed, "Draft v2")
     slop = _scan(ctx, "draft_v2.md")
     files.append(ctx.entry("draft_v2.md", "Draft v2"))
     corrections, warnings = report.count(CORRECTION), report.count(WARNING)
@@ -564,6 +669,9 @@ def compliance(ctx: StepContext) -> StepResult:
              f"{warnings} {'warning' if warnings == 1 else 'warnings'} to check"]
     if not report.strip():
         lines = ["The check gave no report; its corrected text is Draft v2"]
+    if back:
+        lines.append(f"Put back as {'it was' if len(back) == 1 else 'they were'}, since the check left "
+                     f"{'it' if len(back) == 1 else 'them'} out: {'; '.join(back)}")
     lines.append(f"AI slop check: {slop['verdict']}")
     notes, facts_line = _facts_used(ctx, (ctx.work_dir / "draft_v2.md").read_text(encoding="utf-8"), "v2", "Draft v2")
     files += [notes] if notes else []
@@ -701,7 +809,8 @@ def reviews(ctx: StepContext) -> StepResult:
     reviewer sees what the earlier ones proposed, so it does not repeat them."""
     _, current = _draft(ctx, "Reviews")
     budget = page_budget(ctx)   # reviewers' additions grew the 1 Nov rerun by about 1,300 words, past its limit
-    words_now, added = text_words(current), 0   # what the changes proposed so far add, for the next reviewer
+    words_now, added = budget.count(current) if budget else 0, 0   # what the changes proposed so far add, for the next reviewer
+    counted = budget.inside(current) if budget else current
     passes: list[dict[str, Any]] = []
     files: list[dict[str, str]] = []
     documents: list[str] = []
@@ -726,7 +835,7 @@ def reviews(ctx: StepContext) -> StepResult:
             continue
         changes, dropped = _changes(data.get("changes"), current)
         lq.add_step_changes(ctx.step["id"], code, changes)
-        added += sum(text_words(c["after"]) - text_words(c["before"]) for c in changes)
+        added += sum(text_words(c["after"]) - text_words(c["before"]) for c in changes if c["before"] in counted)
         proposed += [f"- {c['section'] or 'the draft'}: change {c['before'][:300]!r} to {c['after'][:300]!r}" for c in changes]
         files.append(ctx.save(f"review_{n}.md", document or reply, f"Review {n}, {name}"))
         documents.append(document)
@@ -799,6 +908,9 @@ def _apply_changes(ctx: StepContext) -> tuple[str, int, int]:
     if base is None:
         raise llm.PhaseError("Final checks: there is no draft yet; run the First draft step first")
     current = base.read_text(encoding="utf-8")
+    first, checked = ctx.work_dir / "draft_v1.md", lq.latest_steps(ctx.pursuit["id"]).get("compliance") or {}
+    if first.exists() and base != first:   # a Compliance check from before PRO-972 could leave a section out of Draft v2
+        current, _ = _put_back(first.read_text(encoding="utf-8"), current, str(checked.get("request_note") or ""))
     applied = missed = 0
     found = lq.latest_steps(ctx.pursuit["id"]).get("reviews")
     for change in lq.step_changes(found["id"]) if found else []:
@@ -977,6 +1089,9 @@ def final(ctx: StepContext) -> StepResult:
     state.stats = {}
     pipeline.phase_75_polish(d, state, ctx.work_dir, hooks)
     final_path = ctx.work_dir / "draft_final.md"
+    whole, back = _put_back(current, final_path.read_text(encoding="utf-8"))
+    if back:
+        final_path.write_text(whole, encoding="utf-8")
     dashes = _undash(final_path)
     state.draft = final_path.read_text(encoding="utf-8")
     state.stats = {}
@@ -1027,6 +1142,9 @@ def final(ctx: StepContext) -> StepResult:
         lines.append(f"{dashes} {'dash' if dashes == 1 else 'dashes'} replaced")
     if tightened:
         lines.append(tightened)
+    if back:
+        lines.append(f"Put back as {'it was' if len(back) == 1 else 'they were'}, since the formatting pass left "
+                     f"{'it' if len(back) == 1 else 'them'} out: {'; '.join(back)}")
     if stage_line:
         lines.append(stage_line.removeprefix("- "))
     lines.append(facts_line)
