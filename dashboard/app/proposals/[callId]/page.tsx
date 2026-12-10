@@ -90,7 +90,7 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
         <LiveBody live={live} callId={call.id} tz={tz}>
           <div className="ws-body">
             <StepList latest={latest} open={open} reading={Boolean(report)} call={call} pursuit={pursuit} checklist={found.checklist} events={found.events}
-              steps={found.steps} viewer={viewer} can={can} label={name} tz={tz} percent={percent} />
+              steps={found.steps} folder={found.folder} viewer={viewer} can={can} label={name} tz={tz} percent={percent} />
             {report ? <ReviewReport report={report} step={open} tz={tz} /> : row && slop ? (
               <SlopResult call={call} pursuit={pursuit} row={row} scan={found.scan} job={found.job} canCheck={can.contribute}
                 hasDraft={found.steps.some((s) => s.step === "draft" && (s.state === "ready" || s.state === "approved"))}

@@ -25,7 +25,8 @@ import type { SuggestionRow } from "./suggest";
 import { WATCH } from "./listing";
 import type { ProfileFields } from "./profile";
 import { pushDate, RESULTS, resultWord, startRefusal, workerReadiness, type ProposalCall } from "./proposals";
-import { typicalTimes, type LiveStep, type QueueItem, type Typical } from "./progress";
+import { livePhases, typicalTimes, type LiveStep, type QueueItem, type Typical } from "./progress";
+import type { FolderFile } from "./callfiles";
 import { DESCRIPTION_READ } from "./description";
 import { STALE_MS } from "./runs";
 import { DUE_SOON_DAYS, NEW_DAYS, type CallView, type QuickFilter } from "./views";
@@ -1460,7 +1461,7 @@ export async function liveWorkspace(callId: string): Promise<LiveWorkspace | nul
   const now = new Date();
   return {
     now: now.toISOString(),
-    steps: steps.map((s) => ({ ...s, spent_usd: s.spent_usd === null ? null : Number(s.spent_usd) })),
+    steps: steps.map((s) => ({ ...s, spent_usd: s.spent_usd === null ? null : Number(s.spent_usd), phases: livePhases(s.phases) })),
     queue: [...queue],
     typical: typicalTimes([...finished]),
     worker: { readiness: workerReadiness(worker, now), seenAt: worker?.seen_at ?? null },
@@ -1816,6 +1817,7 @@ export type Workspace = {
   changes: ChangeRow[];
   scan: ScanRow | null;
   job: ScanJob | null;
+  folder: FolderFile[];   // the call's files in the draft's 00_solicitation, as the idle worker last saw them (PRO-959)
 };
 
 /**
@@ -1829,11 +1831,12 @@ export async function workspace(callId: string): Promise<Workspace | null> {
            extra
     FROM calls WHERE id = ${callId}`;
   if (!call) return null;
-  const empty: Workspace = { call, pursuit: null, steps: [], events: [], checklist: [], changes: [], scan: null, job: null };
+  const empty: Workspace = { call, pursuit: null, steps: [], events: [], checklist: [], changes: [], scan: null, job: null, folder: [] };
   if (!(await hasTable(db, "pursuits"))) return empty;
   const [pursuit] = await db<PursuitRow[]>`SELECT * FROM pursuits WHERE call_id = ${callId}`;
   if (!pursuit) return empty;
-  const [steps, events, checklist, changes, scans, jobs] = await Promise.all([
+  const indexed = Boolean(pursuit.drive_folder_name) && (await hasTable(db, "drive_items"));
+  const [steps, events, checklist, changes, scans, jobs, folder] = await Promise.all([
     db<StepRow[]>`SELECT * FROM pursuit_steps WHERE pursuit_id = ${pursuit.id} ORDER BY id`,
     db<EventRow[]>`SELECT id, step_id, at, who, kind, text FROM pursuit_events WHERE pursuit_id = ${pursuit.id} ORDER BY id DESC`,
     db<ChecklistRow[]>`SELECT * FROM checklist_items WHERE pursuit_id = ${pursuit.id} ORDER BY position, id`,
@@ -1844,10 +1847,13 @@ export async function workspace(callId: string): Promise<Workspace | null> {
     db<ScanJob[]>`
       SELECT id, state, requested_by, requested_at, started_at, finished_at, result FROM worker_jobs
       WHERE pursuit_id = ${pursuit.id} AND kind = 'slop_scan' ORDER BY id DESC LIMIT 1`,
+    indexed ? db<FolderFile[]>`
+      SELECT id, name, web_link, modified_at, indexed_at FROM drive_items
+      WHERE starts_with(path, ${`${pursuit.drive_folder_name}/00_solicitation/`}) ORDER BY name` : [],
   ]);
   return {
     call, pursuit, steps: [...steps], events: [...events], checklist: [...checklist], changes: [...changes],
-    scan: scans[0] ?? null, job: jobs[0] ?? null,
+    scan: scans[0] ?? null, job: jobs[0] ?? null, folder: [...folder],
   };
 }
 
@@ -2490,8 +2496,10 @@ export function pastWork(): Promise<{ items: PastWorkItem[]; indexedAt: string |
 async function readPastWork(): Promise<{ items: PastWorkItem[]; indexedAt: string | null }> {
   const db = sql();
   if (!(await hasTable(db, "drive_items"))) return { items: [], indexedAt: null };
-  const items = await db<PastWorkItem[]>`SELECT id, name, path, mime, web_link, modified_at FROM drive_items ORDER BY path, id`;
-  const [last] = await db<{ at: string | null }[]>`SELECT MAX(indexed_at) AS at FROM drive_items`;
+  // The files in the drafts' own 00_solicitation folders are listed apart, and looked at far more often (PRO-959)
+  const library = db`(path IS NULL OR path NOT LIKE '%/00_solicitation/%')`;
+  const items = await db<PastWorkItem[]>`SELECT id, name, path, mime, web_link, modified_at FROM drive_items WHERE ${library} ORDER BY path, id`;
+  const [last] = await db<{ at: string | null }[]>`SELECT MAX(indexed_at) AS at FROM drive_items WHERE ${library}`;
   return { items: [...items], indexedAt: last?.at ?? null };
 }
 

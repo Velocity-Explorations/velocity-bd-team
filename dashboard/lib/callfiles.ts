@@ -1,21 +1,29 @@
 // The call's own files (PRO-959): what a draft's 00_solicitation folder on Drive held when a step read it, how the Writer
-// read each one, and why not when it did not. The worker keeps the list in each step's content. No imports, so
-// `node --test` can load it directly.
+// read each one, and why not when it did not. The worker saves the list with the step's phases as soon as it has read them,
+// and in the step's content when it ends. Between steps it looks in the folder every two minutes, so a file put there since
+// is listed before the next step reads it. No imports, so `node --test` can load it directly.
 
 export type CallFile = {
   id: string; name: string; link: string; size: number; how: string; why: string; transcript: string; characters: number; sent: number;
 };
 export type CallFiles = { step: string; at: string | null; folder: string; note: string; files: CallFile[] };
-type Step = { id: number; step: string; content?: string | null; started_at?: string | null };
+/** A file in the folder as the idle worker last saw it (drive_items). */
+export type FolderFile = { id: string; name: string; web_link: string | null; modified_at: string | null; indexed_at: string };
+type Step = { id: number; step: string; content?: string | null; phases?: string | null; started_at?: string | null };
 
-/** The files a step recorded, or null for one that ran before the worker read them. */
-function recorded(step: Step): { folder: string; note: string; files: CallFile[] } | null {
-  let found: unknown;
+function parsed(text: string | null | undefined): unknown {
   try {
-    found = (JSON.parse(step.content || "null") as Record<string, unknown> | null)?.call_files;
+    return JSON.parse(text || "null");
   } catch {
     return null;
   }
+}
+
+/** The files a step recorded, or null for one that ran before the worker read them, or that has not read them yet. */
+function recorded(step: Step): { folder: string; note: string; files: CallFile[] } | null {
+  const phases = parsed(step.phases);
+  const found = (parsed(step.content) as Record<string, unknown> | null)?.call_files
+    ?? (Array.isArray(phases) ? (phases as Record<string, unknown>[]).find((p) => p?.call_files)?.call_files : null);
   if (!found || typeof found !== "object") return null;
   const { folder, note, files } = found as Record<string, unknown>;
   if (!Array.isArray(files)) return null;
@@ -58,11 +66,39 @@ export function fileLine(file: CallFile): string {
   return line ? line[0].toUpperCase() + line.slice(1) : "Read";
 }
 
-/** How many files the Writer reads now that Requirements and checklist was written without, or 0 before it has run. The
- *  later steps work from that analysis, so a draft whose files came after it is worth sending back there. */
-export function newSinceRequirements(steps: Step[], found: CallFiles): number {
+/** A row of the section: the file, its line, and whether the Writer has it ("read"), will at the next step ("next") or does
+ *  not ("left"). */
+export type FileRow = { id: string; name: string; link: string; line: string; state: "read" | "next" | "left"; transcript: string };
+
+/** Each file as the newest step found it. Once the worker has looked in the folder since, what came or changed after that
+ *  step is the next one's to read, and what is gone is left out. */
+export function fileRows(found: CallFiles | null, folder: FolderFile[]): FileRow[] {
+  const time = (at: string | null | undefined) => (at ? Date.parse(at) : 0);
+  const row = (f: CallFile): FileRow => ({ id: f.id, name: f.name, link: f.link, line: `${fileLine(f)}.`, state: wasRead(f) ? "read" : "left", transcript: f.transcript });
+  const read = time(found?.at);
+  if (!folder.length || (found && Math.max(...folder.map((f) => time(f.indexed_at))) <= read)) return (found?.files ?? []).map(row);
+  const known = new Map((found?.files ?? []).map((f) => [f.id, f]));
+  return folder.map((f) => {
+    const before = known.get(f.id);
+    if (before && time(f.modified_at) <= read) return row(before);
+    return { id: f.id, name: f.name, link: f.web_link ?? "", transcript: "", state: "next",
+      line: before ? "Changed since it was read. The next step reads it again." : "In the folder. The next step reads it." };
+  });
+}
+
+/** "4 of 5 read", "5 files, none read yet", or "no files yet". */
+export function filesCount(rows: FileRow[]): string {
+  const read = rows.filter((r) => r.state === "read").length;
+  if (!rows.length) return "no files yet";
+  return read ? `${read} of ${rows.length} read` : `${rows.length} ${rows.length === 1 ? "file" : "files"}, none read yet`;
+}
+
+/** How many of the files the Writer has, or will at the next step, that Requirements and checklist was written without; 0
+ *  before it has run. The later steps work from that analysis, so a draft whose files came after it is worth sending back
+ *  there. */
+export function newSinceRequirements(steps: Step[], rows: FileRow[]): number {
   const last = [...steps].sort((a, b) => b.id - a.id).find((s) => s.step === "requirements" && s.content);
   if (!last) return 0;
   const had = new Set((recorded(last)?.files ?? []).filter(wasRead).map((f) => f.id));
-  return found.files.filter((f) => wasRead(f) && !had.has(f.id)).length;
+  return rows.filter((r) => r.state !== "left" && !had.has(r.id)).length;
 }

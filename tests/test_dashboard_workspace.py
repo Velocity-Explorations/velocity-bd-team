@@ -186,6 +186,14 @@ def seed() -> dict[str, int]:
     _through(found["files"], "outline")
     lq.set_drive_folder(found["files"], "folder-ws-files", "02 Submissions/2026-12-01_sam-gov_workspace-files")
     _saved(found["files"], "outline", content={"call_files": CALL_FILES})
+    found["folder"] = _pursuit("ws-folder", "Workspace folder")   # its files wait in the folder: no step has run since they came
+    _through(found["folder"], "outline")
+    _saved(found["folder"], "outline")
+    home = "02 Submissions/2026-12-01_sam-gov_workspace-folder"
+    lq.set_drive_folder(found["folder"], "folder-ws-folder", home)
+    lq.save_call_files(home, [{"id": f"wait-{n}", "name": name, "path": f"{home}/00_solicitation/{name}", "web_link": f"https://example.invalid/drive/wait-{n}",
+                               "modified_at": "2026-12-09T21:00:00.000Z", "indexed_at": "2026-12-10T15:00:00+00:00"}
+                              for n, name in enumerate(("Amendments/Amendment 1.pdf", "NAVY instructions.pdf"))])
     found["row-gate"] = _pursuit("ws-row-gate", "Workspace row gate")
     _through(found["row-gate"], "go_no_go")
     _saved(found["row-gate"], "go_no_go")
@@ -971,6 +979,12 @@ def test_a_queued_step_shows_its_place_and_a_running_one_its_phase_in_place(page
     assert "Discovery" in phases[0] and "40 s" in phases[0], phases   # finished, with its time (WV13)
     assert "Building outline" in phases[1] and "2 more phases" in phases[2], phases
     assert "the step list keeps showing progress" in page.locator(".ws-phases").inner_text()
+    assert page.locator(".ws-call-files").count() == 0
+    with ledger():   # PRO-959: the files show as soon as the step has read them, not when it ends
+        assert lq.step_spent(site["live-run-step"], 0.21, [{"label": "reading the call's files", "seconds": 4.0, "cost": 0.0, "call_files": CALL_FILES},
+                                                           {"label": "discovery", "seconds": 40.0, "cost": 0.21}])
+    expect(page.locator(".ws-call-files .ws-progress-head")).to_contain_text("2 of 3 read", timeout=30_000)
+    assert word_of(step_list_row(page, "Discovery")) == "working"
     with ledger():
         assert lq.finish_step(site["live-run-step"], summary="- Found the notice", cost_usd=0.21)
     page.locator(".ws-card .ws-tag", has_text="Waiting on David Wood").wait_for(timeout=40_000)   # reloaded on its own
@@ -1168,6 +1182,18 @@ def test_the_calls_files_are_listed_with_how_the_writer_read_each(page: Any, sit
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     open_workspace(page, "ws-approve")
     assert page.locator(".ws-call-files").count() == 0   # no Drive folder yet, and nothing read
+
+
+def test_files_no_step_has_read_yet_are_listed_for_the_next_one(page: Any, site: dict[str, int]) -> None:
+    """David, 10 Dec 2026: "why does this section say none of the files have been read yet? I looked in the drive folders and
+    all of the files are in the folder"."""
+    open_workspace(page, "ws-folder")
+    block = page.locator(".ws-call-files")
+    assert block.locator(".ws-progress-head").inner_text().split("\n")[-1].strip() == "2 files, none read yet"
+    assert block.locator(".ws-call-file").all_inner_texts() == ["Amendments/Amendment 1.pdf", "NAVY instructions.pdf"]
+    assert set(block.locator(".ws-call-file-meta").all_inner_texts()) == {"In the folder. The next step reads it."}
+    assert block.locator(".ws-call-file").first.get_attribute("href") == "https://example.invalid/drive/wait-0"
+    assert "Requirements and checklist was written without these files." in block.inner_text()
 
 
 def test_a_note_is_removed_by_the_person_who_added_it_or_the_owner(page: Any, site: dict[str, int]) -> None:
