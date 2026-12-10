@@ -76,7 +76,7 @@ class Sheets(Protocol):
     def update(self, sheet_id: str, tab: str, row_number: int, cells: dict[int, str]) -> None: ...
 
 
-FIELDS = "id, name, mimeType, parents, webViewLink, modifiedTime"
+FIELDS = "id, name, mimeType, parents, webViewLink, modifiedTime, size"
 
 
 class GoogleDrive:

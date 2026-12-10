@@ -354,6 +354,9 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   changed, what is still open and with whom, and each team's final analysis, put together after every color team review
   from what they saved. It opens from the step list at any step and from the submission packet, with its Word file in the
   draft's Drive folder.
+- The call's files (10 Dec 2026, PRO-959, David): every step of a draft reads the files in its 00_solicitation folder on
+  Drive, whole, scanned PDFs included: Claude copies a scan into text once and saves the copy beside it. The workspace lists
+  each file with how it was read, or why not (docs/RUNBOOK.md, The call's files in drafts).
 - Room to answer (10 Dec 2026, PRO-979): a call at max effort that thinks through its whole allowance and writes nothing is
   asked once more at high effort, rather than failing its step. The pass that cuts a draft to its page limit runs at high
   from the start: at max it thought for 18 minutes and gave no draft.

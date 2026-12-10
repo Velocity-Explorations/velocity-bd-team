@@ -1,6 +1,7 @@
 """The Writer's model client: streaming, one retry, clear failures, abortable (Writer Plan W0)."""
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import threading
@@ -115,10 +116,32 @@ def test_a_prefix_goes_first_in_its_own_block_marked_for_the_cache(caplog: pytes
     assert seen[0].cache_read_tokens == 25_000 and "25000 from the cache" in caplog.text
 
 
+def test_the_calls_files_go_after_the_facts_with_a_cache_mark_of_their_own() -> None:
+    """PRO-959: a file dropped in the folder changes the files' block, and the facts before it stay in the cache."""
+    client = FakeClient([FakeStream(["ok"], final()), FakeStream(["ok"], final())])
+    llm.generate("p", system="SYS", client=client, prefix="FACTS", files="FILES")
+    llm.generate("p", system="SYS", client=client, files="FILES")
+    mark = {"type": "ephemeral", "ttl": "1h"}
+    facts, files = ({"type": "text", "text": text, "cache_control": mark} for text in ("FACTS", "FILES"))
+    assert client.calls[0]["system"] == [facts, files, {"type": "text", "text": "SYS"}]
+    assert client.calls[1]["system"] == [files, {"type": "text", "text": "SYS"}]
+
+
+def test_a_pdf_goes_to_claude_before_the_prompt_and_never_to_grok(xai: Any) -> None:
+    client = FakeClient([FakeStream(["[page 1]"], final())])
+    assert llm.generate("Copy it", client=client, documents=[b"%PDF-1.4 scan"]) == "[page 1]"
+    assert client.calls[0]["messages"] == [{"role": "user", "content": [
+        {"type": "document", "source": {"type": "base64", "media_type": "application/pdf",
+                                        "data": base64.b64encode(b"%PDF-1.4 scan").decode()}},
+        {"type": "text", "text": "Copy it"}]}]
+    with pytest.raises(llm.PhaseError, match="reading scanned pages: grok-4.7 reads text alone"):
+        llm.generate("Copy it", model="grok-4.7", documents=[b"%PDF-1.4"], phase_label="reading scanned pages")
+
+
 def test_grok_gets_the_prefix_first_in_its_system_message(xai: Any) -> None:
     fake = xai(FakeResponse(sse(delta("ok"), completed())))
-    llm.generate("p", system="SYS", model="grok-4.7", prefix="FACTS")
-    assert json.loads(fake.requests[0].data)["input"][0] == {"role": "system", "content": "FACTS\n\nSYS"}
+    llm.generate("p", system="SYS", model="grok-4.7", prefix="FACTS", files="FILES")
+    assert json.loads(fake.requests[0].data)["input"][0] == {"role": "system", "content": "FACTS\n\nFILES\n\nSYS"}
 
 
 def test_no_system_prompt_is_sent_when_empty() -> None:
@@ -157,7 +180,8 @@ def test_a_call_that_thinks_through_its_whole_allowance_is_asked_again_at_high_e
     the same (PRO-953), and the page trim on 10 Dec, after 18 minutes (PRO-979). At high effort it answers."""
     client = FakeClient([FakeStream([], final(stop="max_tokens", out_tokens=128_000)), FakeStream(["the answer"], final())])
     seen: list[llm.Usage] = []
-    assert llm.generate("p", "SYS", client=client, max_tokens=8_000, prefix="FACTS", on_usage=seen.append) == "the answer"
+    assert llm.generate("p", "SYS", client=client, max_tokens=8_000, prefix="FACTS", files="FILES", documents=[b"%PDF"],
+                        on_usage=seen.append) == "the answer"
     first, second = client.calls
     assert (first["output_config"]["effort"], second["output_config"]["effort"]) == ("max", "high")
     assert (first["messages"], first["system"], first["model"]) == (second["messages"], second["system"], second["model"])

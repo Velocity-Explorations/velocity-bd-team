@@ -15,7 +15,10 @@ reached" (PW19). The step's work (drafting/qualify.py, drafting/write.py) asks t
 meter that adds each call's cost (drafting/costs.py) to the step and stops the step once spending
 crosses the cap. Before each call, and every 30 seconds during one, the worker checks that the
 pursuit is still being worked and stops the step when the owner closed it. The work is saved ready,
-or failed with the reason. Before it takes a step, the worker approves each one that waits where its
+or failed with the reason. Every call gets Velocity's facts and then the call's own files, read from
+the draft's 00_solicitation folder as the step starts (drafting/solicitation.py).
+
+Before it takes a step, the worker approves each one that waits where its
 draft's mode, Semi-Auto or Auto, does not stop (PRO-969): as the owner's click would, with the Writer's
 angle, the brief's conditions and the reviewers' changes. In Auto, Alignment, the Outline and Reviews go back with
 what their color team found that the text can fix, up to three rounds while each leaves less than the one before
@@ -44,7 +47,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from drafting import costs, dates, inputs, llm, qualify, review_report, scan, slop_gate, word, write
+from drafting import costs, dates, inputs, llm, qualify, review_report, scan, slop_gate, solicitation, word, write
 from drafting import drive as gdrive
 from drafting.pipeline import PHASE_TIMEOUT_S
 from drafting.prompts import Prompt
@@ -317,6 +320,15 @@ def _to_drive(files: list[dict[str, Any]], pursuit: Mapping[str, Any]) -> list[d
         return files
 
 
+def _call_files(pursuit: Mapping[str, Any], transcribe: solicitation.Transcribe) -> solicitation.CallFiles:
+    """The call's own files, from the draft's 00_solicitation folder (PRO-959). Without Drive, or before the draft has a
+    folder, they are the ones last read, if any."""
+    work, found = WORK_ROOT / f"pursuit-{pursuit['id']}", _drive()
+    if found is None or not pursuit.get("drive_folder_id"):
+        return solicitation.saved(work)
+    return solicitation.read(found, str(pursuit["drive_folder_id"]), work, transcribe)
+
+
 def refresh_library() -> int | None:
     """The Proposal Library's index for Builds on (drive_items); None without Drive."""
     found = _drive()
@@ -459,18 +471,29 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
     progress = Progress(step["id"], step["step"], None, doing)
     meter = Meter(float(pursuit["cost_usd"]), float(pursuit["budget_usd"]), abort, on_cost=progress.spend)
     first = ""   # Velocity's facts, read for this step: sent first in every call, so the API caches them
+    files = ""   # and after them the call's own files, whole (PRO-959)
     notes: list[Mapping[str, Any]] = []   # what people added (Add material)
     read: set[int] = set()                # and which of it this step's prompts hold, for the page to show (PRO-971)
 
-    def ask(prompt: Prompt, call_label: str, max_tokens: int) -> str:
+    def begin(call_label: str) -> None:
         if _stopped(pursuit["id"]):
             abort.set()
             raise llm.DraftCancelled(f"{call_label}: the pursuit was closed")
         progress.begin(call_label)
+
+    def ask(prompt: Prompt, call_label: str, max_tokens: int) -> str:
+        begin(call_label)
         read.update(int(m["id"]) for m in notes if str(m["text"]).strip() in prompt.user)
         return generate(prompt.user, prompt.system, model=model, max_tokens=max_tokens, timeout=PHASE_TIMEOUT_S,
-                        phase_label=call_label, abort=abort, on_usage=meter.record, prefix=first,
+                        phase_label=call_label, abort=abort, on_usage=meter.record, prefix=first, files=files,
                         effort=write.call_effort(call_label))
+
+    def transcribe(prompt: Prompt, pdf: bytes) -> str:
+        """Scanned pages copied into text, by Claude whichever model writes, since Grok's path takes text alone."""
+        begin(solicitation.SCAN_LABEL)
+        return generate(prompt.user, prompt.system, model=llm.DEFAULT_MODEL if llm.is_grok(model) else model,
+                        max_tokens=solicitation.SCAN_TOKENS, timeout=PHASE_TIMEOUT_S, phase_label=solicitation.SCAN_LABEL, abort=abort,
+                        on_usage=meter.record, documents=[pdf], effort=llm.at_most(solicitation.SCAN_EFFORT))
 
     watcher = Watcher(pursuit["id"], doing, abort)
     progress.watcher = watcher
@@ -478,7 +501,8 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
     try:
         progress.begin(READING)
         record = inputs.gather(pursuit["id"])
-        first = inputs.facts_block(record)
+        record.files = _call_files(pursuit, transcribe)
+        first, files = inputs.facts_block(record), record.files.block()
         notes[:] = record.material
         ctx = StepContext(pursuit=pursuit, step=step, record=record,
                           work_dir=WORK_ROOT / f"pursuit-{pursuit['id']}", ask=ask,
@@ -511,7 +535,8 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
     progress.begin(SAVING, saving=True)
     files = _to_drive(list(result.files or []), pursuit)
     if not lq.finish_step(step["id"], summary=_undashed(result.summary) or None, files=files or None,
-                          content={**_undashed(result.content or {}), "material_read": sorted(read)}, cost_usd=meter.cost):
+                          content={**_undashed(result.content or {}), "material_read": sorted(read),
+                                   "call_files": record.files.listed()}, cost_usd=meter.cost):
         lq.stop_step(step["id"], meter.cost)
         log.info("Step %s finished after its pursuit was closed; stopped", step["id"])
         return
@@ -637,10 +662,12 @@ def run_job(job: dict[str, Any]) -> None:
         if draft is None:
             lq.finish_job(job["id"], "failed", "There is no draft to check yet.")
             return
-        solicitation = slop_gate.solicitation_text(inputs.draft_inputs(inputs.gather(job["pursuit_id"])))
+        record = inputs.gather(job["pursuit_id"])
+        record.files = solicitation.saved(WORK_ROOT / f"pursuit-{job['pursuit_id']}")
+        words = slop_gate.solicitation_text(inputs.draft_inputs(record))
         fixed, _ = scan.fix_text(draft.read_text(encoding="utf-8"))   # the text as the scan reads it
         fit = write.page_fit(write.budget_for(job["pursuit_id"]), fixed)   # Final checks shows it once the owner has filled in
-        found = scan.check(job["pursuit_id"], None, draft, solicitation, extra={"page_fit": fit})
+        found = scan.check(job["pursuit_id"], None, draft, words, extra={"page_fit": fit})
         lq.finish_job(job["id"], "done" if found["scan_id"] else "failed", found["verdict"])
     except Exception as exc:   # noqa: BLE001 (the job's failure is said on the page that asked for it)
         lq.finish_job(job["id"], "failed", _why(exc))

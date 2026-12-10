@@ -152,11 +152,12 @@ export function DiscoveryView({ row, content, call }: { row: StepRow; content: C
           <ul>
             {fetch.map((item, i) => <li key={i}>{item}</li>)}
           </ul>
+          <p className="meta">Put each file in 00_solicitation, in the draft&apos;s Drive folder. The next step reads it.</p>
         </div>
       ) : null}
       {attachments.length ? (
         <div className="ws-subsection ws-attachments">
-          <h3 className="ws-heading">The call&apos;s attachments, not downloaded yet</h3>
+          <h3 className="ws-heading">The call&apos;s attachments on its portal</h3>
           <ul>
             {attachments.map((a, i) => (
               <li key={i}>
@@ -164,7 +165,7 @@ export function DiscoveryView({ row, content, call }: { row: StepRow; content: C
               </li>
             ))}
           </ul>
-          <p className="meta">The Writer reads only the call&apos;s saved page text and what you add with Add material, so fetch these and add what matters.</p>
+          <p className="meta">The Writer does not download these. Put them in 00_solicitation, in the draft&apos;s Drive folder, and the next step reads them.</p>
         </div>
       ) : null}
       {expected.date ? (

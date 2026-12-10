@@ -135,6 +135,17 @@ def _pursuit(call_id: str, title: str, **options: Any) -> int:
     return lq.start_pursuit(call_id, "David Wood", format="White paper", collaborators=["Shaun Jones"], **options)
 
 
+def _call_file(name: str, **values: Any) -> dict[str, Any]:
+    return {"id": name, "name": name, "link": f"https://example.invalid/drive/{name.replace(' ', '-')}", "size": 0, "how": "", "why": "",
+            "transcript": "", "characters": 900, "sent": 900, **values}
+
+
+CALL_FILES = {"folder": "https://example.invalid/drive/00_solicitation", "note": "", "characters": 1_800, "files": [
+    _call_file("BAA preface.pdf", how="PDF, 50 pages", size=805_447),
+    _call_file("Pricing.xlsx", why="a spreadsheet. Save it as a PDF in the folder and the next step reads it", characters=0, sent=0),
+    _call_file("Topic details.pdf", how="scanned PDF, read from its transcript", size=539_413, transcript="https://example.invalid/drive/transcript")]}
+
+
 def seed() -> dict[str, int]:
     found: dict[str, int] = {}
     for key in ("approve", "stale", "changes", "material"):
@@ -171,6 +182,10 @@ def seed() -> dict[str, int]:
     note = next(e["id"] for e in lq.pursuit_events(found["notes"]) if e["kind"] == "material")
     _saved(found["notes"], "discovery", content={"material_read": [note]})
     lq.add_event(found["notes"], "Shaun Jones", "material", "The parent BAA: https://example.invalid/baa.pdf.")
+    found["files"] = _pursuit("ws-files", "Workspace files")   # PRO-959: the call's files, first read after Requirements ran
+    _through(found["files"], "outline")
+    lq.set_drive_folder(found["files"], "folder-ws-files", "02 Submissions/2026-12-01_sam-gov_workspace-files")
+    _saved(found["files"], "outline", content={"call_files": CALL_FILES})
     found["row-gate"] = _pursuit("ws-row-gate", "Workspace row gate")
     _through(found["row-gate"], "go_no_go")
     _saved(found["row-gate"], "go_no_go")
@@ -1115,6 +1130,27 @@ def test_the_added_material_is_listed_with_the_steps_that_read_it(page: Any, sit
     assert page.locator(".ws-material").count() == 0                      # nothing added, nothing shown
 
 
+def test_the_calls_files_are_listed_with_how_the_writer_read_each(page: Any, site: dict[str, int]) -> None:
+    """PRO-959 (David, 9 Dec 2026): "all attachments are downloaded and reviewed"."""
+    open_workspace(page, "ws-files")
+    block = page.locator(".ws-call-files")
+    assert block.locator(".ws-progress-head").inner_text().split("\n")[-1].strip() == "2 of 3 read"
+    rows = block.locator("li")
+    assert rows.locator(".ws-call-file").all_inner_texts() == ["BAA preface.pdf", "Pricing.xlsx", "Topic details.pdf"]
+    assert rows.first.locator(".ws-call-file").get_attribute("href") == "https://example.invalid/drive/BAA-preface.pdf"
+    said = rows.locator(".ws-call-file-meta").all_inner_texts()
+    assert said[0] == "PDF, 50 pages, 805 KB."
+    assert said[1] == "Not read: a spreadsheet. Save it as a PDF in the folder and the next step reads it."
+    assert said[2] == "Scanned PDF, read from its transcript, 539 KB. Check the transcript"
+    assert rows.nth(2).locator(".ws-call-file-meta a").get_attribute("href") == "https://example.invalid/drive/transcript"
+    assert "Requirements and checklist was written without these files. To bring them in, send the draft back to that step." in block.inner_text()
+    folder = block.locator(".hint a")
+    assert (folder.inner_text(), folder.get_attribute("href")) == ("00_solicitation on Drive", "https://example.invalid/drive/00_solicitation")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    open_workspace(page, "ws-approve")
+    assert page.locator(".ws-call-files").count() == 0   # no Drive folder yet, and nothing read
+
+
 def test_a_note_is_removed_by_the_person_who_added_it_or_the_owner(page: Any, site: dict[str, int]) -> None:
     log_in(page, "Shaun Jones")
     open_workspace(page, "ws-notes")
@@ -1340,11 +1376,12 @@ def test_discovery_lists_its_eight_tasks_and_what_is_left_to_fetch(page: Any, si
     assert "for you" in card.locator(".ws-tasks li").first.inner_text()
     assert "The call page on SAM.gov, for amendments" in card.inner_text()
     assert "Result expected by 2027-04-15" in card.inner_text()
-    files = card.locator(".ws-attachments")   # PRO-957: the call's attachments as the scan kept them, none downloaded
-    assert "not downloaded yet" in files.inner_text()
+    assert "Put each file in 00_solicitation, in the draft's Drive folder. The next step reads it." in card.inner_text()   # PRO-959
+    files = card.locator(".ws-attachments")   # PRO-957: the call's attachments as the scan kept them
+    assert "The Writer does not download these." in files.inner_text()
     assert [a.get_attribute("href") for a in files.locator("a").all()] == [
         "https://example.invalid/files/a/download", "https://example.invalid/files/b/download"]
-    assert "cannot open the portal or download files yet" in page.locator("main").inner_text()
+    assert "It cannot open the portal." in page.locator("main").inner_text()
 
 
 def test_the_summary_shows_the_key_facts_and_continues_to_alignment(page: Any, site: dict[str, int]) -> None:

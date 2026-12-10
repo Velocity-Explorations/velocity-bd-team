@@ -12,13 +12,14 @@ spending at once (Writer Plan W2a). Grok calls use BD_XAI_API_KEY and ask xAI no
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -289,21 +290,34 @@ def _xai_once(model: str, prompt: str, system: str, max_tokens: int, label: str,
     return text
 
 
+def _content(prompt: str, documents: Sequence[bytes]) -> str | list[dict[str, Any]]:
+    """The user's turn: the prompt alone, or each PDF and then the prompt, the order Claude reads them best in."""
+    if not documents:
+        return prompt
+    return [*({"type": "document", "source": {"type": "base64", "media_type": "application/pdf",
+                                              "data": base64.standard_b64encode(pdf).decode("ascii")}} for pdf in documents),
+            {"type": "text", "text": prompt}]
+
+
 def generate(prompt: str, system: str = "", model: str | None = None, max_tokens: int = 8000,
              timeout: float = 600, phase_label: str = "", *, abort: AbortToken | None = None,
-             on_usage: Callable[[Usage], None] | None = None, client: Any = None, prefix: str = "",
-             effort: str | None = None) -> str:
+             on_usage: Callable[[Usage], None] | None = None, client: Any = None, prefix: str = "", files: str = "",
+             documents: Sequence[bytes] = (), effort: str | None = None) -> str:
     """The model's answer to one prompt, streamed. Raises PhaseError or DraftCancelled. A prefix, Velocity's facts
     in the worker, goes first and the same in every call, marked for Claude's prompt cache for an hour: a call that
     starts within the hour of the last one that sent it reads it at a twentieth of the input price. Five minutes,
-    the default, runs out before the next step starts at max effort (PRO-966)."""
+    the default, runs out before the next step starts at max effort (PRO-966). `files`, the text of the call's own files,
+    goes after it with a mark of its own, so a file that changes leaves the facts in the cache (PRO-959). `documents` are
+    PDFs for Claude to look at, before the prompt; Grok's path takes text alone."""
     label = phase_label or "generating"
     model = model or writer_model()
+    if documents and is_grok(model):
+        raise PhaseError(f"{label}: {model} reads text alone, not a PDF")
     effort = effort if effort in EFFORTS else writer_effort()
     cap = timeout if is_grok(model) else time_cap(timeout, effort)
     room = MAX_OUTPUT_TOKENS if effort in FULL_ROOM else min(max_tokens + THINKING_ROOM, MAX_OUTPUT_TOKENS)
     kwargs: dict[str, Any] = {"model": model, "max_tokens": room,
-                              "timeout": READ_TIMEOUT_S, "messages": [{"role": "user", "content": prompt}],
+                              "timeout": READ_TIMEOUT_S, "messages": [{"role": "user", "content": _content(prompt, documents)}],
                               # Adaptive thinking at the Writer's effort; a summary of the thinking streams as it goes, so
                               # a long think never reads as a silent connection (READ_TIMEOUT_S).
                               "thinking": {"type": "adaptive", "display": "summarized"},
@@ -317,13 +331,15 @@ def generate(prompt: str, system: str = "", model: str | None = None, max_tokens
         kwargs["fallbacks"] = "default"
     if betas:
         kwargs["betas"] = betas
-    if prefix:
-        kwargs["system"] = [{"type": "text", "text": prefix, "cache_control": {"type": "ephemeral", "ttl": "1h"}},
+    first = [text for text in (prefix, files) if text]
+    if first:
+        kwargs["system"] = [*({"type": "text", "text": text, "cache_control": {"type": "ephemeral", "ttl": "1h"}} for text in first),
                             *([{"type": "text", "text": system}] if system else [])]
     elif system:
         kwargs["system"] = system
-    log.info("%s: prompt %d chars, system %d chars after %d cached first, model %s%s", label, len(prompt), len(system),
-             len(prefix), model, "" if is_grok(model) else f" at effort {effort}")
+    log.info("%s: prompt %d chars%s, system %d chars after %d cached first, model %s%s", label, len(prompt),
+             f" and {len(documents)} PDF" if documents else "", len(system), sum(map(len, first)), model,
+             "" if is_grok(model) else f" at effort {effort}")
     log.debug("%s system prompt:\n%s\n%s user prompt:\n%s", label, system, label, prompt)
     problem = ""
     for attempt in (1, 2):
@@ -331,7 +347,7 @@ def generate(prompt: str, system: str = "", model: str | None = None, max_tokens
             raise DraftCancelled(f"{label}: cancelled")
         try:
             if is_grok(model):   # xAI caches a repeated start by itself
-                return _xai_once(model, prompt, "\n\n".join(p for p in (prefix, system) if p), max_tokens, label,
+                return _xai_once(model, prompt, "\n\n".join([*first, *([system] if system else [])]), max_tokens, label,
                                  cap, abort, on_usage)
             return _stream_once(client or default_client(), kwargs, label, cap, abort, on_usage)
         except (DraftCancelled, PhaseError):
@@ -342,7 +358,7 @@ def generate(prompt: str, system: str = "", model: str | None = None, max_tokens
                 raise PhaseError(f"{label}: {spent}; Retry runs it again") from None
             log.warning("%s: %s at effort %s; asking again at %s", label, spent, effort, LESS_EFFORT)
             return generate(prompt, system, model, max_tokens, timeout, phase_label, abort=abort, on_usage=on_usage, client=client,
-                            prefix=prefix, effort=LESS_EFFORT)
+                            prefix=prefix, files=files, documents=documents, effort=LESS_EFFORT)
         except _EmptyOutput:
             problem = "the model returned empty output"
         except _Transient as exc:

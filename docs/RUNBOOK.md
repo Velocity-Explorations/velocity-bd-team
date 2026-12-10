@@ -455,6 +455,32 @@ On 2 Nov a final version ran 5,320 words, 1,110 of them inside 92 placeholders; 
 
 A call with no page limit gets no budget, and Page fit reads not run.
 
+## The call's files in drafts
+
+Every step reads the files in its draft's `00_solicitation` folder on Drive, whole, as it starts (`drafting/solicitation.py`,
+PRO-959). To add one, put it in the folder: the next step reads it. To give every later step its words, put it there
+before Requirements and checklist, or send the draft back to that step.
+
+- **What it reads:** PDFs, Word files with their tables, Google Docs and Slides, PowerPoint, text, Markdown, CSV and
+  saved web pages, also one folder down. The page says why any other was not read: a spreadsheet or a picture (save it
+  as a PDF), a zip file (unpack it), an old `.doc`, a file locked with a password.
+- **Scans:** a PDF page that is only a picture goes to Claude once, to be copied word for word (at low effort; three
+  pages cost $0.09 on 10 Dec 2026). The copy of a scan goes beside it as `<name> (transcribed text).md`. Correct it
+  there and the next step reads the correction. A transcript you make under that name does the same, and is never
+  written over. Over 100 pages, the rest is left out and the text says so.
+- **What it leaves out:** a file whose name says a later version replaced it ("earlier version", "superseded"), and a
+  file whose pages are marked CUI, FOUO or SECRET, since the API is no place for it. A scan's marking shows only once
+  it is copied, so keep a marked scan out of the folder, or put CUI in its name.
+- **How much:** 600,000 characters in all, about 210,000 tokens, the shortest files first. A long file that does not fit
+  is cut, and the page says how much of it was read.
+- **Cost:** the files go after Velocity's facts in every call with a cache mark of their own, so the first call after an
+  hour's break pays to write them and the rest read them at a twentieth of the input price. Counted on 10 Dec 2026: a
+  Navy SBIR's topic, instructions and BAA are 161,000 tokens, $1.29 to write and $0.03 a call to read; a short open
+  topic is 22,000, $0.17 to write. A draft that waits for approvals writes them about seven times, one in Auto fewer.
+
+Each file's text is kept in the draft's `source/` folder on the scan PC, by its Drive id, and is read again only when the
+file changes. When Drive cannot be read, the step goes on with the files as last read and the page says so.
+
 ## Past bids in drafts
 
 The Outline and the First draft also read the past bids nearest the call (`drafting/past_bids.py`):

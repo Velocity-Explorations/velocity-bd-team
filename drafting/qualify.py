@@ -24,7 +24,7 @@ from typing import Any
 from drafting import prompts, word
 from drafting.company import profile
 from drafting.dates import business_day_before, deadline_day
-from drafting.inputs import call_facts, clashes_text, draft_inputs
+from drafting.inputs import call_facts, clashes_text, draft_inputs, files_text
 from drafting.pipeline import MAX_TOKENS as PIPELINE_MAX_TOKENS
 from drafting.prompts import Prompt
 from drafting.steps import (StepContext, StepResult, choice, gate_checks, gate_reached, iso_date, owner_or, points, skill_part,
@@ -42,11 +42,11 @@ QUESTIONS = {
     "go_no_go": "Here is the decision brief and my recommendation. Do we go, go with conditions, or pass?",
 }
 TASKS = {
-    # The worker cannot open the portal or download files (PRO-957, 9 Dec 2026): it reads the call's saved page text and
-    # names what the owner should fetch, so the tasks say that rather than reading as if it browses.
+    # The worker cannot open the portal (PRO-957, 9 Dec 2026): it reads the call's saved page text and the files in the
+    # draft's 00_solicitation folder (PRO-959), and names what the owner should fetch.
     "call_page": "Read the call's saved page",
-    "attachments": "List the attachments to fetch",
-    "parent_instructions": "Name the parent instructions",
+    "attachments": "Read the call's files",
+    "parent_instructions": "Find the parent instructions",
     "key_facts": "Pull out the key facts",
     "past_work": "Compare with past work",
     "clashes": "Check for clashes",
@@ -76,9 +76,9 @@ DISCOVERY_SPEC = """{"key_points": ["three to six short points for the step's ca
  "tasks": {"call_page": "done or for_owner", "attachments": "done or for_owner", "parent_instructions": "done or for_owner",
            "key_facts": "done or for_owner", "past_work": "done or for_owner", "clashes": "done or for_owner",
            "record": "done or for_owner", "summary": "done"},
- "owner_fetch": ["each page or file the owner should fetch, and why"],
+ "owner_fetch": ["each page or file still to fetch, and why; never one that is under THE CALL'S FILES"],
  "result_expected": {"date": "YYYY-MM-DD, or null when nothing says", "words": "the call's own words, quoted", "where": "where you found them"}}
-A task is done when you did it with what you have, and for_owner when it needs a page, a login or a file you do not have."""
+A task is done when you did it with what you have, and for_owner when it needs a page, a login or a file you do not have. The attachments task is done when every file the call names is under THE CALL'S FILES."""
 SUMMARY_SPEC = """{"key_points": ["three to six short points for the step's card"], "worth_it": "yes, no or unsure"}"""
 ALIGNMENT_SPEC = """{"key_points": ["three to six short points for the step's card"],
  "verdict": "the one-line verdict on the fit",
@@ -353,7 +353,7 @@ def requirements(ctx: StepContext) -> StepResult:
     analysis = prompts.p4_requirements(company=profile(), knowledge_base=draft.company_context,
                                        rag_context=draft.past_experience[:20_000], title=draft.title, agency=draft.agency,
                                        portal=draft.portal, opp_type=draft.opp_type, due_date=draft.due_date,
-                                       listing_text=draft.listing_text[:80_000], attachment_text="")
+                                       listing_text=draft.listing_text[:80_000], attachment_text=files_text(ctx.record))
     text = ctx.ask(Prompt(analysis.system, analysis.user + ctx.redo_block()), "analyzing requirements", PIPELINE_MAX_TOKENS["4"])
     ctx.save("requirements.md", text, "Requirements analysis")
     reply = ctx.ask(Prompt(_system("requirements", "Requirements and checklist", CHECKLIST_SPEC, checklist_instructions(),

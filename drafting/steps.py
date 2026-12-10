@@ -34,7 +34,7 @@ OTHER_NOTE = re.compile(r"\[(?!(?:PERSON WRITES|NEEDS INPUT|NEEDS FACT|NEEDS EVI
 FACT_POINTER = re.compile(r"\[F-\d+[a-z]?:[^\]]*\]")
 
 HOW_IT_RUNS = """How this step runs here:
-- You cannot open web pages, sign in to portals or download files. Everything known about the call is in the message. Where a task needs a page, a login or a file you do not have, say so plainly and name what the owner should fetch. Never guess what such a page or file says.
+- You cannot open web pages, sign in to portals or download files. Everything known about the call is in this request: its own files, when the team has them, come first under THE CALL'S FILES, and the rest is in the message. Where a task needs a page, a login or a file that is not there, say so plainly and name what the owner should fetch and put in the draft's 00_solicitation folder on Drive. Never guess what such a page or file says.
 - Write the document in Markdown, starting with its heading. The worker saves it in the pursuit's folder and makes the Word file, so leave file names to it.
 - The dashboard asks the owner this step's question for you, so do not end with a question.
 - Never use an em dash or an en dash.
