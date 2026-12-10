@@ -4,7 +4,7 @@ import { needsYou } from "@/lib/needs";
 import { openNow, type OpenPlaceholder, type ScanRow } from "@/lib/slop";
 import type { ChecklistRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { gateRowsAfter, stageLabel } from "@/lib/stages";
-import { changeCounts, gateResult, latestReport, latestSteps, parseJson, RECOMMENDATIONS, shortDay, stepInfo, stillOpen, type ChangeRow, type StepRow } from "@/lib/workspace";
+import { changeCounts, draftOnDrive, gateResult, latestReport, latestSteps, parseJson, RECOMMENDATIONS, shortDay, stepInfo, stillOpen, type ChangeRow, type StepRow } from "@/lib/workspace";
 
 /**
  * What a draft that has stopped needs from its owner, at the top of the card it stopped at (PRO-974, David, 10 Dec 2026): why
@@ -42,6 +42,7 @@ export function NeedsYou({ call, pursuit, row, steps, checklist, changes, scan, 
   if (!needs.supply.length && !needs.wrong.items.length && !needs.tasks.items.length) return null;
   const marked = final?.content ? "final" : "draft";   // where the placeholders are listed
   const report = latestReport(steps);
+  const file = draftOnDrive(steps);
   return (
     <section className="ws-needs" aria-label={owner ? "Needs you" : "Needs its owner"}>
       <h3>{owner ? "Needs you" : `Needs ${label(pursuit.owner)}`}</h3>
@@ -52,7 +53,10 @@ export function NeedsYou({ call, pursuit, row, steps, checklist, changes, scan, 
         {needs.supply.length ? (
           <>
             <dt>Supply</dt>
-            <dd>{needs.supply.join(", ")}, each marked in the draft. <a href={`?step=${marked}`}>See where</a></dd>
+            <dd>
+              {needs.supply.join(", ")}, each marked in the draft. <a href={`?step=${marked}`}>See where</a>
+              {file ? <>. Type them into <a href={file.link} target="_blank" rel="noreferrer">its Word file on Drive</a>: the worker reads what you save there.</> : null}
+            </dd>
           </>
         ) : null}
         {needs.tasks.items.length ? (

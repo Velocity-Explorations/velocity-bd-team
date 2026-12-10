@@ -476,6 +476,18 @@ def test_comments_and_pictures_stay_in_the_word_file_and_are_counted(ledger_db: 
                             "1 picture is in the file alone")
 
 
+def test_a_dash_someone_typed_is_told_since_it_stays_in_the_word_file(ledger_db: str, local: Path, fake: FakeDrive) -> None:
+    """The check takes it out of the draft; the Word file is theirs, and it is the one that goes in."""
+    pursuit_id = drafted(fake)
+    filled(fake, pursuit_id, "draft_v1.docx", lambda doc: typed(next(p for p in doc.paragraphs if "NEEDS INPUT" in p.text), "[NEEDS INPUT: rates]",
+                                                               f"Rates {EM} in Table 2 {EM} are firm."))
+    lq.queue_job("slop_scan", pursuit_id, None, "David Wood")
+    worker.work_once(generate=Model())
+    scan = _scans(pursuit_id)[-1]
+    assert "Rates, in Table 2, are firm." in scan["text_lines"] and json.loads(scan["result_json"])["edits"]["dashes"] == 2
+    assert history(pursuit_id)[-1].endswith("saved by Shaun Jones; its new words have 2 dashes to take out")
+
+
 def test_check_again_reads_what_people_filled_in(ledger_db: str, local: Path, fake: FakeDrive) -> None:
     pursuit_id = drafted(fake)
     assert "[NEEDS INPUT: rates]" in _scans(pursuit_id)[-1]["text_lines"]

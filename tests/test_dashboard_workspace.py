@@ -559,6 +559,28 @@ def _filled_in_word(found: dict[str, int]) -> None:
         "placeholders": open_[2:], "edits": edits}, ready=False, fixed_count=0, verdict="Not ready: 1 NEEDS INPUT; band clean (provisional)", text=FINAL_TEXT)
 
 
+def _submitting_from_word(found: dict[str, int]) -> None:
+    """A packet that waits at the Submit gate while people fill in the final version's Word file (PRO-983)."""
+    from ledger.db import q, tx
+
+    pursuit_id = found["sub-word"] = _pursuit("ws-sub-word", "Workspace submit from Word")
+    lq.set_drive_folder(pursuit_id, "folder-sub-word", "02 Submissions/2026-12-10_sam-gov_submit-from-word")
+    _through(pursuit_id, "final")
+    left = {"kind": "NEEDS INPUT", "text": "[NEEDS INPUT: the total]", "line": 7, "section": "2. Price"}
+    final = _saved(pursuit_id, "final", content={"checks": FINAL_CHECKS, "placeholders": [left, left, left]}, files=[
+        {"name": "Final version", "local": f"pursuit-{pursuit_id}/draft_final.md", "word": f"pursuit-{pursuit_id}/draft_final.docx",
+         "link": "https://drive.example.invalid/final"}])
+    lq.approve_step(final["id"], "David Wood")
+    _saved(pursuit_id, "submit", content={**SUBMIT_CONTENT, "checks": [
+        {"check": "Placeholders", "ok": False, "detail": "3 placeholders to fill: 3 NEEDS INPUT"}, *SUBMIT_CONTENT["checks"]]})
+    with tx() as conn:
+        q(conn, "UPDATE pursuit_steps SET finished_at = '2026-12-01T18:00:00Z' WHERE pursuit_id = ? AND step IN ('final', 'submit')", (pursuit_id,))
+    lq.save_slop_scan(pursuit_id, None, "draft_final.md", {
+        "words": 900, "band": "clean", "confidence": "full", "points": 0, "thresholds": {"calibrated": False}, "families": {}, "hot_paragraphs": [],
+        "findings": [{"family": "prop_open_item", "tier": "proposal", "line": 7, "column": 1, "match": left["text"], "exempt": ""}],
+        "placeholders": [left]}, ready=False, fixed_count=0, verdict="Not ready: 1 NEEDS INPUT; band clean (provisional)", text=FINAL_TEXT)
+
+
 def seed_end(found: dict[str, int]) -> None:
     """Pursuits at Final checks and the Submit gate, and calls waiting on a result (PW13, PW14, P4)."""
     found["fin-gate"] = _pursuit("ws-fin-gate", "Workspace final gate")
@@ -571,6 +593,7 @@ def seed_end(found: dict[str, int]) -> None:
                                                                   "line": 3, "section": "White paper"}]})
     _scan_final(found["fin-gate"], ready=False)
     _filled_in_word(found)
+    _submitting_from_word(found)
     for key in ("sub-gate", "sub-stale"):
         found[key] = _pursuit(f"ws-{key}", f"Workspace {key}")
         _through(found[key], "submit")
@@ -1877,6 +1900,21 @@ def test_the_submit_gate_lists_the_files_the_portal_and_what_was_checked(page: A
     assert card.get_by_role("link", name="Open the call page").get_attribute("href") == "https://example.invalid/ws-sub-gate"
     assert "1 item is still open" in card.inner_text() and "Email the PDF to the contracting officer" in card.inner_text()
     assert card.get_by_role("button", name="Mark submitted").count() == 0   # nobody is logged in
+
+
+def test_the_submit_gate_leads_to_the_word_file_and_counts_what_is_left_in_it(page: Any, site: dict[str, int]) -> None:
+    """PRO-983: people fill in the final version while its packet waits, and the gate says what is left as the worker last read it."""
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-sub-word", "submit")
+    card = page.locator(".ws-card")
+    needs = card.locator(".ws-needs")
+    assert "1 input, each marked in the draft. See where. Type them into its Word file on Drive: the worker reads what you save there." in needs.inner_text()
+    assert needs.get_by_role("link", name="its Word file on Drive").get_attribute("href") == "https://drive.example.invalid/final"
+    rows = card.locator(".ws-rows").first
+    assert rows.get_by_role("link", name="Its Word file on Drive").get_attribute("href") == "https://drive.example.invalid/final"
+    assert "what is kept in 01_submitted" in rows.inner_text()
+    checks = card.locator(".ws-checks li").all_inner_texts()
+    assert "1 still open, checked again" in checks[0] and "Not ready: 1 NEEDS INPUT; band clean (provisional), checked again" in checks[2]
 
 
 def test_mark_submitted_records_the_submission_and_the_calls_decision(page: Any, site: dict[str, int]) -> None:

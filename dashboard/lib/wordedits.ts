@@ -14,6 +14,7 @@ export type WordEdits = {
   missed: WordChange[]; // changes to words the draft no longer had
   comments: number;     // what stays in the Word file alone
   pictures: number;
+  dashes: number;       // in the new words: taken out of the draft, still in the Word file
 };
 
 function changesOf(value: unknown): WordChange[] {
@@ -31,7 +32,7 @@ export function wordEdits(rows: { id: number; scanned_at: string; edits: unknown
     return [{
       id: row.id, draft: String(found.draft ?? ""), who: String(found.who ?? "Someone"), savedAt: String(found.at ?? "") || row.scanned_at,
       readAt: row.scanned_at, link: String(found.link ?? ""), changes, missed,
-      comments: Number(found.comments) || 0, pictures: Number(found.pictures) || 0,
+      comments: Number(found.comments) || 0, pictures: Number(found.pictures) || 0, dashes: Number(found.dashes) || 0,
     }];
   }).sort((a, b) => b.id - a.id);
 }
@@ -46,6 +47,7 @@ export function leftInWord(edits: WordEdits): string {
   const n = edits.comments + edits.pictures;
   return [
     alone.length ? `${alone.join(" and ")} ${n === 1 ? "stays" : "stay"} in the Word file alone. Put what the Writer should know in Add material.` : "",
+    edits.dashes ? `The new words have ${count(edits.dashes, "dash", "dashes")}: take ${edits.dashes === 1 ? "it" : "them"} out in the Word file too.` : "",
     edits.missed.length ? `${count(edits.missed.length, "change")} had no place in the draft any more:` : "",
   ].filter(Boolean).join(" ");
 }

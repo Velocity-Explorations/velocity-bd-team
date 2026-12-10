@@ -378,19 +378,19 @@ function scanPageFit(scan: ScanRow): FinalCheck | null {
   }
 }
 
-/** The step's eight checks, with the placeholder sweep, the page fit and the slop check's final pass taken from a newer
- *  scan of the final version when Check again has run since the step was saved. */
+/** The step's checks, Final checks' or the Submit gate's, with the placeholders, the page fit and the AI slop check taken from a
+ *  newer scan of the final version when one has run since the step was saved. */
 export function finalChecks(checks: FinalCheck[], scan: ScanRow | null, finishedAt: string | null): FinalCheck[] {
   if (!scan || !(scan.draft_name ?? "").startsWith(FINAL) || (finishedAt && scan.scanned_at <= finishedAt)) return checks;
   const open = slopView(scan).open;
   const fit = scanPageFit(scan);
   return checks.map((c) => {
     if (c.check === "Page fit" && fit) return { ...c, ok: fit.ok, result: fit.result, detail: `${fit.detail}, checked again` };
-    if (c.check === "Placeholder sweep") {
+    if (c.check === "Placeholder sweep" || c.check === "Placeholders") {
       return open ? { ...c, ok: false, result: `${open} left`, detail: `${open} still open, checked again` }
         : { ...c, ok: true, result: "none left", detail: "none left, checked again" };
     }
-    if (c.check === "AI slop check, final pass") {
+    if (c.check === "AI slop check, final pass" || c.check === "AI slop check") {
       return { ...c, ok: Boolean(scan.ready), result: scan.ready ? "ready" : "not ready", detail: `${scan.verdict}, checked again` };
     }
     return c;

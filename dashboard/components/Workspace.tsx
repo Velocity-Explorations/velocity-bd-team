@@ -1122,7 +1122,7 @@ function StepScreen({ call, pursuit, row, steps, checklist, changes, scan, libra
       return <FinalView callId={call.id} row={row} content={content} scan={scan} checklist={checklist}
         editable={can.contribute && pursuit.state === "working"} owner={pursuit.owner} label={label} />;
     case "submit":
-      return <SubmitView call={call} content={content} checklist={checklist} tz={tz} />;
+      return <SubmitView call={call} row={row} steps={steps} content={content} scan={scan} checklist={checklist} tz={tz} />;
     default:
       return null;
   }
