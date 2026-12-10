@@ -147,6 +147,11 @@ def seed() -> dict[str, int]:
     found["mode-stop"] = _pursuit("ws-mode-stop", "Workspace mode stop")   # waits where Semi-Auto stops too
     _through(found["mode-stop"], "alignment")
     _saved(found["mode-stop"], "alignment")
+    found["notes"] = _pursuit("ws-notes", "Workspace notes")   # PRO-971: two notes, one a step has read
+    lq.add_event(found["notes"], "David Wood", "material", "NOTE 1 OF 2\r\n\r\n1. The benchmark is due Fri 18 Dec, not 8 Jan.")
+    note = next(e["id"] for e in lq.pursuit_events(found["notes"]) if e["kind"] == "material")
+    _saved(found["notes"], "discovery", content={"material_read": [note]})
+    lq.add_event(found["notes"], "Shaun Jones", "material", "The parent BAA: https://example.invalid/baa.pdf.")
     found["row-gate"] = _pursuit("ws-row-gate", "Workspace row gate")
     _through(found["row-gate"], "go_no_go")
     _saved(found["row-gate"], "go_no_go")
@@ -815,6 +820,7 @@ def test_people_working_with_the_owner_add_material_and_tick_items_but_do_not_de
     menu.locator("textarea[name=material]").fill("The parent BAA: https://example.invalid/baa.pdf")
     act(page, menu.locator("form button[type=submit]"))
     assert "Material added." in notice(page)
+    assert page.locator(".ws-material-first").inner_text() == "The parent BAA: https://example.invalid/baa.pdf"   # PRO-971
     with ledger():
         events = lq.pursuit_events(site["material"])
     assert (events[-1]["kind"], events[-1]["who"], events[-1]["text"]) == ("material", "Shaun Jones",
@@ -918,6 +924,43 @@ def test_people_working_with_the_owner_read_the_mode_and_cannot_switch_it(page: 
     log_in(page, "Shaun Jones")
     open_workspace(page, "ws-mode-stop")
     assert page.locator(".ws-mode-name").inner_text() == "Manual" and page.locator(".ws-mode button").count() == 0
+
+
+def test_the_added_material_is_listed_with_the_steps_that_read_it(page: Any, site: dict[str, int]) -> None:
+    """PRO-971 (David, 10 Dec 2026): "nowhere on this page does it show what we've added"."""
+    open_workspace(page, "ws-notes")
+    block = page.locator(".ws-material")
+    assert block.locator(".ws-progress-head").inner_text().split("\n")[-1].strip() == "2 notes"
+    rows = block.locator("li")
+    assert rows.locator(".ws-material-first").all_inner_texts() == ["NOTE 1 OF 2", "The parent BAA: https://example.invalid/baa.pdf."]
+    said = rows.locator(".ws-material-meta").all_inner_texts()
+    assert said[0].startswith("David Wood, ") and said[0].endswith(". Read by Discovery.")
+    assert said[1].startswith("Shaun Jones, ") and said[1].endswith(". The next step reads it.")
+    assert not rows.first.locator(".ws-material-text").is_visible()
+    rows.first.locator("summary").click()
+    assert "The benchmark is due Fri 18 Dec, not 8 Jan." in rows.first.locator(".ws-material-text").inner_text()
+    rows.nth(1).locator("summary").click()
+    link = rows.nth(1).locator(".ws-material-text a")
+    assert link.get_attribute("href") == "https://example.invalid/baa.pdf" and link.get_attribute("rel") == "noreferrer"
+    assert block.get_by_role("button", name="Remove").count() == 0        # nobody is logged in
+    open_workspace(page, "ws-approve")
+    assert page.locator(".ws-material").count() == 0                      # nothing added, nothing shown
+
+
+def test_a_note_is_removed_by_the_person_who_added_it_or_the_owner(page: Any, site: dict[str, int]) -> None:
+    log_in(page, "Shaun Jones")
+    open_workspace(page, "ws-notes")
+    rows = page.locator(".ws-material li")
+    rows.first.locator("summary").click()
+    assert rows.first.get_by_role("button", name="Remove").count() == 0   # David's
+    rows.nth(1).locator("summary").click()
+    act(page, rows.nth(1).get_by_role("button", name="Remove"))
+    assert "Removed. The Writer no longer reads it, and the history keeps it." in notice(page)
+    assert page.locator(".ws-material li").count() == 1
+    with ledger():
+        events = lq.pursuit_events(site["notes"])
+    assert [e["text"] for e in events if e["kind"] == "material_off"] == ["The parent BAA: https://example.invalid/baa.pdf."]
+    assert events[-1]["who"] == "Shaun Jones" and events[-1]["text"].startswith("Removed added material: The parent BAA")
 
 
 def test_show_history_lists_what_happened(page: Any, site: dict[str, int]) -> None:

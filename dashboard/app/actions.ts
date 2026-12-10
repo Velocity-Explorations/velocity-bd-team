@@ -40,6 +40,7 @@ import {
   noNewsYet,
   portals,
   raiseCap,
+  removeMaterial,
   recordResult,
   refreshLibrary,
   retryStep,
@@ -691,6 +692,12 @@ export async function addMaterialAction(formData: FormData): Promise<void> {
   const stepId = Number(formData.get("step_id")) || null;
   const text = String(formData.get("material") ?? "").slice(0, MAX_NOTE_CHARS);
   await workspaceWrite(back, () => addMaterial({ pursuitId: pursuit.id, who: viewer, text, stepId }));
+}
+
+/** Take an added note or link back (PRO-971): its author, or the owner. */
+export async function removeMaterialAction(formData: FormData): Promise<void> {
+  const { viewer, back, pursuit } = await workspaceActor(formData, "contribute");
+  await workspaceWrite(back, () => removeMaterial({ pursuitId: pursuit.id, eventId: Number(formData.get("event_id")), by: viewer }));
 }
 
 /** Tick or untick a checklist item (PW9, PW24). */

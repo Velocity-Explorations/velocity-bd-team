@@ -319,6 +319,25 @@ def test_retry_keeps_the_note_of_the_redo_it_repeats(ledger_db: str) -> None:
     assert lq.get_step(again)["request_note"] == "Check the topic page"
 
 
+def test_a_note_is_removed_by_its_author_or_the_owner_and_stays_in_the_history(ledger_db: str) -> None:
+    """PRO-971: a note added twice or in error was in every later prompt for good."""
+    pursuit_id = _started()
+    for who, text in (("David Wood", "The benchmark is due 18 Dec"), ("Shaun Jones", "Ask the program office"), ("Shaun Jones", "The BAA link")):
+        lq.add_event(pursuit_id, who, "material", text)
+    ids = [e["id"] for e in lq.pursuit_events(pursuit_id) if e["kind"] == "material"]
+    assert lq.remove_material(ids[0], "Shaun Jones") is False          # someone else's
+    assert lq.remove_material(ids[1], "Shaun Jones") is True           # their own
+    assert lq.remove_material(ids[2], "David Wood") is True            # the owner may remove any
+    assert lq.remove_material(ids[2], "David Wood") is False           # once
+    events = lq.pursuit_events(pursuit_id)
+    assert [e["text"] for e in events if e["kind"] == "material"] == ["The benchmark is due 18 Dec"]
+    assert [e["text"] for e in events if e["kind"] == "material_off"] == ["Ask the program office", "The BAA link"]
+    assert [(e["who"], e["text"]) for e in events if e["kind"] == "material_removed"] == [
+        ("Shaun Jones", "Removed added material: Ask the program office"), ("David Wood", "Removed added material: The BAA link")]
+    lq.close_pursuit(pursuit_id, "David Wood")
+    assert lq.remove_material(ids[0], "David Wood") is False           # a draft no longer worked keeps what it had
+
+
 def test_submit_is_not_approved_like_a_step(ledger_db: str) -> None:
     assert lq.STEPS[-1] == "submit" and lq.next_step("final") == "submit" and lq.next_step("submit") is None
     pursuit_id = _started()

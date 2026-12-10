@@ -741,6 +741,7 @@ EVENT_KINDS = (
     "failed", "blocked", "stopped", "no_go", "closed", "material", "collaborators", "builds_on", "direction",
     "checklist", "budget", "submitted", "result", "result_date", "check_again", "no_news", "slack_ready", "slack_behind",
     "drive", "folder_moved", "filed", "outcome_filed", "stage", "blocker", "mode",
+    "material_off", "material_removed",
 )
 # Shaun's round (PRO-891): a draft's review stage follows the seven gates of Shaun's color team white paper, in order.
 REVIEW_STAGES = ("blue", "black_hat", "pink", "red", "green", "gold", "white_glove")
@@ -1248,6 +1249,22 @@ def add_event(pursuit_id: int, who: str, kind: str, text: str, step_id: int | No
     """Add a line to a pursuit's history (PW16), for example material someone added."""
     with tx() as conn:
         _event(conn, pursuit_id, who, kind, text, step_id, now_iso())
+
+
+def remove_material(event_id: int, by: str) -> bool:
+    """Take a note or link off the material the worker reads (PRO-971): its line stays in the history as material_off, and
+    another says who removed it. Only the draft's owner and the person who added it may. False when it is neither, when it
+    was removed already, or when the draft is no longer worked."""
+    now = now_iso()
+    with tx() as conn:
+        note = one(q(conn, "SELECT e.*, p.owner, p.state AS pursuit_state FROM pursuit_events e JOIN pursuits p ON p.id = e.pursuit_id "
+                           "WHERE e.id = ? AND e.kind = 'material'", (event_id,)))
+        if note is None or note["pursuit_state"] != "working" or by not in (note["owner"], note["who"]):
+            return False
+        if q(conn, "UPDATE pursuit_events SET kind = 'material_off' WHERE id = ? AND kind = 'material'", (event_id,)).rowcount != 1:
+            return False
+        _event(conn, note["pursuit_id"], by, "material_removed", f"Removed added material: {note['text']}", note["step_id"], now)
+        return True
 
 
 def pursuit_events(pursuit_id: int) -> list[dict[str, Any]]:

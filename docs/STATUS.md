@@ -347,5 +347,8 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   Compliance check and the reviewers, and is set aside while Final checks cuts. A section the Compliance check or the
   formatting pass leaves out goes back as it was, and the card says so. A redo of the Compliance check starts from Draft
   v1. A table's bars and a heading's marks no longer count as words.
+- Added material (10 Dec 2026, PRO-971, David): the workspace lists what people added under the checklist, each note with
+  its full text, who and when, and the steps that read it, which the worker records from the prompts it sends. The owner
+  or the person who added a note can remove it.
 
 ## Known breakages

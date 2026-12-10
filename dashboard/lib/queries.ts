@@ -19,6 +19,7 @@ import { alreadySaved, isDecision, keepsCallDecision, planDecision, unsurePlan, 
 import { parseTop } from "./brief";
 import type { PickRow } from "./toppicks";
 import type { AskMessage } from "./ask";
+import { mayRemove } from "./material";
 import { draftMode, modeLabel, modeStops, needsOwner, type Mode } from "./modes";
 import type { SuggestionRow } from "./suggest";
 import { WATCH } from "./listing";
@@ -2065,7 +2066,24 @@ export async function addMaterial(input: { pursuitId: number; who: string; text:
     const [pursuit] = await tx<{ state: string }[]>`SELECT state FROM pursuits WHERE id = ${input.pursuitId}`;
     if (pursuit?.state !== "working") return { ok: false, reason: "This draft is no longer being worked." };
     await addEvent(tx, input.pursuitId, input.who, "material", text, input.stepId, isoNow());
-    return { ok: true, notice: "Material added. Claude reads it from the next step on." };
+    return { ok: true, notice: "Material added. It is listed under the steps, and the Writer reads it from the next step on." };
+  });
+}
+
+/**
+ * Take a note or link off the material the worker reads (PRO-971), as ledger/queries.py's remove_material writes it: its
+ * line stays in the history under another kind, and another says who removed it.
+ */
+export async function removeMaterial(input: { pursuitId: number; eventId: number; by: string }): Promise<WorkspaceResult> {
+  return editPursuit(input.pursuitId, async (tx, pursuit, now) => {
+    const [note] = await tx<EventRow[]>`
+      SELECT id, step_id, at, who, kind, text FROM pursuit_events
+      WHERE id = ${input.eventId} AND pursuit_id = ${pursuit.id} AND kind = 'material' FOR UPDATE`;
+    if (!note) return { ok: false, reason: "That note was removed already." };
+    if (!mayRemove(note, input.by, pursuit.owner)) return { ok: false, reason: `Only ${note.who}, who added it, and the owner can remove that note.` };
+    await tx`UPDATE pursuit_events SET kind = 'material_off' WHERE id = ${note.id}`;
+    await addEvent(tx, pursuit.id, input.by, "material_removed", `Removed added material: ${note.text}`, note.step_id, now);
+    return { ok: true, notice: "Removed. The Writer no longer reads it, and the history keeps it." };
   });
 }
 
