@@ -118,6 +118,11 @@ weaknesses, deficiencies and risks, each citing its page, and their findings sta
 The Reviews card counts the deficiencies, disqualifying until fixed, and shows them under each rating's Findings. The
 review stage moves forward to Red team, and the Gold team reads the deficiencies.
 
+**Rounds of fixes** since 10 Dec 2026 (PRO-973, David): what the Red and the Gold team find that the text can fix goes back
+to the Writer (`drafting/roles/reviser.md`), and the two evaluators and the Gold team read the fixed draft; up to three
+times in Auto, once for each Ask for changes otherwise. What only a person can do becomes a checklist task. The Blue and
+the Pink team's findings go back the same way, to Alignment and the Outline.
+
 **Stays with a person:** accepting or rejecting the changes, as the step's owner does now.
 
 ### 5. Green team: price and cost realism

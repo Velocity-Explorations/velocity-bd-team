@@ -340,8 +340,13 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   each color team review, at Go or no-go and once the submission packet is ready; Auto once the packet is ready, or sooner when the work says not to bid. Nothing here submits (PRO-977). It
   replaces every step and key gates only (PW5), which older drafts read as Manual and Semi-Auto. The worker approves
   where the mode does not stop, carrying the Writer's angle and the brief's conditions, and retries once by itself a step
-  a restart cut off. Migration 025 adds pursuits.mode. In Auto, Alignment and the Outline go back once with what the Blue
-  or the Pink team found before the draft goes on, and what is still open goes in the history (PRO-970).
+  a restart cut off. Migration 025 adds pursuits.mode.
+- Color team rounds (10 Dec 2026, PRO-970, PRO-973, David): each color team says which of its findings the text can fix and
+  which wait for a person. In Auto the first kind goes back to the Writer, at Alignment, the Outline and Reviews, up to
+  three rounds while each leaves less than the one before; the second kind goes on the submission checklist with who and
+  by when. At Reviews a round makes the next draft (Draft v2.1), which the two evaluators and the Gold team read again; in
+  Manual and Semi-Auto, Ask for changes does one. Claims the facts check finds no fact for count as findings, and a
+  reviewer may not suggest text that says something was done when no source says so.
 - The page limit covers its own sections (10 Dec 2026, PRO-972): a section the outline puts outside the limit, such as an
   abstract for a portal, a cost volume or resumes, does not count against it, is named as such to the writers, the
   Compliance check and the reviewers, and is set aside while Final checks cuts. A section the Compliance check or the

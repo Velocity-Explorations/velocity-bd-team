@@ -247,8 +247,9 @@ this step") the next time the worker starts, and Retry runs it again.
 `data\drafting\pursuits\pursuit-<id>\`, each with a Word file beside it in the format the call sets
 (font, size, margins and spacing, found at Requirements and checklist; Times New Roman 12 with one-inch
 margins until then), and each step's key points show on the dashboard. The drafts
-are numbered: `draft_v1.md` (First draft), `draft_v2.md` (Compliance check), `draft_v3.md` (the
-reviewers' changes the owner accepted, put in at the start of Final checks) and `draft_final.md`
+are numbered: `draft_v1.md` (First draft), `draft_v2.md` (Compliance check), `draft_v2.1.md` and on (each
+round of fixes at Reviews, with `fixes_v2.1.md` saying what became of each finding; PRO-973), `draft_v3.md`
+(the reviewers' changes the owner accepted, put in at the start of Final checks) and `draft_final.md`
 (Final checks). Each new draft gets the AI slop check: the worker first replaces dashes and removes
 tracking parameters from links, then runs the scanner from `AI_SLOP_SCAN`, or from the skill's default
 place in your profile, and keeps the result in the ledger (`slop_scans`); without the scanner the step
@@ -421,6 +422,8 @@ On 2 Nov a final version ran 5,320 words, 1,110 of them inside 92 placeholders; 
 - **Reviewers:** see the length too, and what the changes earlier reviewers proposed would make it. They must
   pay for any addition with a cut when the draft is over. In the 1 Nov rerun their changes had added about
   1,300 words.
+- **A round of fixes at Reviews (PRO-973):** the Writer pays for an addition with a cut, and a draft that still runs more
+  than a twentieth over is cut as Final checks does, below, before it is scored again.
 - **Final checks:** when Draft v3's own words run more than a twentieth over, it cuts it to the budget in a pass of
   its own, before the formatting pass, whose prompt may not change wording. A pass can stop short (on 2 Nov one
   asked for 4,550 words stopped at 4,912, placeholders counted), so it aims a twentieth under the budget. A second

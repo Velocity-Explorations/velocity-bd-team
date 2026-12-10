@@ -27,8 +27,8 @@ from drafting.dates import business_day_before, deadline_day
 from drafting.inputs import call_facts, clashes_text, draft_inputs
 from drafting.pipeline import MAX_TOKENS as PIPELINE_MAX_TOKENS
 from drafting.prompts import Prompt
-from drafting.steps import (StepContext, StepResult, choice, gate_checks, gate_reached, iso_date, points, skill_part, split_reply,
-                            strings, system_prompt, user_prompt)
+from drafting.steps import (StepContext, StepResult, choice, gate_checks, gate_reached, iso_date, owner_or, points, skill_part,
+                            split_reply, strings, system_prompt, user_prompt)
 from ledger import queries as lq
 
 SKILL = Path(__file__).resolve().parent / "skills" / "opportunity_assessment.md"
@@ -71,7 +71,6 @@ PART_TITLES = {
 MAX_TOKENS = {"discovery": 8_000, "summary": 4_000, "alignment": 8_000, "checklist": 12_000, "go_no_go": 6_000}
 RESULT_DAYS = 90
 DEFAULT_SOURCE = "default, 90 days after the deadline"
-OWNER_WORDS = ("owner", "the owner", "proposal owner", "the proposal owner")
 
 DISCOVERY_SPEC = """{"key_points": ["three to six short points for the step's card"],
  "tasks": {"call_page": "done or for_owner", "attachments": "done or for_owner", "parent_instructions": "done or for_owner",
@@ -283,14 +282,12 @@ def alignment(ctx: StepContext) -> StepResult:
 
 def _checklist_items(ctx: StepContext, found: Any) -> list[dict[str, Any]]:
     """The model's checklist, kept to the six parts, each item with an owner and a real date or none."""
-    owner = ctx.pursuit["owner"]
     items = []
     for item in found if isinstance(found, list) else []:
         if not isinstance(item, dict) or item.get("part") not in lq.CHECKLIST_PARTS or not str(item.get("text") or "").strip():
             continue
-        who = str(item.get("owner") or "").strip()
         items.append({"part": item["part"], "text": str(item["text"]).strip(), "source": str(item.get("source") or "").strip() or None,
-                      "owner": owner if not who or who.lower() in OWNER_WORDS else who,
+                      "owner": owner_or(ctx, item.get("owner")),
                       "due_date": iso_date(item.get("due")), "done": item.get("done") is True})
     return items
 

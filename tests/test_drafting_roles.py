@@ -35,6 +35,7 @@ ROLE_TEXTS = {
     "white-glove": lambda: write.WHITE_GLOVE_SYSTEM,   # the White glove's pass at the end of Final checks (PRO-909)
     "gold-team": lambda: write.GOLD_SYSTEM,   # the Gold team's recommendation at the end of Reviews (PRO-910)
     "red-team": lambda: write.RED_TEAM_ROLE,   # added to the two evaluators in Reviews (PRO-911)
+    "reviser": lambda: write.REVISER_SYSTEM,   # the fixing pass when Reviews comes back (PRO-973)
 }
 
 

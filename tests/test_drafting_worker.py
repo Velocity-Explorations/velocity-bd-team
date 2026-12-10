@@ -33,6 +33,8 @@ REPLIES = {
     "formatting document": "# White paper, final\n\nBody.",
     "final compliance re-check": "## 1. Keywords\n- ok",
     "white glove review": f'# White glove review\nReady.\n{FENCE}json\n{{"verdict": "ready", "findings": [], "portal_steps": []}}\n{FENCE}',
+    "fixing what the reviews found": f'{FENCE}json\n{{"findings": [{{"number": 1, "fixed": true, "how": "Fixed it"}}]}}\n{FENCE}\n'
+                                     "---CORRECTED DRAFT---\n# White paper v2, reviewed and fixed",
     "gold team review": f'# Gold team review\nSubmit.\n{FENCE}json\n{{"recommendation": "submit", "reasons": ["Ready"], "blockers": []}}\n{FENCE}',
     "writing the submission packet": f'# Submission packet\nEmail it.\n{FENCE}json\n{{"key_points": ["Email"], "files": [{{"file": "PDF", "slot": "email"}}]}}\n{FENCE}',
 }
@@ -242,43 +244,121 @@ class Reviewed(Model):
         return left.pop(0) if left else usual
 
 
-def test_in_auto_a_color_teams_findings_send_its_step_back_once(ledger_db: str, local: Path) -> None:
-    """PRO-970 (David, 10 Dec 2026: "Fix once, then go on"): the Outline of the first draft run by hand was approved with six
-    gaps nobody had fixed, and no later step reads the Pink team. Here the second attempt passes."""
+def _gaps(n: int, person: int = 0) -> str:
+    """The Pink team's answer with n gaps the outline can close, then those only a person can."""
+    found = [{"requirement": f"Requirement {i}", "section": f"2.{i}", "why": "Nobody placed it"} for i in range(1, n + 1)]
+    found += [{"requirement": f"Fact {i}", "section": "1.1", "why": "Nobody gave it", "person": f"Give fact {i}"} for i in range(1, person + 1)]
+    return f"# Pink team review\nGaps.\n{FENCE}json\n{json.dumps({'verdict': 'gaps' if found else 'pass', 'gaps': found})}\n{FENCE}"
+
+
+def _blocked(*blockers: str) -> str:
+    return (f"# Gold team review\nFix first.\n{FENCE}json\n"
+            f"{json.dumps({'recommendation': 'fix_first', 'reasons': [], 'blockers': list(blockers)})}\n{FENCE}")
+
+
+def _said(pursuit_id: int, step: str) -> list[str]:
+    """What the history says of a step sent back and gone on from."""
+    return [e["text"] for e in lq.pursuit_events(pursuit_id) if e["kind"] in ("changes_asked", "auto_approved") and e["text"].startswith(step)]
+
+
+def test_in_auto_a_color_teams_findings_send_its_step_back(ledger_db: str, local: Path) -> None:
+    """PRO-970 (David, 10 Dec 2026): the Outline of the first draft run by hand was approved with six gaps nobody had fixed,
+    and no later step reads the Pink team. Here the second attempt passes, so there is no second round."""
     pursuit_id = _pursuit(mode="auto")
     model = Reviewed({"blue team review": [BLUE_CUTS], "pink team review": [PINK_GAPS]})
     _drain(model)
     assert [s for s in _steps(pursuit_id) if s[0] in ("alignment", "outline")] == [
         ("alignment", 1, "changes_asked"), ("alignment", 2, "approved"), ("outline", 1, "changes_asked"), ("outline", 2, "approved")]
     redone = next(c["prompt"] for c in model.calls[::-1] if c["label"] == "building outline")
-    for expected in ("YOUR LAST VERSION CAME BACK FOR CHANGES", "Fix the 1 gap the Pink team found.", "WHAT THE PINK TEAM FOUND IN IT",
-                     "- Four transition elements (2.4): Nobody named them", "YOUR LAST VERSION\n# Outline"):
+    for expected in ("YOUR LAST VERSION CAME BACK FOR CHANGES", "Fix the 1 gap the Pink team found (round 1 of 3).",
+                     "WHAT THE PINK TEAM FOUND IN IT", "- Four transition elements (2.4): Nobody named them", "YOUR LAST VERSION\n# Outline"):
         assert expected in redone, expected
     again = next(c["prompt"] for c in model.calls[::-1] if c["label"] == "alignment")
-    assert "Drop the 1 win theme the Blue team cut." in again and "- Weeks, not years: No factor scores speed" in again
-    said = [e["text"] for e in lq.pursuit_events(pursuit_id) if e["step_id"] and "utline" in e["text"]]
-    assert "Outline sent back once: Fix the 1 gap the Pink team found." in said
-    assert "Outline (attempt 2) approved automatically (Auto)" in said
+    assert "Drop the 1 win theme the Blue team cut (round 1 of 3)." in again and "- Weeks, not years: No factor scores speed" in again
+    assert _said(pursuit_id, "Outline") == [
+        "Outline sent back: Fix the 1 gap the Pink team found (round 1 of 3).",
+        "Outline (attempt 2) approved automatically (Auto), nothing left for the text to fix after 1 round"]
     assert lq.latest_steps(pursuit_id)["submit"]["state"] == "ready"
 
 
-def test_in_auto_what_a_second_look_still_finds_goes_in_the_history_and_the_draft_goes_on(ledger_db: str, local: Path,
-                                                                                         monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(REPLIES, "blue team review", BLUE_CUTS)                  # cut both times
-    monkeypatch.setitem(REPLIES, "pink team review", PINK_GAPS)
-    monkeypatch.setitem(REPLIES, "alignment", f'# Alignment\nStrong.\n{FENCE}json\n{{"angle": "Lead with Echo-EDGE."}}\n{FENCE}')
-    monkeypatch.setitem(REPLIES, "gold team review",
-                        f'# Gold team\nFix first.\n{FENCE}json\n{{"recommendation": "fix first", "blockers": ["No cost section"]}}\n{FENCE}')
+def test_the_rounds_go_on_while_each_leaves_fewer_findings_up_to_three(ledger_db: str, local: Path) -> None:
+    """PRO-973 (David, 10 Dec 2026: "why only fix once though? what if it takes multiple fixes?", then "Up to 3 rounds")."""
     pursuit_id = _pursuit(mode="auto")
-    _drain(Model())
-    assert [s for s in _steps(pursuit_id) if s[0] in ("alignment", "outline", "reviews")] == [
-        ("alignment", 1, "changes_asked"), ("alignment", 2, "approved"), ("outline", 1, "changes_asked"), ("outline", 2, "approved"),
-        ("reviews", 1, "approved")]                                           # once each; Reviews fixes by its changes
-    said = [e["text"] for e in lq.pursuit_events(pursuit_id) if e["kind"] == "auto_approved"]
-    assert "Outline (attempt 2) approved automatically (Auto), still open: Four transition elements (2.4): Nobody named them" in said
-    assert "Reviews approved automatically (Auto), still open: No cost section" in said
+    _drain(Reviewed({"pink team review": [_gaps(4), _gaps(3), _gaps(2), _gaps(1)]}))
+    assert [s for s in _steps(pursuit_id) if s[0] == "outline"] == [
+        ("outline", 1, "changes_asked"), ("outline", 2, "changes_asked"), ("outline", 3, "changes_asked"), ("outline", 4, "approved")]
+    assert _said(pursuit_id, "Outline") == [
+        "Outline sent back: Fix the 4 gaps the Pink team found (round 1 of 3).",
+        "Outline (attempt 2) sent back: Fix the 3 gaps the Pink team still finds, down from 4 (round 2 of 3).",
+        "Outline (attempt 3) sent back: Fix the 2 gaps the Pink team still finds, down from 3 (round 3 of 3).",
+        "Outline (attempt 4) approved automatically (Auto), after 3 rounds, 1 still open: Requirement 1 (2.1): Nobody placed it"]
+
+
+def test_a_round_that_leaves_as_many_as_before_is_the_last(ledger_db: str, local: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(REPLIES, "blue team review", BLUE_CUTS)                  # cut both times
+    monkeypatch.setitem(REPLIES, "alignment", f'# Alignment\nStrong.\n{FENCE}json\n{{"angle": "Lead with Echo-EDGE."}}\n{FENCE}')
+    pursuit_id = _pursuit(mode="auto")
+    _drain(Reviewed({"pink team review": [_gaps(3), _gaps(3, person=1)]}))
+    assert [s for s in _steps(pursuit_id) if s[0] in ("alignment", "outline")] == [
+        ("alignment", 1, "changes_asked"), ("alignment", 2, "approved"), ("outline", 1, "changes_asked"), ("outline", 2, "approved")]
+    assert _said(pursuit_id, "Outline")[-1] == (
+        "Outline (attempt 2) approved automatically (Auto), round 1 left no fewer, 3 still open: Requirement 1 (2.1): Nobody placed it; "
+        "Requirement 2 (2.2): Nobody placed it; Requirement 3 (2.3): Nobody placed it; 1 waits for a person, on the submission checklist")
     assert lq.get_pursuit(pursuit_id)["direction"] == "Lead with Echo-EDGE. Leave out what the Blue team cut: Weeks, not years."
     assert lq.latest_steps(pursuit_id)["submit"]["state"] == "ready"
+
+
+def test_what_only_a_person_can_fix_sends_nothing_back(ledger_db: str, local: Path) -> None:
+    pursuit_id = _pursuit(mode="auto")
+    _drain(Reviewed({"pink team review": [_gaps(0, person=2)]}))
+    assert _said(pursuit_id, "Outline") == ["Outline approved automatically (Auto), 2 wait for a person, on the submission checklist"]
+    assert [i["text"] for i in lq.checklist(pursuit_id) if i["origin"] == "outline"] == ["Give fact 1", "Give fact 2"]
+
+
+def test_in_auto_reviews_fix_what_they_found_and_look_again(ledger_db: str, local: Path) -> None:
+    """The Red and the Gold team's findings: on the first draft run by hand they went no further than the card."""
+    pursuit_id = _pursuit(mode="auto")
+    model = Reviewed({"gold team review": [_blocked("No cost section", "No schedule"), _blocked("No schedule")]})   # then: submit
+    _drain(model)
+    looks = [s for s in lq.pursuit_steps(pursuit_id) if s["step"] == "reviews"]
+    assert [(s["attempt"], s["state"], s["requested_by"]) for s in looks] == [
+        (1, "changes_asked", "worker (Auto)"), (2, "changes_asked", "worker (Auto)"), (3, "approved", "worker (Auto)")]
+    assert all(c["state"] == "accepted" for s in looks for c in lq.step_changes(s["id"]))           # each look's changes go in
+    assert _said(pursuit_id, "Reviews") == [
+        "Reviews sent back: Fix the 2 problems the reviews found (round 1 of 3).",
+        "Reviews (attempt 2) sent back: Fix the 1 problem the reviews still find, down from 2 (round 2 of 3).",
+        "Reviews (attempt 3) approved automatically (Auto), nothing left for the text to fix after 2 rounds"]
+    assert [label for label in model.labels() if label.startswith(("fixing", "review ", "gold"))] == [
+        "review 1 of 3: External evaluator", "review 2 of 3: Second independent evaluator", "review 3 of 3: Velocity leadership", "gold team review",
+        *["fixing what the reviews found", "review 1 of 2: External evaluator", "review 2 of 2: Second independent evaluator", "gold team review"] * 2]
+    work = local / "drafting" / "pursuits" / f"pursuit-{pursuit_id}"
+    assert [(work / f"draft_{v}.md").exists() for v in ("v2", "v2.1", "v2.2", "v2.3", "v3", "final")] == [True, True, True, False, True, True]
+    assert lq.latest_steps(pursuit_id)["submit"]["state"] == "ready"
+
+
+def test_a_no_bid_stops_the_rounds_for_the_owner(ledger_db: str, local: Path) -> None:
+    pursuit_id = _pursuit(mode="auto")
+    no_bid = _blocked("No way to make the deadline").replace("fix_first", "no_bid")
+    _drain(Reviewed({"gold team review": [_blocked("a", "b", "c"), no_bid]}))
+    assert _steps(pursuit_id)[-1] == ("reviews", 2, "ready")
+
+
+def test_asking_for_changes_on_reviews_does_one_round(ledger_db: str, local: Path) -> None:
+    """In Manual and Semi-Auto the owner decides the changes, then Ask for changes has the Writer fix the rest."""
+    pursuit_id = _pursuit(mode="semi_auto")
+    model = Reviewed({"gold team review": [_blocked("No schedule"), _blocked("No schedule")]})
+    _drain(model)
+    while (waiting := lq.pursuit_steps(pursuit_id)[-1])["step"] != "reviews":
+        lq.approve_step(waiting["id"], "David Wood")
+        _drain(model)
+    [change] = lq.step_changes(waiting["id"])
+    lq.decide_change(change["id"], "David Wood", "accepted")
+    lq.ask_changes(waiting["id"], "David Wood", "Fix what they found")
+    _drain(model)
+    assert _steps(pursuit_id)[-2:] == [("reviews", 1, "changes_asked"), ("reviews", 2, "ready")]    # one round, then it waits again
+    fixing = next(c["prompt"] for c in model.calls if c["label"] == "fixing what the reviews found")
+    assert "WHAT WAS ASKED FOR WHEN IT CAME BACK\nFix what they found" in fixing and "1. No schedule" in fixing
+    assert "# White paper v2, reviewed" in fixing
 
 
 def test_semi_auto_leaves_a_color_teams_findings_to_the_owner_whose_redo_carries_them(ledger_db: str, local: Path) -> None:

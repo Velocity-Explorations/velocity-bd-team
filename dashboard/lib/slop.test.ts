@@ -195,6 +195,7 @@ test("the band's notes: no band under 150 words, low confidence under 300, provi
 
 test("words for the draft, the band and the confidence", () => {
   assert.deepEqual([draftLabel("draft_v2.md"), draftLabel("draft_final.md"), draftLabel(null)], ["Draft v2", "Final version", "the draft"]);
+  assert.equal(draftLabel("draft_v2.1.md"), "Draft v2.1");   // a round of fixes at Reviews (PRO-973)
   assert.deepEqual(["clean", "light", "revise", "heavy", null].map(bandTone), ["good", "good", "warn", "conflict", "grey"]);
   assert.deepEqual([confidenceWord("full"), confidenceWord("low"), confidenceWord("none"), confidenceWord(null)],
     ["normal", "low", "none", "not given"]);

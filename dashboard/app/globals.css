@@ -5600,6 +5600,10 @@ details[open] > summary.btn.ws-outline {
   font: var(--type-small);
 }
 
+.gate-checks.fixes li {   /* a round's findings and what became of each, both long (PRO-973) */
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
+}
+
 .gate-checks li:last-child {
   border-bottom: 0;
 }
@@ -5638,6 +5642,21 @@ details[open] > summary.btn.ws-outline {
 .gate-list.problems strong,
 .gate-factors .problems strong {
   color: var(--conflict);
+}
+
+.gate-person {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+
+.gate-person .ws-word {
+  margin-right: 6px;
+  color: var(--accent);
+}
+
+.gate-factors .problems .gate-list {
+  margin-top: 2px;
 }
 
 .gate-none {

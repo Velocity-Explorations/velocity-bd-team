@@ -26,7 +26,7 @@ EARLIER_CHARS = 30_000
 JSON_BLOCK = re.compile(r"```json\s*(.*?)```", re.S | re.I)
 EN_DASH, EM_DASH = chr(0x2013), chr(0x2014)
 DASH = f"[{EN_DASH}{EM_DASH}]"
-DRAFTS = ("draft_final.md", "draft_v3.md", "draft_v2.md", "draft_v1.md")   # newest first
+DRAFT_NAME = re.compile(r"draft_v(\d+)(?:\.(\d+))?\.md")   # draft_v2.md, and draft_v2.1.md for the first round of fixes to it (PRO-973)
 PLACEHOLDER = re.compile(r"\[(PERSON WRITES|NEEDS INPUT|NEEDS FACT|NEEDS EVIDENCE)\b[^\]]*\]", re.I)
 # Any other bracketed note that opens with a capitalized word, such as [CONFIRM ...], [UNVERIFIED] or [DATE]:
 # a model sometimes leaves open items in its own words, and they must not pass a gate as nothing left.
@@ -98,11 +98,15 @@ class StepContext:
         if not self.note:
             return ""
         before = previous_document(self.previous)
-        team, found = gate_findings(self.step["step"], previous_content(self.previous))
+        team, found, person = gate_findings(self.step["step"], previous_content(self.previous))
         parts = ["\n\n---\n\nYOUR LAST VERSION CAME BACK FOR CHANGES\n" + self.note]
-        if found and self.step["step"] in SENT_BACK_STEPS:
-            parts.append(f"WHAT THE {team.upper()} FOUND IN IT. Fix each one; where a fix needs a fact nobody has given, leave a "
-                         "[NEEDS FACT: ...] placeholder.\n" + "\n".join(f"- {line}" for line in found))
+        if self.step["step"] in REDONE_STEPS:
+            if found:
+                parts.append(f"WHAT THE {team.upper()} FOUND IN IT. Fix each one; where a fix needs a fact nobody has given, leave a "
+                             "[NEEDS FACT: ...] placeholder.\n" + "\n".join(f"- {line}" for line in found))
+            if person:
+                parts.append("WHAT WAITS FOR A PERSON. Nobody can fix these in the text: leave a [NEEDS FACT: ...] or [NEEDS INPUT: ...] "
+                             "placeholder for each.\n" + "\n".join(f"- {line}" for line in person))
         if before:
             parts.append("YOUR LAST VERSION\n" + before)
         return "\n\n".join(parts)
@@ -122,34 +126,78 @@ def previous_document(previous: Mapping[str, Any] | None) -> str:
     return str(previous_content(previous).get("document") or "")[:EARLIER_CHARS]
 
 
-# The steps whose color team reads the step's own work, so doing the step again fixes what it found (PRO-970). Reviews
-# fixes by the changes its reviewers propose, and what the White glove finds is for the person who submits.
-SENT_BACK_STEPS = ("alignment", "outline")
+# The steps whose color team's findings go back to the Writer, up to three times in Auto (PRO-970, PRO-973). Alignment and
+# the Outline are done again with what their team found; Reviews has a fixing pass of its own, since it reads the draft and
+# does not write it. What the White glove finds is for whoever submits.
+REDONE_STEPS = ("alignment", "outline")
+ROUND_STEPS = (*REDONE_STEPS, "reviews")
 
 
-def gate_findings(step: str, content: Mapping[str, Any]) -> tuple[str, list[str]]:
-    """The color team at the end of a step and what it found wrong, a line each: the themes the Blue team cut, the Pink
-    team's gaps, the Gold team's blockers, what the White glove would fix. Nothing for a step without one, or a review
-    nobody could read."""
+NEEDS_PERSON = ". Needs a person: "
+
+
+def person_item(finding: str, person: Any) -> str:
+    """A finding no change to the text can fix, with what only a person can give, decide or do (PRO-973)."""
+    return f"{finding.rstrip('. ')}{NEEDS_PERSON}{str(person).strip()}"
+
+
+def needs_person(value: Any) -> str:
+    """What a review says only a person can do about a finding, or empty when the text can fix it."""
+    text = str(value or "").strip()
+    return "" if text.lower() in ("", "null", "none", "n/a", "false", "no") else text
+
+
+def waiting_for(found: Any) -> dict[str, str]:
+    """The findings a review marked as waiting for a person, each with what that person must do."""
+    return {str(w.get("finding") or "").strip(): str(w.get("person") or "").strip()
+            for w in found if isinstance(w, Mapping)} if isinstance(found, list) else {}
+
+
+def gate_findings(step: str, content: Mapping[str, Any]) -> tuple[str, list[str], list[str]]:
+    """The color team at the end of a step, what it found that the step's text can fix, and what waits for a person, a
+    line each: the themes the Blue team cut; the Pink team's gaps; the evaluators' deficiencies, the Gold team's blockers
+    and the claims the facts check found no fact for; what the White glove would fix. Nothing for a step without a team, or
+    a review nobody could read. A review from before PRO-973 marks nothing as waiting for a person."""
     def block(key: str) -> Mapping[str, Any]:
         return content[key] if isinstance(content.get(key), Mapping) else {}
 
-    def items(found: Any, line: Callable[[Mapping[str, Any]], str]) -> list[str]:
-        return [text for i in found if isinstance(i, Mapping) and (text := line(i).strip())] if isinstance(found, list) else []
+    def each(found: Any) -> list[Mapping[str, Any]]:
+        return [i for i in found if isinstance(i, Mapping)] if isinstance(found, list) else []
 
     def said(i: Mapping[str, Any], key: str) -> str:
         return str(i.get(key) or "").strip()
 
+    text: list[str] = []
+    person: list[str] = []
+
+    def add(line: str, who: str) -> None:
+        if line.strip(" :"):
+            (person if who else text).append(person_item(line, who) if who else line)
+
     if step == "alignment":
-        return "Blue team", items(block("blue_team").get("cut"), lambda i: f"{said(i, 'theme')}: {said(i, 'why') or 'no reason given'}")
+        for i in each(block("blue_team").get("cut")):
+            add(f"{said(i, 'theme')}: {said(i, 'why') or 'no reason given'}", "")
+        return "Blue team", text, person
     if step == "outline":
-        return "Pink team", items(block("pink_team").get("gaps"), lambda i: (
-            f"{said(i, 'requirement')} ({said(i, 'section') or 'no section named'}): {said(i, 'why') or 'no reason given'}"))
+        for i in each(block("pink_team").get("gaps")):
+            add(f"{said(i, 'requirement')} ({said(i, 'section') or 'no section named'}): {said(i, 'why') or 'no reason given'}", said(i, "person"))
+        return "Pink team", text, person
     if step == "reviews":
-        return "Gold team", strings(block("gold_team").get("blockers"))
+        for passed in each(content.get("passes")):
+            for rating in each(passed.get("ratings")):
+                waits = waiting_for(rating.get("waiting"))
+                for finding in strings(rating.get("deficiencies")):
+                    add(f"{said(rating, 'criterion')}: {finding}".lstrip(": "), waits.get(finding, ""))
+        waits = waiting_for(block("gold_team").get("waiting"))
+        for finding in strings(block("gold_team").get("blockers")):
+            add(finding, waits.get(finding, ""))
+        for claim in strings(content.get("unsupported")):
+            add(f"No fact behind this claim: {claim}", "")
+        return "Red and Gold teams", text, person
     if step == "final":
-        return "White glove", items(block("white_glove").get("findings"), lambda i: f"{said(i, 'item')}: {said(i, 'fix')}".strip(": "))
-    return "", []
+        return "White glove", text, [line for i in each(block("white_glove").get("findings"))
+                                     if (line := f"{said(i, 'item')}: {said(i, 'fix')}".strip(": "))]
+    return "", text, person
 
 
 # ------------------------------------------------------------------------------ prompts
@@ -172,13 +220,14 @@ def system_prompt(role: str, label: str, workflow: str, instructions: str, spec:
             f"{instructions}\n\n{HOW_IT_RUNS}{JSON_ONLY if json_only else AFTER_DOCUMENT}{spec}")
 
 
-def user_prompt(ctx: StepContext, *sections: tuple[str, str]) -> str:
-    """The call and the dashboard's record, then each earlier document that has text, then a redo's note."""
+def user_prompt(ctx: StepContext, *sections: tuple[str, str], redo: bool = True) -> str:
+    """The call and the dashboard's record, then each earlier document that has text, then a redo's note. A round of fixes
+    at Reviews says what came back in sections of its own, so it leaves the note out (PRO-973)."""
     parts = [call_facts(ctx.record, ctx.today)]
     for title, text in sections:
         if text.strip():
             parts += ["", title, text.strip()]
-    return "\n".join(parts) + ctx.redo_block()
+    return "\n".join(parts) + (ctx.redo_block() if redo else "")
 
 
 # ------------------------------------------------------------------------- the reply
@@ -271,9 +320,47 @@ def count_dashes(text: str) -> int:
     return len(re.findall(DASH, text))
 
 
+def numbered_drafts(work_dir: Path) -> list[Path]:
+    """The pursuit's numbered drafts, newest first: v3, then each round of fixes to v2 (v2.2, v2.1; PRO-973), v2, v1."""
+    found = [(match, path) for path in work_dir.glob("draft_v*.md") if (match := DRAFT_NAME.fullmatch(path.name))]
+    return [path for match, path in sorted(found, key=lambda f: (int(f[0].group(1)), int(f[0].group(2) or 0)), reverse=True)]
+
+
 def latest_draft(work_dir: Path) -> Path | None:
-    """The newest draft in the pursuit's folder: the final version, then v3, v2, v1."""
-    return next((work_dir / name for name in DRAFTS if (work_dir / name).exists()), None)
+    """The newest draft in the pursuit's folder: the final version, then the numbered ones."""
+    final = work_dir / "draft_final.md"
+    return final if final.exists() else next(iter(numbered_drafts(work_dir)), None)
+
+
+def draft_title(path: Path) -> str:
+    """A draft's name in words, from its file's: Draft v2, Draft v2.1, the final version."""
+    return "the final version" if path.name == "draft_final.md" else path.stem.replace("draft_", "Draft ")
+
+
+def next_round(path: Path) -> tuple[str, int]:
+    """The file name a round of fixes to a draft gets, and the round's number: draft_v2.md gives draft_v2.1.md, 1."""
+    match = DRAFT_NAME.fullmatch(path.name)
+    version, n = (match.group(1), int(match.group(2) or 0)) if match else ("2", 0)
+    return f"draft_v{version}.{n + 1}.md", n + 1
+
+
+# ---------------------------------------------------------------------------- who does what
+
+OWNER_WORDS = ("owner", "the owner", "proposal owner", "the proposal owner")
+
+
+def owner_or(ctx: StepContext, who: Any) -> str:
+    """Who a checklist item names: the draft's owner when it names nobody or only says the owner."""
+    name = str(who or "").strip()
+    return str(ctx.pursuit["owner"]) if not name or name.lower() in OWNER_WORDS else name
+
+
+def submit_by(ctx: StepContext) -> str | None:
+    """The internal submit-by date from Requirements and checklist, or None."""
+    try:
+        return json.loads(ctx.pursuit.get("target_dates") or "{}").get("submit_by")
+    except ValueError:
+        return None
 
 
 def placeholder_counts(text: str) -> dict[str, int]:

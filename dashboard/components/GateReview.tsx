@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { formatTime } from "@/lib/format";
 import { duration } from "@/lib/progress";
 import { stageLabel, type ReviewStage } from "@/lib/stages";
-import { deficiencyList, gateFiles, gateResult, gateSpend, shortDay, type StepRow } from "@/lib/workspace";
+import { deficiencyList, gateFiles, gateResult, gateSpend, shortDay, waitingOn, type StepRow } from "@/lib/workspace";
 
 type Content = Record<string, unknown>;
 type Check = { name: string; pass: boolean; evidence: string };
@@ -45,6 +45,11 @@ function RulesAndChecks({ review }: { review: Content }) {
   );
 }
 
+/** What a person must give, decide or do about a finding no change to the text can fix (PRO-973). */
+function ForAPerson({ what }: { what: string | undefined }) {
+  return what ? <span className="gate-person"><span className="ws-word">for a person</span> {what}</span> : null;
+}
+
 /** Each gate's findings, as the worker saved them (WV15). */
 function Findings({ gate, content }: { gate: ReviewStage; content: Content }): ReactNode {
   const block = (key: string) => (content[key] && typeof content[key] === "object" ? (content[key] as Content) : {});
@@ -81,7 +86,10 @@ function Findings({ gate, content }: { gate: ReviewStage; content: Content }): R
           {gaps.length ? (
             <ul className="gate-list problems">
               {gaps.map((g, i) => (
-                <li key={i}><strong>{text(g.requirement)}</strong> Belongs in {text(g.section) || "no section named"}. {text(g.why)}</li>
+                <li key={i}>
+                  <strong>{text(g.requirement)}</strong> Belongs in {text(g.section) || "no section named"}. {text(g.why)}
+                  <ForAPerson what={text(g.person)} />
+                </li>
               ))}
             </ul>
           ) : <p className="gate-none">None.</p>}
@@ -99,6 +107,7 @@ function Findings({ gate, content }: { gate: ReviewStage; content: Content }): R
               <dl className="gate-factors">
                 {list(pass.ratings).map((r, j) => {
                   const deficiencies = deficiencyList(r.deficiencies);
+                  const waits = waitingOn(r.waiting);
                   return (
                     <div key={j}>
                       <dt>{text(r.criterion)}: {text(r.rating)}</dt>
@@ -106,7 +115,10 @@ function Findings({ gate, content }: { gate: ReviewStage; content: Content }): R
                         {text(r.strengths) ? <p><strong>Strengths.</strong> {text(r.strengths)}</p> : null}
                         {text(r.weaknesses) ? <p><strong>Weaknesses.</strong> {text(r.weaknesses)}</p> : null}
                         {deficiencies.length ? (
-                          <p className="problems"><strong>Deficiencies, disqualifying until fixed.</strong> {deficiencies.join("; ")}</p>
+                          <div className="problems">
+                            <strong>Deficiencies, disqualifying until fixed</strong>
+                            <ul className="gate-list">{deficiencies.map((d, k) => <li key={k}>{d}<ForAPerson what={waits.get(d)} /></li>)}</ul>
+                          </div>
                         ) : null}
                         {text(r.risks) ? <p><strong>Risks.</strong> {text(r.risks)}</p> : null}
                       </dd>
@@ -123,6 +135,7 @@ function Findings({ gate, content }: { gate: ReviewStage; content: Content }): R
       const review = block("gold_team");
       const reasons = strings(review.reasons);
       const blockers = strings(review.blockers);
+      const waits = waitingOn(review.waiting);
       return (
         <>
           <RulesAndChecks review={review} />
@@ -131,7 +144,7 @@ function Findings({ gate, content }: { gate: ReviewStage; content: Content }): R
           {blockers.length ? (
             <>
               <h4 className="ws-heading">Blockers</h4>
-              <ul className="gate-list problems">{blockers.map((b, i) => <li key={i}>{b}</li>)}</ul>
+              <ul className="gate-list problems">{blockers.map((b, i) => <li key={i}>{b}<ForAPerson what={waits.get(b)} /></li>)}</ul>
             </>
           ) : null}
         </>
