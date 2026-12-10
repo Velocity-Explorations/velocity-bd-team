@@ -229,7 +229,7 @@ export function AlignmentView({ pursuit, content, label, tz }: { pursuit: Pursui
         </div>
         <div className="ws-box">
           <h3 className="ws-heading">The Writer&apos;s proposed angle</h3>
-          <p>{offeredAngle(content) || "No angle was given."}</p>
+          <p>{text(content.angle) || "No angle was given."}</p>
           {text(content.comparison) ? <p className="meta">{text(content.comparison)}</p> : null}
         </div>
       </div>
