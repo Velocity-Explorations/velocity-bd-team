@@ -157,7 +157,8 @@ for review, the Proposal Library, drafting, and dashboard. Rules:
   (drafting/facts.py; the six files' Drive ids in .env). They are edited there. Never copy a fact into the repo, a test
   fixture, a commit or a PR: the repo is public (rule 9)
 - The call's files: every Writer step reads the files in its draft's 00_solicitation folder on Drive, whole, after the
-  facts (drafting/solicitation.py; docs/RUNBOOK.md, The call's files in drafts). People put them there
+  facts (drafting/solicitation.py; docs/RUNBOOK.md, The call's files in drafts). The worker fetches SAM.gov's and Space
+  Florida's there (drafting/attachments.py); people put the rest, DSIP's included, since its robots.txt keeps robots out
 - Embeddings: Ollama for Windows, nomic-embed-text at http://localhost:11434 (768 dims)
 - Alerts and delivery: Slack: BD_SLACK_BOT_TOKEN + SLACK_CHANNEL_ID in .env
 - Scheduler: Windows Task Scheduler, created by a PowerShell script in scripts/ (Register-ScheduledTask); never overlapping runs.

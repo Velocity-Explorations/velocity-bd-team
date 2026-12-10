@@ -361,6 +361,8 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
 - The call's files (10 Dec 2026, PRO-959, David): every step of a draft reads the files in its 00_solicitation folder on
   Drive, whole, scanned PDFs included: Claude copies a scan into text once and saves the copy beside it. The workspace lists
   each file with how it was read, or why not (docs/RUNBOOK.md, The call's files in drafts).
+- Attachments fetched (10 Dec 2026, PRO-958, David): the folder is made as Discovery starts, and the worker fetches what
+  SAM.gov and Space Florida post into it. What a portal will not give is listed for the owner with its link.
 - Room to answer (10 Dec 2026, PRO-979): a call at max effort that thinks through its whole allowance and writes nothing is
   asked once more at high effort, rather than failing its step. The pass that cuts a draft to its page limit runs at high
   from the start: at max it thought for 18 minutes and gave no draft.

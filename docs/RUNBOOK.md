@@ -459,9 +459,17 @@ A call with no page limit gets no budget, and Page fit reads not run.
 
 ## The call's files in drafts
 
-Every step reads the files in its draft's `00_solicitation` folder on Drive, whole, as it starts (`drafting/solicitation.py`,
-PRO-959). To add one, put it in the folder: the next step reads it. To give every later step its words, put it there
-before Requirements and checklist, or send the draft back to that step.
+As each step starts, the worker fetches the attachments the call's portal gives without a login into its draft's
+`00_solicitation` folder on Drive (`drafting/attachments.py`, PRO-958), then reads every file there, whole
+(`drafting/solicitation.py`, PRO-959). To add one, put it in the folder: the next step reads it. To give every later step
+its words, put it there before Requirements and checklist, or send the draft back to that step.
+
+- **What it fetches:** SAM.gov's attachments and Space Florida's documents, each once, by one plain GET with no key, under
+  the name the portal gives. An attachment posted later comes at the next step after the scan sees it. It never replaces a
+  file a person put there, and one a person deletes stays deleted. What does not come (a login, a withdrawn file, over
+  100 MB) is listed on the page as yours to fetch, with its link, and tried again at the next step.
+- **What it does not:** Vulcan SOF's documents sit behind its login, so only their names are known. DSIP's files are yours:
+  its robots.txt keeps robots out (PRO-536). Other portals give the scan no file links.
 
 - **What it reads:** PDFs, Word files with their tables, Google Docs and Slides, PowerPoint, text, Markdown, CSV and
   saved web pages, also one folder down. The page says why any other was not read: a spreadsheet or a picture (save it

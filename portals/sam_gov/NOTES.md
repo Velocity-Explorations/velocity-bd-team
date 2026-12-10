@@ -46,8 +46,10 @@ about the portal.
 - `type`: Solicitation (also combined synopses), Presolicitation, Sources sought, Special notice.
 - `department` is the agency path, for example "DEPT OF DEFENSE / DEPT OF THE ARMY / AMC".
 - `due_date` is SAM.gov's response deadline as it gives it, ISO 8601 with its UTC offset.
-- `description` is the notice text, cut to 4,000 characters. Attachments are not downloaded;
-  their links are in `extra.samgov_attachments`.
+- `description` is the notice text, cut to 4,000 characters. The scan does not download attachments;
+  their links are in `extra.samgov_attachments`. Once a call has a draft, the worker fetches them into
+  the draft's Drive folder: each link answers a plain GET with the file and its name, no key needed
+  (drafting/attachments.py; docs/RUNBOOK.md, The call's files in drafts).
 - `extra` keys start with `samgov_`: notice id, solicitation number, SAM.gov's own type and
   set-aside code, classification (PSC) code, NAICS codes, place of performance, contacts,
   attachments, additional info link, and `samgov_closed` (deadline passed or no longer active).

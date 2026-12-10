@@ -556,7 +556,7 @@ function ReportBlock({ steps, open, tz }: { steps: StepRow[]; open: string; tz: 
 }
 
 /** The call's own files, above what people added (PRO-959): each file in the draft's 00_solicitation folder, how the Writer
- *  read it or why it did not, or that the next step reads it, and where to put one. */
+ *  read it or why it did not, or that the next step reads it, what is yours to fetch (PRO-958), and where to put one. */
 function FilesBlock({ pursuit, steps, inFolder }: { pursuit: PursuitRow; steps: StepRow[]; inFolder: FolderFile[] }) {
   const found = callFiles(steps);
   const rows = fileRows(found, inFolder);
@@ -573,7 +573,8 @@ function FilesBlock({ pursuit, steps, inFolder }: { pursuit: PursuitRow; steps: 
         <ul>
           {rows.map((f) => (
             <li key={f.id}>
-              <a className="ws-call-file" href={f.link} target="_blank" rel="noreferrer" title={f.name}>{f.name}</a>
+              {f.link ? <a className="ws-call-file" href={f.link} target="_blank" rel="noreferrer" title={f.name}>{f.name}</a>
+                : <span className="ws-call-file" title={f.name}>{f.name}</span>}
               <span className={f.state === "left" ? "ws-call-file-meta left" : "ws-call-file-meta"}>
                 {f.line}
                 {f.transcript ? <> <a href={f.transcript} target="_blank" rel="noreferrer">Check the transcript</a></> : null}

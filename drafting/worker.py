@@ -15,8 +15,9 @@ reached" (PW19). The step's work (drafting/qualify.py, drafting/write.py) asks t
 meter that adds each call's cost (drafting/costs.py) to the step and stops the step once spending
 crosses the cap. Before each call, and every 30 seconds during one, the worker checks that the
 pursuit is still being worked and stops the step when the owner closed it. The work is saved ready,
-or failed with the reason. Every call gets Velocity's facts and then the call's own files, read from
-the draft's 00_solicitation folder as the step starts (drafting/solicitation.py).
+or failed with the reason. As a step starts, the worker fetches the call's attachments its portal gives
+without a login into the draft's 00_solicitation folder (drafting/attachments.py) and reads every file
+there (drafting/solicitation.py); each call gets Velocity's facts and then those files, whole.
 
 Before it takes a step, the worker approves each one that waits where its
 draft's mode, Semi-Auto or Auto, does not stop (PRO-969): as the owner's click would, with the Writer's
@@ -47,7 +48,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from drafting import costs, dates, inputs, llm, qualify, review_report, scan, slop_gate, solicitation, word, write
+from drafting import attachments, costs, dates, inputs, llm, qualify, review_report, scan, slop_gate, solicitation, word, write
 from drafting import drive as gdrive
 from drafting.pipeline import PHASE_TIMEOUT_S
 from drafting.prompts import Prompt
@@ -301,8 +302,9 @@ def _started_on(pursuit: Mapping[str, Any]) -> str:
 
 def _folder(found: gdrive.Drive, pursuit: Mapping[str, Any]) -> str:
     """The pursuit's folder in the Proposal Library, made the first time one of its steps runs."""
-    if pursuit.get("drive_folder_id"):
-        return str(pursuit["drive_folder_id"])
+    made_before = pursuit.get("drive_folder_id") or (lq.get_pursuit(pursuit["id"]) or {}).get("drive_folder_id")   # by this step, maybe
+    if made_before:
+        return str(made_before)
     call = lq.get_call(pursuit["call_id"]) or {}
     name = gdrive.folder_name(_started_on(pursuit), str(call.get("portal") or "other"), call.get("title"))
     made = gdrive.pursuit_folder(found, str(gdrive.library_id()), name, lq.drive_folder_ids())
@@ -333,13 +335,27 @@ def _to_drive(files: list[dict[str, Any]], pursuit: Mapping[str, Any]) -> list[d
         return files
 
 
-def _call_files(pursuit: Mapping[str, Any], transcribe: solicitation.Transcribe) -> solicitation.CallFiles:
-    """The call's own files, from the draft's 00_solicitation folder (PRO-959). Without Drive, or before the draft has a
-    folder, they are the ones last read, if any."""
+def _call_files(pursuit: Mapping[str, Any], call: dict[str, Any], transcribe: solicitation.Transcribe,
+                begin: Callable[[str], None]) -> solicitation.CallFiles:
+    """The call's own files: the ones its portal gives without a login, fetched into the draft's 00_solicitation folder
+    (PRO-958), then every file there, read (PRO-959). Without Drive they are the ones last read, if any."""
     work, found = WORK_ROOT / f"pursuit-{pursuit['id']}", _drive()
-    if found is None or not pursuit.get("drive_folder_id"):
+    if found is None:
         return solicitation.saved(work)
-    return solicitation.read(found, str(pursuit["drive_folder_id"]), work, transcribe)
+    try:
+        folder = _folder(found, pursuit)   # made as the first step starts, so there is a place for them
+    except gdrive.DriveError as exc:
+        log.warning("Drive: %s; pursuit %s goes on with the files as last read", exc, pursuit["id"])
+        return solicitation.saved(work, f"The folder could not be read ({exc}), so these are the files as last read.")
+    if attachments.waiting(call, work):
+        begin(attachments.LABEL)
+    got = attachments.fetch(found, folder, call, work)
+    if got.new:
+        count = f"{len(got.new)} of the call's files" if len(got.new) > 1 else "one of the call's files"
+        lq.add_event(pursuit["id"], lq.WORKER, "drive", f"Fetched {count} into 00_solicitation: {'; '.join(got.new)}"[:OPEN_CHARS])
+    files = solicitation.read(found, folder, work, transcribe, attachments.origins(work))
+    files.to_fetch = got.left
+    return files
 
 
 def look_in_folders(found: gdrive.Drive) -> int:
@@ -529,7 +545,7 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
     try:
         progress.begin(READING)
         record, started = inputs.gather(pursuit["id"]), time.monotonic()
-        record.files = _call_files(pursuit, transcribe)
+        record.files = _call_files(pursuit, record.call, transcribe, begin)
         progress.read_files(record.files, time.monotonic() - started)
         first, files = inputs.facts_block(record), record.files.block()
         notes[:] = record.material
