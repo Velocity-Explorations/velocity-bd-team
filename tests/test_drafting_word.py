@@ -71,6 +71,17 @@ def test_bold_italic_code_and_placeholders_are_runs(tmp_path: Path) -> None:
     assert next(r for r in runs if r.text == "Company:").bold
 
 
+def test_characters_word_cannot_hold_become_spaces(tmp_path: Path) -> None:
+    """One control character anywhere in a document must not cost the step its Word file."""
+    bad = [chr(n) for n in (*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20), 0xD800, 0xDFFF, 0xFFFE, 0xFFFF)]
+    text = "# A" + chr(0) + "B\n\n" + "".join(f"x{c}y " for c in bad) + "\n\n| a" + chr(1) + "b |\n| --- |\n| c |\n"
+    doc = Document(str(word.to_docx(text, tmp_path / "a.docx")))
+    assert [t for _, t in _texts(doc)] == ["A B", " ".join(["x y"] * len(bad))]
+    assert doc.tables[0].rows[0].cells[0].text == "a b"
+    kept = "tab\there, caf\u00e9, \u2610 box, \U0001f680"
+    assert word.clean(kept) == kept
+
+
 def test_rules_are_page_breaks_only_in_drafts(tmp_path: Path) -> None:
     doc = Document(str(word.to_docx(SAMPLE, tmp_path / "outline.docx")))
     assert not any('w:type="page"' in p._p.xml for p in doc.paragraphs)
