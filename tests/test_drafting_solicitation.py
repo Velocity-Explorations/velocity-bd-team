@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -480,7 +481,8 @@ def test_every_call_of_every_step_holds_the_files_whole_and_the_step_lists_them(
     block, = set(model.files)
     assert "=== Topic.txt\nHear every net" in block and "Offers are due 31 Dec at noon Eastern" in block
     step = lq.latest_steps(drafting)["discovery"]
-    assert [p["label"] for p in json.loads(step["phases"])] == ["reading scanned pages", "discovery"]   # and its cost is the step's
+    assert [p["label"] for p in json.loads(step["phases"])] == [   # each copy's cost is the step's
+        "reading scanned pages", "reading the call's files", "discovery"]
     assert [(f["name"], f["how"], f["why"]) for f in _content(drafting, "discovery")["call_files"]["files"]] == [
         ("Instructions.pdf", "scanned PDF, read from its transcript", ""), ("Topic.txt", "text", "")]
     lq.approve_step(step["id"], "David Wood")
@@ -526,3 +528,69 @@ def test_the_files_words_never_count_against_a_draft_in_the_slop_check(drafting:
     lq.queue_job("slop_scan", drafting, None, "David Wood")
     assert worker.work_once(generate=Reading()) is True
     assert "[Topic.txt]\nA robust and seamless capability" in exempt[0] and "The Army seeks edge AI." in exempt[0]
+
+
+# ------------------------------------------------------------------------------ what the page knows of them, and when
+
+def test_the_list_is_saved_as_soon_as_the_files_are_read_not_when_the_step_ends(drafting: int, folder: Folder) -> None:
+    """David, 10 Dec 2026, half an hour into a round of Reviews that had read four files: "why does this section say none of
+    the files have been read yet?" """
+    folder.put("Topic.txt", TXT, "Hear every net")
+    seen: list[Any] = []
+
+    class Looking(Reading):
+        def __call__(self, prompt: str, system: str = "", **kwargs: Any) -> str:
+            row = lq.latest_steps(drafting)["discovery"]
+            seen.append((row["state"], row["content"], json.loads(row["phases"] or "[]")))
+            return super().__call__(prompt, system, **kwargs)
+
+    assert worker.work_once(generate=Looking()) is True
+    state, content, phases = seen[0]
+    assert (state, content) == ("working", None)
+    read, = [p for p in phases if p["label"] == "reading the call's files"]
+    assert [(f["name"], f["sent"]) for f in read["call_files"]["files"]] == [("Topic.txt", 14)] and read["cost"] == 0 and read["seconds"] > 0
+
+
+BEFORE_IT_CLOSES = date(2026, 11, 28)   # the idle worker also closes a draft whose call has closed
+
+
+def test_the_idle_worker_lists_what_stands_in_each_drafts_folder(drafting: int, folder: Folder, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A file dropped in between steps shows on the page before the next step reads it; a transcript is part of its scan."""
+    monkeypatch.setattr(worker, "_looked_at", [])
+    monkeypatch.setattr(worker, "_refreshed_at", [])
+    folder.put("Topic.pdf", PDF, b"%PDF")
+    folder.put("Topic (transcribed text).md", MD, "words")
+    inner = folder.drive.add("Amendments", FOLDER, folder.id)
+    folder.drive.add("Amendment 1.txt", TXT, inner["id"])
+
+    def listed() -> list[tuple[str, str]]:
+        return [(i["name"], i["path"]) for i in lq.drive_items() if "/00_solicitation/" in i["path"]]
+
+    worker.housekeeping(0.0, today=BEFORE_IT_CLOSES)
+    home = "02 Submissions/2026-12-01_sam-gov_edge/00_solicitation"
+    assert listed() == [("Amendments/Amendment 1.txt", f"{home}/Amendments/Amendment 1.txt"), ("Topic.pdf", f"{home}/Topic.pdf")]
+    since = {i["indexed_at"] for i in lq.drive_items() if "/00_solicitation/" in i["path"]}
+    worker.housekeeping(worker.REFRESH_S + 1.0, today=BEFORE_IT_CLOSES)   # the library's own refresh leaves them, and nothing changed
+    assert len(listed()) == 2 and {i["indexed_at"] for i in lq.drive_items() if "/00_solicitation/" in i["path"]} == since
+    folder.put("Forms.zip", "application/zip", b"PK")
+    worker.housekeeping(worker.REFRESH_S + 2.0, today=BEFORE_IT_CLOSES)
+    assert len(listed()) == 2   # it looks every two minutes
+    worker.housekeeping(worker.REFRESH_S + worker.LOOK_S + 2.0, today=BEFORE_IT_CLOSES)
+    assert [name for name, _ in listed()] == ["Amendments/Amendment 1.txt", "Forms.zip", "Topic.pdf"]
+    for item in folder.drive.children(folder.id):
+        item["trashed"] = True
+    worker.housekeeping(worker.REFRESH_S + 2 * worker.LOOK_S + 3.0, today=BEFORE_IT_CLOSES)
+    assert listed() == []
+
+
+def test_one_drafts_files_never_touch_anothers_nor_the_past_work(ledger_db: str) -> None:
+    def item(item_id: str, path: str, modified: str = "1") -> dict[str, Any]:
+        return {"id": item_id, "name": path.rsplit("/", 1)[-1], "path": path, "modified_at": modified, "indexed_at": "2026-12-10T00:00:00+00:00"}
+
+    lq.save_drive_items([item("s1", "02 Submissions/2026-01-01_x_a")])
+    assert lq.save_call_files("02 Submissions/2026-12-01_x_a", [item("a1", "02 Submissions/2026-12-01_x_a/00_solicitation/BAA.pdf")]) is True
+    assert lq.save_call_files("02 Submissions/2026-12-01_x_a-2", [item("b1", "02 Submissions/2026-12-01_x_a-2/00_solicitation/BAA.pdf")]) is True
+    assert lq.save_call_files("02 Submissions/2026-12-01_x_a", [item("a1", "02 Submissions/2026-12-01_x_a/00_solicitation/BAA.pdf")]) is False
+    assert lq.save_call_files("02 Submissions/2026-12-01_x_a", [item("a1", "02 Submissions/2026-12-01_x_a/00_solicitation/BAA.pdf", "2")]) is True
+    lq.save_drive_items([item("s2", "02 Submissions/2026-02-02_x_b")])
+    assert {i["id"] for i in lq.drive_items()} == {"s2", "a1", "b1"}

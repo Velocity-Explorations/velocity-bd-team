@@ -1772,16 +1772,45 @@ def pursuit_folder_names() -> set[str]:
     return {r["drive_folder_name"].rsplit("/", 1)[-1] for r in found if r["drive_folder_name"]}
 
 
+_IN_A_DRAFTS_FOLDER = "%/00_solicitation/%"   # a parameter, never in the SQL, where psycopg would read it as its own
+
+
+def _add_drive_items(conn: Any, items: Sequence[Mapping[str, Any]]) -> None:
+    for item in items:
+        q(conn, "INSERT INTO drive_items (id, name, mime, path, parent_id, web_link, modified_at, indexed_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          (item["id"], item["name"], item.get("mime"), item.get("path"), item.get("parent_id"), item.get("web_link"),
+           item.get("modified_at"), item["indexed_at"]))
+
+
 def save_drive_items(items: Sequence[Mapping[str, Any]]) -> int:
-    """The index of the Proposal Library for Builds on, replaced whole so it mirrors the library."""
+    """The index of the Proposal Library for Builds on, replaced whole so it mirrors the library. The files in the working
+    drafts' 00_solicitation folders stay: the worker lists those apart (save_call_files)."""
     with tx() as conn:
-        q(conn, "DELETE FROM drive_items")
-        for item in items:
-            q(conn, "INSERT INTO drive_items (id, name, mime, path, parent_id, web_link, modified_at, indexed_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-              (item["id"], item["name"], item.get("mime"), item.get("path"), item.get("parent_id"), item.get("web_link"),
-               item.get("modified_at"), item["indexed_at"]))
+        q(conn, "DELETE FROM drive_items WHERE path IS NULL OR path NOT LIKE ?", (_IN_A_DRAFTS_FOLDER,))
+        _add_drive_items(conn, items)
     return len(items)
+
+
+def save_call_files(folder: str, items: Sequence[Mapping[str, Any]]) -> bool:
+    """What stands in one draft's 00_solicitation (PRO-959), replaced whole; `folder` is the draft's, "02 Submissions/<name>".
+    Written only when something came, went or changed, so indexed_at says since when. Whether it was."""
+    with tx() as conn:
+        held = [r for r in rows(q(conn, "SELECT id, name, modified_at, path FROM drive_items WHERE path LIKE ?", (_IN_A_DRAFTS_FOLDER,)))
+                if r["path"].startswith(f"{folder}/00_solicitation/")]
+        if {(r["id"], r["name"], r["modified_at"]) for r in held} == {(i["id"], i["name"], i.get("modified_at")) for i in items}:
+            return False
+        for item_id in {r["id"] for r in held} | {i["id"] for i in items}:
+            q(conn, "DELETE FROM drive_items WHERE id = ?", (item_id,))
+        _add_drive_items(conn, items)
+    return True
+
+
+def working_folders() -> list[dict[str, Any]]:
+    """Each draft being worked that has a Drive folder: its id, and the folder's id and name."""
+    with tx() as conn:
+        return rows(q(conn, "SELECT id, drive_folder_id, drive_folder_name FROM pursuits WHERE state = 'working' "
+                            "AND drive_folder_id IS NOT NULL AND drive_folder_name IS NOT NULL ORDER BY id"))
 
 
 def drive_items() -> list[dict[str, Any]]:

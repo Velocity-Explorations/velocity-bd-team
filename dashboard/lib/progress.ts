@@ -186,7 +186,20 @@ export function liveStepOf(steps: LiveStep[]): LiveStep | null {
   return live.length ? live.reduce((a, b) => (b.id > a.id ? b : a)) : null;
 }
 
-/** The steps' states as one string: when it changes, the page is reloaded to show what landed. */
-export function stateSignature(steps: { id: number; state: string }[]): string {
-  return steps.map((s) => `${s.id}:${s.state}`).join(",");
+/** A step's finished phases as the live view is sent them every few seconds: the list of the call's files that one of them
+ *  carries (PRO-959) is cut to a mark that it is there. */
+export function livePhases(phases: string | null | undefined): string | null {
+  if (!phases?.includes('"call_files"')) return phases ?? null;
+  try {
+    const found: unknown = JSON.parse(phases);
+    return JSON.stringify((Array.isArray(found) ? found : []).map((p) => (p && typeof p === "object" && "call_files" in p ? { ...p, call_files: true } : p)));
+  } catch {
+    return null;
+  }
+}
+
+/** The steps' states, and whether each has read the call's files, as one string: when it changes, the page is reloaded to show
+ *  what landed. */
+export function stateSignature(steps: { id: number; state: string; phases?: string | null }[]): string {
+  return steps.map((s) => `${s.id}:${s.state}${s.phases?.includes('"call_files"') ? "+files" : ""}`).join(",");
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type CallFile, callFiles, fileLine, newSinceRequirements, sizeWords, wasRead } from "./callfiles.ts";
+import { type CallFile, callFiles, fileLine, fileRows, filesCount, type FolderFile, newSinceRequirements, sizeWords, wasRead } from "./callfiles.ts";
 
 const file = (over: Partial<CallFile>): CallFile => ({
   id: "d1", name: "BAA.pdf", link: "https://drive.example/d1", size: 805_447, how: "PDF, 50 pages", why: "", transcript: "", characters: 1_000, sent: 1_000, ...over,
@@ -36,13 +36,50 @@ test("sizes in words", () => {
   assert.deepEqual([0, 24, 17_569, 999_600, 1_000_000, 60_000_000].map(sizeWords), ["", "1 KB", "18 KB", "1.0 MB", "1.0 MB", "60.0 MB"]);
 });
 
+test("a running step's list comes with its phases, before the step has saved anything (David, 10 Dec 2026)", () => {
+  const list = { folder: "https://drive.example/f", note: "", files: [file({ name: "Topic.txt" })] };
+  const phases = JSON.stringify([{ label: "reading scanned pages", seconds: 27, cost: 0.09 }, { label: "reading the call's files", seconds: 4, cost: 0, call_files: list }]);
+  const running = { id: 9, step: "reviews", content: null, phases, started_at: "2026-12-10T18:00:15Z" };
+  assert.deepEqual(callFiles([step(1, "discovery", null), running])?.files.map((f) => f.name), ["Topic.txt"]);
+  assert.equal(callFiles([{ ...running, phases: JSON.stringify([{ label: "x", seconds: 1 }, null]) }]), null);   // it has not read them yet
+});
+
+const inFolder = (id: string, over: Partial<FolderFile> = {}): FolderFile => ({
+  id, name: `${id}.pdf`, web_link: `https://drive.example/${id}`, modified_at: "2026-12-09T21:00:00.000Z", indexed_at: "2026-12-10T15:00:00.000000+00:00", ...over,
+});
+
+test("a draft whose folder nobody has read yet lists what stands in it for the next step", () => {
+  const rows = fileRows(null, [inFolder("d1"), inFolder("d2")]);
+  assert.deepEqual(rows.map((r) => [r.name, r.link, r.line, r.state]), [
+    ["d1.pdf", "https://drive.example/d1", "In the folder. The next step reads it.", "next"],
+    ["d2.pdf", "https://drive.example/d2", "In the folder. The next step reads it.", "next"]]);
+  assert.equal(filesCount(rows), "2 files, none read yet");
+  assert.equal(filesCount(rows.slice(1)), "1 file, none read yet");
+  assert.equal(filesCount([]), "no files yet");
+});
+
+test("once the worker has looked since the last step, a new, a changed and a removed file show as they are", () => {
+  const read = callFiles([step(2, "summary", [{ id: "d1", name: "d1.pdf" }, { id: "d2", name: "d2.pdf" }, { id: "gone", name: "gone.pdf" }, { id: "z", name: "z.zip", sent: 0, why: "a zip file" }])])!;
+  const look = [inFolder("d1"), inFolder("d2", { modified_at: "2026-12-10T14:00:00.000Z" }), inFolder("new"), inFolder("z", { name: "z.zip" })];
+  const rows = fileRows(read, look);
+  assert.deepEqual(rows.map((r) => [r.name, r.state, r.line]), [
+    ["d1.pdf", "read", "PDF, 50 pages, 805 KB."], ["d2.pdf", "next", "Changed since it was read. The next step reads it again."],
+    ["new.pdf", "next", "In the folder. The next step reads it."], ["z.zip", "left", "Not read: a zip file."]]);
+  assert.equal(filesCount(rows), "1 of 4 read");
+  const earlier = look.map((f) => ({ ...f, indexed_at: "2026-12-10T11:00:00+00:00" }));   // before that step read the folder
+  assert.deepEqual(fileRows(read, earlier).map((r) => r.name), ["d1.pdf", "d2.pdf", "gone.pdf", "z.zip"]);
+  assert.deepEqual(fileRows(read, []).map((r) => r.name), ["d1.pdf", "d2.pdf", "gone.pdf", "z.zip"]);
+  assert.deepEqual(fileRows(null, []), []);
+});
+
 test("the files that came after Requirements and checklist are counted, and nothing before it has run", () => {
   const now = [{ id: "d1" }, { id: "d2" }, { id: "d3", sent: 0, why: "a spreadsheet" }];
   const outline = step(5, "outline", now);
-  const found = callFiles([outline])!;
-  assert.equal(newSinceRequirements([outline], found), 0);
-  assert.equal(newSinceRequirements([step(4, "requirements", null), outline], found), 2);               // written before any step read files
-  assert.equal(newSinceRequirements([step(4, "requirements", [{ id: "d1" }]), outline], found), 1);
-  assert.equal(newSinceRequirements([step(4, "requirements", now), outline], found), 0);
-  assert.equal(newSinceRequirements([step(3, "requirements", null), step(4, "requirements", now), outline], found), 0);   // it ran again with them
+  const rows = fileRows(callFiles([outline]), []);
+  assert.equal(newSinceRequirements([outline], rows), 0);
+  assert.equal(newSinceRequirements([step(4, "requirements", null), outline], rows), 2);               // written before any step read files
+  assert.equal(newSinceRequirements([step(4, "requirements", [{ id: "d1" }]), outline], rows), 1);
+  assert.equal(newSinceRequirements([step(4, "requirements", now), outline], rows), 0);
+  assert.equal(newSinceRequirements([step(3, "requirements", null), step(4, "requirements", now), outline], rows), 0);   // it ran again with them
+  assert.equal(newSinceRequirements([step(4, "requirements", null)], fileRows(null, [inFolder("d1")])), 1);   // waiting in the folder counts too
 });

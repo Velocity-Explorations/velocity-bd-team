@@ -398,6 +398,16 @@ def _listing(found: drive.Drive, folder_id: str) -> list[dict[str, Any]]:
     return sorted(items, key=lambda i: i["name"])
 
 
+def index(found: drive.Drive, folder_id: str, path: str, now: str) -> list[dict[str, Any]]:
+    """What stands in a draft's 00_solicitation now, as rows for drive_items, so its page can list a file before a step reads
+    it. `path` is the draft's folder in the library. A transcript beside its scan is part of the scan's own row."""
+    folder = found.find(folder_id, FOLDER, folder=True)
+    items = _listing(found, folder["id"]) if folder else []
+    beside = {t["id"] for t in _transcripts(items, {}).values()}
+    return [{"id": i["id"], "name": i["name"], "mime": i.get("mimeType"), "path": f"{path}/{FOLDER}/{i['name']}", "parent_id": folder["id"],
+             "web_link": i.get("webViewLink"), "modified_at": i.get("modifiedTime"), "indexed_at": now} for i in items if i["id"] not in beside]
+
+
 def _stem(name: str) -> str:
     """A file's name without its extension."""
     return name[:-len(PurePosixPath(name).suffix)] if PurePosixPath(name).suffix else name

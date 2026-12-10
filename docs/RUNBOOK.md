@@ -478,8 +478,9 @@ before Requirements and checklist, or send the draft back to that step.
   Navy SBIR's topic, instructions and BAA are 161,000 tokens, $1.29 to write and $0.03 a call to read; a short open
   topic is 22,000, $0.17 to write. A draft that waits for approvals writes them about seven times, one in Auto fewer.
 
-Each file's text is kept in the draft's `source/` folder on the scan PC, by its Drive id, and is read again only when the
-file changes. When Drive cannot be read, the step goes on with the files as last read and the page says so.
+While idle, the worker looks in each working draft's `00_solicitation` every two minutes, so the page lists a file you put
+there, marked as the next step's to read. Each file's text is kept in the draft's `source/` folder on the scan PC, by its
+Drive id, and is read again only when the file changes. When Drive cannot be read, the step goes on with the files as last read and the page says so.
 
 ## Past bids in drafts
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   compactLine,
   duration,
+  livePhases,
   liveStepOf,
   nothingSent,
   phaseList,
@@ -11,6 +12,7 @@ import {
   placeInLine,
   queuedLine,
   startsIn,
+  stateSignature,
   stepProgress,
   typicalTimes,
   workingLine,
@@ -117,4 +119,18 @@ test("What Claude is doing lists the finished phases with their times, the curre
     { done: [], current: null, more: 0 });
   assert.deepEqual(phaseList(live({ phases: null, phase_index: 4 }), { steps: {}, phases: {} }),
     { done: [], current: { label: "Building outline", usual: null }, more: 0 });
+});
+
+test("the live view is sent that a step has read the call's files, not the list, and reloads the page when it has (PRO-959)", () => {
+  const before = JSON.stringify([{ label: "reading scanned pages", seconds: 27, cost: 0.09 }]);
+  const after = JSON.stringify([{ label: "reading scanned pages", seconds: 27, cost: 0.09 },
+    { label: "reading the call's files", seconds: 4, cost: 0, call_files: { folder: "f", files: [{ name: "BAA.pdf" }] } }]);
+  assert.equal(livePhases(before), before);
+  assert.equal(livePhases(null), null);
+  const sent = livePhases(after);
+  assert.deepEqual(JSON.parse(sent ?? ""), [{ label: "reading scanned pages", seconds: 27, cost: 0.09 }, { label: "reading the call's files", seconds: 4, cost: 0, call_files: true }]);
+  assert.deepEqual(phaseList(live({ phases: sent }), typicalTimes([])).done.map((d) => d.label), ["Reading scanned pages", "Reading the call's files"]);
+  const states = (phases: string | null) => stateSignature([{ id: 1, state: "approved" }, { id: 2, state: "working", phases }]);
+  assert.equal(states(before), "1:approved,2:working");
+  assert.equal(states(sent), "1:approved,2:working+files");
 });

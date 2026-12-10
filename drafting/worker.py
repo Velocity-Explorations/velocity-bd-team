@@ -53,6 +53,7 @@ from drafting.pipeline import PHASE_TIMEOUT_S
 from drafting.prompts import Prompt
 from drafting.steps import ROUND_STEPS, StepContext, StepResult, fix_dashes, gate_findings, latest_draft
 from ledger import queries as lq
+from ledger.db import now_iso
 from ledger.db import release as release_connection
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -68,7 +69,9 @@ DIRECTION_CHARS = 2000   # what the workspace's direction box holds
 OPEN_CHARS = 1500        # what the history keeps of a color team's open findings
 MAX_ROUNDS = 3           # how often the worker sends a step back for what its color team found (PRO-973, David, 10 Dec 2026)
 REFRESH_S = 15 * 60   # how often the idle worker refreshes the Proposal Library's index
+LOOK_S = 2 * 60       # and how often it looks for files people put in the drafts' 00_solicitation folders
 _refreshed_at: list[float] = []
+_looked_at: list[float] = []
 
 log = logging.getLogger("drafting.worker")
 
@@ -187,7 +190,7 @@ class Watcher(threading.Thread):
 # that makes more grows its count, and the First draft says how many writers it has (StepContext.phases).
 CALLS = {"discovery": 1, "summary": 1, "alignment": 2, "requirements": 2, "go_no_go": 1, "outline": 2, "draft": 2,
          "compliance": 2, "reviews": 4, "final": 7, "submit": 1}
-READING, SAVING = "Reading the record", "Saving to Drive"
+READING, SAVING, FILES_READ = "Reading the record", "Saving to Drive", "reading the call's files"
 
 
 class Progress:
@@ -226,13 +229,23 @@ class Progress:
         if self.index:
             self._write()
 
-    def spend(self, usage: llm.Usage, cost: float) -> None:
-        self.spent += cost
-        self.finished.append({"label": usage.phase_label, "seconds": round(usage.seconds, 1), "cost": round(cost, 4)})
+    def _finish(self, phase: dict[str, Any]) -> None:
+        self.finished.append(phase)
         try:
             lq.step_spent(self.step_id, self.spent, self.finished)
         except Exception as exc:   # noqa: BLE001
             log.warning("Could not record step %s's spend: %s", self.step_id, type(exc).__name__)
+
+    def spend(self, usage: llm.Usage, cost: float) -> None:
+        self.spent += cost
+        self._finish({"label": usage.phase_label, "seconds": round(usage.seconds, 1), "cost": round(cost, 4)})
+
+    def read_files(self, files: solicitation.CallFiles, seconds: float) -> None:
+        """The call's files as this step found them, kept with its phases at once, so the page lists them while the step runs
+        rather than half an hour later (PRO-959). Copying scans has a phase of its own, so its time is left out."""
+        if files.folder:
+            copying = sum(p["seconds"] for p in self.finished)
+            self._finish({"label": FILES_READ, "seconds": round(max(seconds - copying, 0.1), 1), "cost": 0.0, "call_files": files.listed()})
 
 
 def _previous(step: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -329,6 +342,18 @@ def _call_files(pursuit: Mapping[str, Any], transcribe: solicitation.Transcribe)
     return solicitation.read(found, str(pursuit["drive_folder_id"]), work, transcribe)
 
 
+def look_in_folders(found: gdrive.Drive) -> int:
+    """What stands in each working draft's 00_solicitation now, so its page lists a file people put there before the next step
+    reads it (PRO-959). How many drafts' lists changed."""
+    changed = 0
+    for draft in lq.working_folders():
+        try:
+            changed += lq.save_call_files(draft["drive_folder_name"], solicitation.index(found, draft["drive_folder_id"], draft["drive_folder_name"], now_iso()))
+        except gdrive.DriveError as exc:
+            log.warning("Could not look in pursuit %s's folder: %s", draft["id"], exc)
+    return changed
+
+
 def refresh_library() -> int | None:
     """The Proposal Library's index for Builds on (drive_items); None without Drive."""
     found = _drive()
@@ -417,9 +442,9 @@ def _closed_because(draft: Mapping[str, Any], today: date) -> str | None:
 
 
 def housekeeping(now: float | None = None, today: date | None = None) -> dict[str, Any]:
-    """While idle: drafts whose call has closed closed (PRO-924), the library's index every 15 minutes, each no-go
-    pursuit's folder moved to 02 Submissions/_no-go/, and each submitted proposal and recorded result filed in the
-    Proposal Library. Closing needs no Drive, so it runs first."""
+    """While idle: drafts whose call has closed closed (PRO-924), the library's index every 15 minutes, a look in the working
+    drafts' 00_solicitation folders every two (PRO-959), each no-go pursuit's folder moved to 02 Submissions/_no-go/, and
+    each submitted proposal and recorded result filed in the Proposal Library. Closing needs no Drive, so it runs first."""
     closed = close_drafts_of_closed_calls(today)
     found = _drive()
     if found is None:
@@ -433,6 +458,9 @@ def housekeeping(now: float | None = None, today: date | None = None) -> dict[st
             refreshed = True
         except gdrive.DriveError as exc:
             log.warning("Could not refresh the library's index: %s", exc)
+    if not _looked_at or now < _looked_at[-1] or now - _looked_at[-1] >= LOOK_S:
+        _looked_at[:] = [now]
+        look_in_folders(found)
     moved = 0
     for pursuit in lq.pursuits_to_tidy():
         try:
@@ -500,8 +528,9 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
     watcher.start()
     try:
         progress.begin(READING)
-        record = inputs.gather(pursuit["id"])
+        record, started = inputs.gather(pursuit["id"]), time.monotonic()
         record.files = _call_files(pursuit, transcribe)
+        progress.read_files(record.files, time.monotonic() - started)
         first, files = inputs.facts_block(record), record.files.block()
         notes[:] = record.material
         ctx = StepContext(pursuit=pursuit, step=step, record=record,
