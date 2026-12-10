@@ -57,7 +57,7 @@ export const STEPS: { name: string; label: string; number: number | null; stage:
   { name: "compliance", label: "Compliance check", number: 7, stage: "draft",
     purpose: "A mechanical check of the draft against the call's own words: keywords, functions, thresholds, phase scope and references." },
   { name: "reviews", label: "Reviews", number: 8, stage: "review",
-    purpose: "The AI slop check runs on every new draft on its own. Then three reviewers read the draft in turn and suggest changes; you accept, reject or edit each, and Final checks puts the ones you keep into Draft v3. What the Red and the Gold team find goes back to the Writer when you ask for changes, and by itself in Auto, up to three times." },
+    purpose: "The AI slop check runs on every new draft on its own. Then three reviewers read the draft in turn and suggest changes; you accept, reject or edit each, and Final checks puts the ones you keep into the next draft. What the Red and the Gold team find goes back to the Writer when you ask for changes, and by itself in Auto, up to three times." },
   { name: "final", label: "Final checks", number: 9, stage: "finalize",
     purpose: "The last checks before submitting: formatting, placeholders, the AI slop check and the checklist." },
   { name: "submit", label: "Submission packet", number: null, stage: "submit",
@@ -86,6 +86,36 @@ export function latestSteps(rows: StepRow[]): Map<string, StepRow> {
     if (!seen || r.id > seen.id) latest.set(r.step, r);
   }
   return latest;
+}
+
+function order(step: string): number {
+  return STEPS.findIndex((s) => s.name === step);
+}
+
+/** Whether a step lies after the draft's current one. A draft sent back (PRO-976) has steps ahead of it that ran before and
+ *  run again. */
+export function isAhead(step: string, current: string): boolean {
+  return order(step) > order(current);
+}
+
+/** The newest attempt at each step the draft stands at or has passed. After a draft goes back, its later steps stay
+ *  readable, but the progress counts them as still to come. */
+export function reachedSteps(latest: Map<string, StepRow>, current: string): Map<string, StepRow> {
+  return new Map([...latest].filter(([step]) => !isAhead(step, current)));
+}
+
+/** The steps a draft can be sent back to (PRO-976): those it has passed, while a step waits. Empty while the worker has one,
+ *  and once the draft is no longer worked. */
+export function sendBackSteps(latest: Map<string, StepRow>, pursuit: { state: string; current_step: string }): (typeof STEPS)[number][] {
+  const waiting = latest.get(pursuit.current_step);
+  if (pursuit.state !== "working" || !waiting || waiting.decision !== null || !["ready", "failed", "blocked"].includes(waiting.state)) return [];
+  return STEPS.slice(0, order(pursuit.current_step)).filter((s) => latest.get(s.name)?.state === "approved");
+}
+
+/** What runs again when a draft goes back to a step: the steps from there on that it has reached, and what they cost last. */
+export function runsAgain(latest: Map<string, StepRow>, step: string): { labels: string[]; cost: number } {
+  const again = STEPS.slice(order(step)).filter((s) => latest.has(s.name));
+  return { labels: again.map((s) => s.label), cost: again.reduce((sum, s) => sum + Number(latest.get(s.name)?.cost_usd ?? 0), 0) };
 }
 
 /** Who is reading the page: the owner decides; anyone else reads whom the step waits on (PW17, WV19). */

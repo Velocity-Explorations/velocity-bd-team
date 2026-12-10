@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +73,11 @@ def keep(ctx: steps.StepContext, step: str, content: dict[str, Any], attempt: in
     with tx() as conn:
         q(conn, "INSERT INTO pursuit_steps (pursuit_id, step, attempt, state, requested_by, content, queued_at, updated_at) "
                 "VALUES (?, ?, ?, 'approved', 'David Wood', ?, ?, ?)", (ctx.pursuit["id"], step, attempt, json.dumps(content), now, now))
+
+
+def on(ctx: steps.StepContext, step: str) -> steps.StepContext:
+    """The same draft at its next step, run for the first time: no note, and no attempt before it."""
+    return replace(ctx, step={**ctx.step, "step": step, "request_note": None}, previous=None)
 
 
 def text_of(ctx: steps.StepContext, name: str) -> str:
@@ -320,7 +326,7 @@ def test_a_section_the_owner_asks_to_take_out_stays_out(ledger_db: str, tmp_path
     assert "## 2. Team" not in text_of(ctx, "draft_v2.1.md")
     assert f"WHAT WAS ASKED FOR WHEN IT CAME BACK\n{note}" in model.prompt(FIXING).user
     assert note in model.prompt("review 1 of 2: External evaluator").user
-    write.final(ctx)
+    write.final(on(ctx, "final"))
     assert "## 2. Team" not in text_of(ctx, "draft_v3.md") and "The schedule is in Table 1." in text_of(ctx, "draft_v3.md")
 
 
@@ -338,7 +344,7 @@ def test_fixes_that_run_over_the_page_limit_are_cut_to_it(ledger_db: str, tmp_pa
 def test_final_checks_take_the_last_rounds_draft_and_its_changes(ledger_db: str, tmp_path: Path) -> None:
     ctx = came_back(tmp_path, Answers(**{"formatting document": lambda p: p.user.split("DOCUMENT TO FORMAT:\n", 1)[1]}),
                     {"draft_v2.1.md": FIXED.replace("Claim 1.", "Claim 1. The round's own words.")}, look={**LOOK, "draft": "draft_v2.1.md"})
-    result = write.final(ctx)
+    result = write.final(on(ctx, "final"))
     v3 = text_of(ctx, "draft_v3.md")
     assert "The round's own words." in v3 and "Claim 1, with evidence." in v3
     assert result.content["changes_applied"] == 2

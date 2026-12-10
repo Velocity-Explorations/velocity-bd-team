@@ -9,7 +9,7 @@ import type { CallTag, EvidenceCall, JudgeRow, RatingRow, TagRow as FitTagRow } 
 import { buildFitRows } from "./fitratings";
 import type { JudgeFilter, Judgment } from "./judges";
 import type { RankingRow } from "./ranking";
-import { BLOCKER_MAX, isStage, nextStage, stageLabel } from "./stages";
+import { BLOCKER_MAX, isStage, nextStage, REVIEW_STAGES, stageBefore, stageLabel } from "./stages";
 import type { TagOption, TagRow } from "./tags";
 import { isoNow } from "./format";
 import type { RequestChoice } from "./requests";
@@ -36,6 +36,7 @@ import { cacheMs, forget, remember } from "./remember";
 import {
   changeCounts,
   decidedLine,
+  isAhead,
   NO_GO_STEPS,
   openChangesReason,
   parseJson,
@@ -1989,6 +1990,42 @@ export async function askChanges(input: { stepId: number; by: string; expected: 
   });
 }
 
+/**
+ * Send a draft back to a step it has passed (PRO-976), as ledger/queries.py's send_back writes it: the attempt that waits
+ * is closed as sent back, the step is queued again with the note, and the review stage returns to the last gate before
+ * it. Guarded by the attempt the page showed waiting; refused while the worker has a step.
+ */
+export async function sendBack(input: { pursuitId: number; step: string; by: string; note: string; waitingId: number }): Promise<WorkspaceResult> {
+  const note = input.note.trim();
+  const to = stepInfo(input.step);
+  if (!to || to.name === "submit") return { ok: false, reason: "Choose the step the draft goes back to." };
+  if (!note) return { ok: false, reason: "Say why it goes back: the note goes to the Writer with the step." };
+  return editPursuit(input.pursuitId, async (tx, pursuit, now) => {
+    if (!isAhead(pursuit.current_step, to.name)) return { ok: false, reason: `The draft has not passed ${to.label}.` };
+    const [passed] = await tx<{ id: number }[]>`
+      SELECT id FROM pursuit_steps WHERE pursuit_id = ${pursuit.id} AND step = ${to.name} AND state = 'approved' LIMIT 1`;
+    if (!passed) return { ok: false, reason: `The draft has not passed ${to.label}.` };
+    const [waiting] = await tx<StepRow[]>`
+      SELECT * FROM pursuit_steps WHERE pursuit_id = ${pursuit.id} AND step = ${pursuit.current_step} ORDER BY id DESC LIMIT 1 FOR UPDATE`;
+    if (!waiting || waiting.id !== input.waitingId) return { ok: false, reason: "The draft has moved since the page loaded. Nothing saved; reload to see it." };
+    const closed = await tx`
+      UPDATE pursuit_steps SET state = CASE WHEN state = 'ready' THEN 'changes_asked' ELSE state END, decision = 'sent_back',
+             decided_by = ${input.by}, decided_at = ${now}, decision_note = ${note}, updated_at = ${now}
+      WHERE id = ${waiting.id} AND state IN ('ready', 'failed', 'blocked') AND decision IS NULL
+      RETURNING id`;
+    if (closed.length !== 1) return { ok: false, reason: staleReason(waiting) };
+    const redo = await queueStep(tx, pursuit.id, to.name, input.by, note, now);
+    await addEvent(tx, pursuit.id, input.by, "sent_back", `Sent back to ${to.label}: ${note}`, redo, now);
+    const stage = stageBefore(to.name, STEPS.map((s) => s.name));
+    const was = pursuit.review_stage ?? null;
+    if (isStage(was) && (stage === null || REVIEW_STAGES.indexOf(was) > REVIEW_STAGES.indexOf(stage))) {
+      await tx`UPDATE pursuits SET review_stage = ${stage}, updated_at = ${now} WHERE id = ${pursuit.id}`;
+      await addEvent(tx, pursuit.id, input.by, "stage", stage ? `Review stage: ${stageLabel(stage)}` : "Review stage cleared", null, now);
+    }
+    return { ok: true, notice: `Sent back to ${to.label}. It is queued for the worker.` };
+  });
+}
+
 async function retryIn(tx: Tx, r: StepRow, by: string, now: string): Promise<boolean> {
   const done = await tx`
     UPDATE pursuit_steps SET decision = 'retried', decided_by = ${by}, decided_at = ${now}, updated_at = ${now}
@@ -2258,7 +2295,7 @@ const CHANGE_STALE = "That change was decided already, or the reviews have moved
 
 /**
  * Accept, reject or edit one reviewer's change (PW12), guarded on it still being proposed, its Reviews attempt
- * still ready and the pursuit still worked. Final checks puts the accepted and edited changes into Draft v3.
+ * still ready and the pursuit still worked. Final checks puts the accepted and edited changes into the next numbered draft.
  */
 export async function decideChange(input: {
   pursuitId: number;

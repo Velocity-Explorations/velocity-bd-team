@@ -159,6 +159,11 @@ def seed() -> dict[str, int]:
     _through(found["gates"], "outline")
     _saved(found["gates"], "outline")
     lq.set_review_stage(found["gates"], "pink", "worker")
+    for key in ("back", "back-submit"):   # PRO-976: at its submission packet, to be sent back
+        found[key] = _pursuit(f"ws-{key}", f"Workspace {key}")
+        _through(found[key], "submit")
+        _saved(found[key], "submit")
+        lq.set_review_stage(found[key], "white_glove", "worker")
     _call("ws-undrafted", "Workspace with no draft")
     for key in ("rev-view", "rev-decide", "rev-stale", "rev-check"):   # before seed_screens, which leaves a step queued
         found[key] = _reviews(key)
@@ -650,6 +655,55 @@ def test_no_row_of_the_step_list_decides_for_anyone(page: Any, site: dict[str, i
     act(page, page.locator(".ws-card").get_by_role("button", name="Approve and continue"))
     assert "Approved. Opportunity summary is queued for the worker." in notice(page)
     assert steps_of(site["row"]) == [("discovery", 1, "approved"), ("summary", 1, "queued")]
+
+
+def test_the_owner_sends_a_draft_back_from_the_card_of_a_step_it_has_passed(page: Any, site: dict[str, int]) -> None:
+    """PRO-976 (David, 10 Dec 2026): the step runs again with the note, then the ones after it; until then they read as from
+    before, and nobody but the owner is offered it."""
+    log_in(page, "Shaun Jones")
+    open_workspace(page, "ws-back", "reviews")
+    assert page.get_by_role("button", name="Send back here").count() == 0
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-back", "reviews")
+    card = page.locator(".ws-card")
+    card.get_by_role("button", name="Send back here").click()
+    form = card.locator("#ws-form-back")
+    assert "Runs again: Reviews, Final checks, Submission packet. They cost $0.15 last time." in form.inner_text()
+    assert "every earlier version is kept" in form.inner_text()
+    form.locator("textarea").fill("Use the benchmark results")
+    act(page, form.get_by_role("button", name="Send it back"))
+    assert "Sent back to Reviews. It is queued for the worker." in notice(page)
+    assert steps_of(site["back"])[-2:] == [("submit", 1, "changes_asked"), ("reviews", 2, "queued")]
+    with ledger():
+        assert lq.get_pursuit(site["back"])["review_stage"] == "pink"
+    words = {name: word_of(step_list_row(page, name)) for name in ("Compliance check", "Reviews", "Final checks", "Submission packet")}
+    assert words == {"Compliance check": "done", "Reviews": "queued", "Final checks": "runs again", "Submission packet": "runs again"}
+    assert "Redone after David Wood asked: Use the benchmark results" in page.locator(".ws-card").inner_text()
+    open_workspace(page, "ws-back", "final")
+    later = page.locator(".ws-card")
+    assert "From before the draft went back to Reviews. This step runs again after it." in later.inner_text()
+    assert later.get_by_role("button", name="Send back here").count() == 0
+    open_workspace(page, "ws-back", "draft")                                    # the worker has Reviews: not now
+    waits = page.locator(".ws-card").get_by_role("button", name="Send back here")
+    assert waits.is_disabled() and "The worker has Reviews." in (waits.get_attribute("title") or "")
+
+
+def test_the_submission_packets_card_sends_the_draft_back_to_the_step_chosen(page: Any, site: dict[str, int]) -> None:
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-back-submit", "submit")
+    card = page.locator(".ws-card")
+    card.get_by_role("button", name="Send back", exact=True).click()
+    form = card.locator("#ws-form-back")
+    assert form.locator("select option").all_inner_texts() == [
+        "Discovery", "Opportunity summary", "Alignment", "Requirements and checklist", "Go or no-go", "Outline", "First draft",
+        "Compliance check", "Reviews", "Final checks"]
+    assert form.locator("select").input_value() == "reviews"
+    form.locator("select").select_option(label="First draft")
+    form.locator("textarea").fill("The module has a new name")
+    act(page, form.get_by_role("button", name="Send it back"))
+    assert "Sent back to First draft. It is queued for the worker." in notice(page)
+    assert (page.locator(".ws-card .ws-step-head h2").text_content() or "").startswith("First draft")
+    assert steps_of(site["back-submit"])[-1] == ("draft", 2, "queued")
 
 
 def test_the_gate_is_decided_from_the_card_with_go(page: Any, site: dict[str, int]) -> None:

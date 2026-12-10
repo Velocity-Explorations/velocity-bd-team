@@ -179,13 +179,23 @@ class Facts:
         if review:
             lines += ["", "## To review before it goes out", *review]
         if unsupported:
-            lines += ["", "## Claims with no fact behind them", "Each should rest on a fact, or be a [NEEDS FACT] placeholder.",
+            lines += ["", NO_FACT, "Each should rest on a fact, or be a [NEEDS FACT] placeholder.",
                       *(f"- {claim}" for claim in unsupported)]
         unknown = [u for u in used if u not in known]
         if unknown:
             lines += ["", "## Ids cited but not in 01 Company Reference", *(f"- {u['id']}: {'; '.join(_claims(u))}" for u in unknown)]
         lines += ["", f"{needs_fact} [NEEDS FACT] placeholder{'' if needs_fact == 1 else 's'} left in the draft."]
         return "\n".join(lines) + "\n"
+
+
+NO_FACT = "## Claims with no fact behind them"
+
+
+def claims_without_a_fact(notes: str) -> list[str]:
+    """The claims a draft's Facts used notes list as resting on no fact, for a check whose step was saved before its content
+    held them (PRO-976)."""
+    section = notes.partition(NO_FACT)[2].split("\n## ", 1)[0]
+    return [line[2:].strip() for line in section.splitlines() if line.startswith("- ")]
 
 
 def _hoverslam(entity: str) -> bool:

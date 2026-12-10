@@ -113,6 +113,13 @@ export function gateSentence(gate: ReviewStage, result: { word: string; unread: 
   return gate === "gold" ? `The ${name} recommends ${result.word}.` : `The ${name} found ${result.word}.`;
 }
 
+/** The review stage a draft returns to when it goes back to a step (PRO-976): the last built gate that runs before it, or
+ *  null before the first; `steps` in their order. ledger/queries.py's send_back does the same. */
+export function stageBefore(step: string, steps: string[]): ReviewStage | null {
+  const at = steps.indexOf(step);
+  return REVIEW_STAGES.filter((key) => GATE_PLACES[key].built && steps.indexOf(GATE_PLACES[key].step ?? "") < at).at(-1) ?? null;
+}
+
 /** The built gates a step runs, in order, each a row after the step in the step list (WV8). */
 export function gateRowsAfter(step: string): ReviewStage[] {
   return REVIEW_STAGES.filter((key) => GATE_PLACES[key].built && GATE_PLACES[key].step === step);

@@ -480,7 +480,7 @@ export function ComplianceView({ step, content }: { step: string; content: Conte
   return (
     <section className="ws-screen" aria-label="Compliance">
       <Rows rows={[
-        ["Corrected", typeof content.corrections === "number" ? `${content.corrections} in Draft v2` : "none reported"],
+        ["Corrected", typeof content.corrections === "number" ? `${content.corrections} in ${typeof content.draft === "string" ? draftLabel(content.draft) : "Draft v2"}` : "none reported"],
         ["To check", typeof content.warnings === "number" ? `${content.warnings} warnings` : "none reported"],
         ...slopRow(step, content),
       ]} />

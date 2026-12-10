@@ -442,6 +442,79 @@ def test_discovery_sets_when_the_result_is_expected(ledger_db: str) -> None:
     assert not lq.set_result_expected(pursuit_id, "2027-04-01", "later")
 
 
+# ------------------------------------------------------------------------------ sending a draft back (PRO-976)
+
+def _to(pursuit_id: int, last: str) -> dict:
+    """Every step before `last` saved and approved by the owner, then `last` saved and waiting."""
+    for step in lq.STEPS[:lq.STEPS.index(last)]:
+        lq.approve_step(_ready(pursuit_id)["id"], "David Wood", decision="go" if step == "go_no_go" else None)
+    return _ready(pursuit_id)
+
+
+def test_the_owner_sends_a_draft_back_to_a_step_it_has_passed(ledger_db: str) -> None:
+    """David, 10 Dec 2026, with a draft at Submit that nothing could take back: "Yes, right after the rounds"."""
+    pursuit_id = _started()
+    waiting = _to(pursuit_id, "submit")
+    lq.set_review_stage(pursuit_id, "white_glove", "worker")
+    redo = lq.send_back(pursuit_id, "reviews", "David Wood", " Use the benchmark results ", waiting_id=waiting["id"])
+    steps = {(s["step"], s["attempt"]): s for s in lq.pursuit_steps(pursuit_id)}
+    again = steps[("reviews", 2)]
+    assert (again["id"], again["state"], again["requested_by"], again["request_note"]) == (redo, "queued", "David Wood", "Use the benchmark results")
+    assert lq.get_pursuit(pursuit_id)["current_step"] == "reviews"
+    closed = steps[("submit", 1)]                                                   # what waited is closed as sent back
+    assert (closed["state"], closed["decision"], closed["decided_by"], closed["decision_note"]) == (
+        "changes_asked", "sent_back", "David Wood", "Use the benchmark results")
+    assert {steps[(s, 1)]["state"] for s in ("reviews", "final")} == {"approved"}    # earlier decisions stay as they were
+    events = lq.pursuit_events(pursuit_id)
+    assert [(e["kind"], e["text"], e["step_id"]) for e in events[-2:]] == [
+        ("sent_back", "Sent back to Reviews: Use the benchmark results", redo), ("stage", "Review stage: Pink team", None)]
+    assert lq.get_pursuit(pursuit_id)["review_stage"] == "pink"                      # the Red, Gold and White glove look again
+    for step in ("reviews", "final"):                                                # and the draft runs forward again
+        lq.approve_step(_ready(pursuit_id)["id"], "David Wood")
+    assert [(s["step"], s["attempt"]) for s in lq.pursuit_steps(pursuit_id)][-3:] == [("reviews", 2), ("final", 2), ("submit", 2)]
+
+
+def test_a_draft_goes_back_from_a_step_that_failed_or_met_the_cap(ledger_db: str) -> None:
+    pursuit_id = _started()
+    _to(pursuit_id, "requirements")
+    lq.approve_step(lq.pursuit_steps(pursuit_id)[-1]["id"], "David Wood")
+    gate = lq.claim_next_step()
+    lq.fail_step(gate["id"], "the model refused")
+    assert lq.send_back(pursuit_id, "alignment", "David Wood", "Another angle")
+    assert (lq.get_step(gate["id"])["state"], lq.get_step(gate["id"])["decision"]) == ("failed", "sent_back")
+    assert lq.retry_step(gate["id"], "David Wood") is None                           # it runs again after Alignment, not by itself
+
+
+def test_a_draft_does_not_go_back_while_the_worker_is_on_it_or_to_a_step_it_has_not_passed(ledger_db: str) -> None:
+    pursuit_id = _started()
+    waiting = _to(pursuit_id, "outline")
+    assert lq.send_back(pursuit_id, "outline", "David Wood", "x") is None             # where it waits: Ask for changes
+    assert lq.send_back(pursuit_id, "reviews", "David Wood", "x") is None             # not passed yet
+    assert lq.send_back(pursuit_id, "alignment", "David Wood", "x", waiting_id=waiting["id"] - 1) is None   # a page out of date
+    for step in ("submit", "lunch"):
+        with pytest.raises(ValueError, match="no step to send a draft back to"):
+            lq.send_back(pursuit_id, step, "David Wood", "x")
+    with pytest.raises(ValueError, match="needs a note"):
+        lq.send_back(pursuit_id, "alignment", "David Wood", "  ")
+    lq.approve_step(waiting["id"], "David Wood")
+    assert lq.send_back(pursuit_id, "alignment", "David Wood", "x") is None           # queued: the worker has it next
+    lq.claim_next_step()
+    assert lq.send_back(pursuit_id, "alignment", "David Wood", "x") is None           # and working
+    lq.close_pursuit(pursuit_id, "David Wood")
+    assert lq.send_back(pursuit_id, "alignment", "David Wood", "x") is None
+    assert [e["kind"] for e in lq.pursuit_events(pursuit_id)].count("sent_back") == 0
+
+
+@pytest.mark.parametrize(("step", "stage"), [("summary", None), ("alignment", None), ("outline", "blue"), ("compliance", "pink"),
+                                             ("reviews", "pink"), ("final", "gold")])
+def test_the_review_stage_goes_back_to_the_last_gate_before_the_step(ledger_db: str, step: str, stage: str | None) -> None:
+    pursuit_id = _started()
+    _to(pursuit_id, "submit")
+    lq.set_review_stage(pursuit_id, "white_glove", "worker")
+    assert lq.send_back(pursuit_id, step, "David Wood", "x")
+    assert lq.get_pursuit(pursuit_id)["review_stage"] == stage
+
+
 def test_requirements_set_target_dates_and_the_checklist(ledger_db: str) -> None:
     pursuit_id = _started()
     assert lq.set_target_dates(pursuit_id, {"submit_by": "2026-11-30", "outline": "2026-11-10"})
