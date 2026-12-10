@@ -32,7 +32,14 @@ RULE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")
 TABLE_DIVIDER = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
 INLINE = re.compile(r"(\*\*.+?\*\*|__.+?__|\*(?!\s).+?\*|`[^`]+`|\[(?:PERSON WRITES|NEEDS [A-Z]+)\b[^\]]*\]|\[[^\]]+\]\([^)\s]+\))")
 PLACEHOLDER = re.compile(r"^\[(?:PERSON WRITES|NEEDS [A-Z]+)\b", re.I)
+# What a Word file cannot hold: control characters but tab and line ends, lone surrogates and U+FFFE/U+FFFF.
+UNWRITABLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 LINK = re.compile(r"^\[([^\]]+)\]\(([^)\s]+)\)$")
+
+
+def clean(text: str) -> str:
+    """Text with a space for each character a Word file cannot hold, so words on either side stay apart."""
+    return UNWRITABLE.sub(" ", text)
 
 
 @dataclass(frozen=True)
@@ -120,7 +127,7 @@ def to_docx(markdown: str, path: Path, fmt: Format = DEFAULT, page_breaks: bool 
     normal.paragraph_format.line_spacing = fmt.spacing
     for level in range(1, 7):
         _font(doc.styles[f"Heading {level}"], fmt)
-    lines = markdown.replace("\r\n", "\n").split("\n")
+    lines = clean(markdown).replace("\r\n", "\n").split("\n")
     i, prose = 0, []
 
     def flush() -> None:

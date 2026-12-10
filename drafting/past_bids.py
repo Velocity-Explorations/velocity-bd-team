@@ -23,6 +23,7 @@ from typing import Any
 from drafting import drive
 from drafting.inputs import CallRecord
 from drafting.steps import fix_dashes
+from drafting.word import clean
 
 LIMIT = 3              # bids read for a call
 FILE_CHARS = 12_000    # of each file
@@ -110,7 +111,8 @@ def _files(found: drive.Drive, folder: dict[str, Any]) -> list[tuple[str, str]]:
             sent = name == "01_submitted"
             if item["mimeType"] == drive.FOLDER_MIME or (sent and (NUMBERS.search(item["name"]) or PAPERWORK.search(item["name"]))):
                 continue
-            text = re.sub(r"\n\s*\n+", "\n\n", _text(found, item)).strip()
+            # pypdf returns NUL for a glyph it cannot map, which a Word file cannot hold
+            text = re.sub(r"\n\s*\n+", "\n\n", clean(_text(found, item))).strip()
             if text:
                 texts.append((f"{name}/{item['name']}", text))
     return texts

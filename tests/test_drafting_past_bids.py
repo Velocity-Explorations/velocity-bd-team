@@ -10,7 +10,7 @@ from typing import Any
 import docx
 import pytest
 
-from drafting import drive, inputs, past_bids, steps, write
+from drafting import drive, inputs, past_bids, steps, word, write
 from ledger import queries as lq
 from tests.test_drafting_drive import DOCX, FOLDER, FakeDrive
 from tests.test_drafting_write import EARLIER, Model, _context
@@ -134,6 +134,15 @@ def test_no_dash_from_a_past_bid_reaches_a_prompt(library: FakeDrive) -> None:
     bid(library, "2026-01-15_dsip_edge-speech", {"white-paper.docx": (DOCX, docx_bytes(f"Echo {chr(0x2014)} offline, pages 3{chr(0x2013)}5"))})
     text = past_bids.read(record(row("2026-01-15_dsip_edge-speech"))).text
     assert steps.count_dashes(text) == 0 and "Echo, offline, pages 3 to 5" in text
+
+
+def test_characters_a_pdf_cannot_map_become_spaces(library: FakeDrive, tmp_path: Path) -> None:
+    """pypdf returns NUL for a glyph it cannot map, and a Word file cannot hold one: the Outline failed on it."""
+    nul = chr(92) + "000"   # a PDF string's octal escape
+    bid(library, "2026-03-01_sam_alpha", {"Technical Volume.pdf": (PDF, tiny_pdf(f"N44{nul}P02 digital twin"))})
+    found = past_bids.read(record(row("2026-03-01_sam_alpha")))
+    assert "N44 P02 digital twin" in found.text and chr(0) not in found.text
+    word.to_docx(found.text, tmp_path / "past_bids.docx")
 
 
 def test_drive_trouble_or_no_drive_leaves_a_note_and_no_bids(library: FakeDrive, monkeypatch: pytest.MonkeyPatch) -> None:
