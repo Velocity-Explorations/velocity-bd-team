@@ -35,7 +35,7 @@ import type { ChecklistRow, EditsRow, EventRow, PursuitRow, WorkspaceCall } from
 import { draftLabel, finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
 import { editsCount, leftInWord, wordEdits, type WordChange } from "@/lib/wordedits";
 import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag, nextStage, nextStageLabel, stageLabel } from "@/lib/stages";
-import { actionsFor, approveLabel, changeCounts, checklistProgress, driveFolderPath, expectedDefault, factsFormat, gateResult, headerChoices, isAhead, latestReport, latestSteps, locked, materialMenu, money, openChangesReason, openChecklistItems, parseJson, reachedSteps, runsAgain, sendBackSteps, shortDay, stageDate, stageFill, stageStates, STAGES, stateTone, stateWord, statusTag, stepInfo, STEPS, stillOpen, teamsLine, type ChangeRow, type GateResult, type StepRow, type Viewer, draftMoves } from "@/lib/workspace";
+import { actionsFor, approveLabel, changeCounts, checklistProgress, cutThemes, driveFolderPath, expectedDefault, factsFormat, gateResult, headerChoices, isAhead, latestReport, latestSteps, locked, materialMenu, money, openChangesReason, openChecklistItems, parseJson, reachedSteps, runsAgain, sendBackSteps, shortDay, stageDate, stageFill, stageStates, STAGES, stateTone, stateWord, statusTag, stepInfo, STEPS, stillOpen, teamsLine, type ChangeRow, type GateResult, type StepRow, type Viewer, draftMoves } from "@/lib/workspace";
 
 type Label = (name: string) => string;
 type Can = { decide: boolean; contribute: boolean };
@@ -1110,6 +1110,7 @@ function StepScreen({ call, pursuit, row, steps, checklist, changes, scan, libra
       return <GateBrief content={content} />;
     case "outline":
       return <OutlineView call={call} pursuit={pursuit} content={content} row={row} canDecide={can.decide}
+        cut={cutThemes(parseJson<Record<string, unknown>>(latestSteps(steps).get("alignment")?.content ?? null, {}))}
         canContribute={can.contribute} isLocked={locked(steps)} library={library} />;
     case "draft":
       return <DraftView step={row.step} content={content} />;

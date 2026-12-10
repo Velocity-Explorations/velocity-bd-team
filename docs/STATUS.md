@@ -354,6 +354,9 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   changed, what is still open and with whom, and each team's final analysis, put together after every color team review
   from what they saved. It opens from the step list at any step and from the submission packet, with its Word file in the
   draft's Drive folder.
+- What the Blue team cuts stays cut (10 Dec 2026, PRO-965, David): the themes it cuts are named in the direction offered at
+  Alignment, again at the Outline, and in the alignment document every later step reads. Its checks read before and after the
+  cuts and fail only when a theme it kept does, so a review that cut three themes no longer shows three fails.
 - Edits in Word reach the draft (10 Dec 2026, PRO-983, David): what people change in the newest draft's Word file on Drive
   is read before every step, at Check again, and by itself a few minutes after they stop, and goes into the draft piece by
   piece. The workspace lists each change with who saved it. A file someone has saved is never written over, the later steps

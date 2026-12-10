@@ -15,7 +15,8 @@ reads.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
@@ -27,8 +28,8 @@ from drafting.dates import business_day_before, deadline_day
 from drafting.inputs import call_facts, clashes_text, draft_inputs, files_text
 from drafting.pipeline import MAX_TOKENS as PIPELINE_MAX_TOKENS
 from drafting.prompts import Prompt
-from drafting.steps import (StepContext, StepResult, choice, gate_checks, gate_reached, iso_date, owner_or, points, skill_part,
-                            split_reply, strings, system_prompt, user_prompt)
+from drafting.steps import (StepContext, StepResult, choice, gate_checks, gate_reached, iso_date, leave_out, owner_or, points, skill_part,
+                            split_reply, strings, system_prompt, titled, user_prompt)
 from ledger import queries as lq
 
 SKILL = Path(__file__).resolve().parent / "skills" / "opportunity_assessment.md"
@@ -240,7 +241,7 @@ def blue_team(ctx: StepContext, alignment: str) -> tuple[dict[str, str], dict[st
             f"{call_facts(ctx.record, ctx.today)}")
     reply = ctx.ask(Prompt(system, user), "blue team review", BLUE_TOKENS)
     document, data = split_reply(reply)
-    saved = ctx.save("blue_team_review.md", document or reply, "Blue team review")
+    saved = ctx.save("blue_team_review.md", titled(document or reply, "Blue team review"), "Blue team review")
     themes = [{"theme": str(t.get("theme") or "").strip(), "factor": str(t.get("factor") or "").strip(),
                "evidence": str(t.get("evidence") or "").strip()}
               for t in data.get("themes") or [] if isinstance(t, dict) and str(t.get("theme") or "").strip()]
@@ -258,23 +259,39 @@ def blue_team(ctx: StepContext, alignment: str) -> tuple[dict[str, str], dict[st
     return saved, {"verdict": verdict, "themes": themes, "cut": cut, **gate_checks(data)}, "\n".join(lines)
 
 
+CUT_SECTION = "## Cut by the Blue team"
+
+
+def _with_cuts(document: str, cut: Sequence[Mapping[str, str]]) -> str:
+    """The assessment with what the Blue team cut named at its end, since every later step reads it whichever direction the
+    owner keeps (PRO-965). One done again carries its last version's section out."""
+    document = re.sub(rf"\n*^{re.escape(CUT_SECTION)}\n.*?(?=^## |\Z)", "\n\n", document.strip() + "\n", flags=re.M | re.S).strip()
+    if not cut:
+        return document
+    return "\n".join([document, "", CUT_SECTION, "", "Leave these win themes out of the outline and the draft, whatever this assessment says of them:", "",
+                      *(f"- {c['theme'].rstrip('. ')}: {c['why'] or 'no reason given'}" for c in cut)])
+
+
 def alignment(ctx: StepContext) -> StepResult:
     """Step 3 (PW8): the verdict, and the Writer's angle beside the owner's direction; then the Blue team's review of
-    the win themes, which moves the draft's review stage forward to Blue team (PRO-907, PRO-908)."""
+    the win themes, which moves the draft's review stage forward to Blue team (PRO-907, PRO-908). What it cut is marked in
+    the angle the owner may take, and in the assessment itself (PRO-965)."""
     reply = ctx.ask(Prompt(_system("alignment", "Alignment", ALIGNMENT_SPEC),
                            user_prompt(ctx, ("DISCOVERY SUMMARY, FROM STEP 1", ctx.earlier("discovery.md")),
                                        ("OPPORTUNITY SUMMARY, FROM STEP 2", ctx.earlier("opportunity_summary.md")),
                                        ("LESSONS FROM EARLIER RESULTS", _lessons()))),
                     "alignment", MAX_TOKENS["alignment"])
     document, data = split_reply(reply)
-    saved = ctx.save("alignment.md", document or reply, "Alignment")
-    blue_saved, blue, blue_lines = blue_team(ctx, document or reply)
+    document = _with_cuts(document or reply, [])
+    blue_saved, blue, blue_lines = blue_team(ctx, document)
+    document = _with_cuts(document, blue["cut"])
+    saved = ctx.save("alignment.md", document, "Alignment")
     stage_line = gate_reached(ctx.pursuit["id"], "blue")
     summary = "\n".join(part for part in (points(data, document), blue_lines, stage_line) if part)
     return StepResult(summary=summary, files=[saved, blue_saved],
                       content={"document": document, "blue_team": blue,
                                "verdict": str(data.get("verdict") or "").strip() or None,
-                               "angle": str(data.get("angle") or "").strip() or None,
+                               "angle": leave_out(str(data.get("angle") or "").strip(), [c["theme"] for c in blue["cut"]]) or None,
                                "comparison": str(data.get("comparison") or "").strip() or None,
                                "direction": (ctx.pursuit.get("direction") or "").strip() or None,
                                "points": _alignment_points(data.get("points")), "question": QUESTIONS["alignment"]})

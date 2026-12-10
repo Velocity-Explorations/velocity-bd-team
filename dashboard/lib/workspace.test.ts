@@ -32,7 +32,10 @@ import {
   driveFolderPath,
   factsFormat,
   gateFiles,
+  checkSaid,
+  cutThemes,
   gateResult,
+  offeredAngle,
   gateSpend,
   headerChoices,
   materialMenu,
@@ -395,6 +398,34 @@ test("the Color Team Review is the newest one a step saved, with its Word file (
     row("final", { id: 9, state: "failed" })];
   assert.deepEqual(latestReport(steps), { text: "# Color Team Review\n\nNew", done: 4, of: 5, at: "2026-12-10T13:10:00Z", link: "https://drive.example/report" });
   assert.equal(latestReport(steps.slice(0, 1))?.link, null);
+});
+
+test("the Writer's angle is offered with what the Blue team cut named once (PRO-965)", () => {
+  const cut = [{ theme: "Fast fielding (45 days)", why: "No factor scores speed" }, { theme: "Prize wins." }, { theme: "" }, null];
+  const content = { angle: "Lead with Echo. ", blue_team: { verdict: "cuts", cut } };
+  assert.deepEqual(cutThemes(content), ["Fast fielding (45 days)", "Prize wins."]);
+  const offered = "Lead with Echo. Leave out what the Blue team cut: Fast fielding (45 days); Prize wins.";
+  assert.equal(offeredAngle(content), offered);
+  assert.equal(offeredAngle({ ...content, angle: offered }), offered);   // the worker names them since 10 Dec 2026
+  assert.equal(offeredAngle({ angle: "Lead with Echo." }), "Lead with Echo.");
+  assert.equal(offeredAngle({ blue_team: { cut } }), "");
+  const long = offeredAngle({ angle: "a".repeat(300), blue_team: { cut: [{ theme: "Speed" }] } }, 100);
+  assert.ok(long.length === 100 && long.endsWith("a. Leave out what the Blue team cut: Speed."));
+});
+
+test("a check reads before and after the cuts, as the worker's report reads it (PRO-965)", () => {
+  const read = (check: object, cut: number) => Object.values(checkSaid(check as { pass: boolean }, cut));
+  assert.deepEqual(read({ pass: true, before: [7, 9], after: [6, 6] }, 3), [true, "7 of 9 before the cuts; the 6 kept all pass"]);
+  assert.deepEqual(read({ pass: false, before: [7, 9], after: [5, 6] }, 3), [false, "7 of 9 before the cuts; 1 of the 6 kept fails"]);
+  assert.deepEqual(read({ pass: true, before: [1, 2], after: [1, 1] }, 1), [true, "1 of 2 before the cuts; the 1 kept passes"]);
+  assert.deepEqual(read({ pass: false, before: [1, 2], after: [0, 1] }, 1), [false, "1 of 2 before the cuts; the 1 kept fails"]);
+  assert.deepEqual(read({ pass: false, before: [0, 2], after: [0, 0] }, 2), [false, "0 of 2 before the cuts; none was kept"]);
+  assert.deepEqual(read({ pass: true, before: [6, 6], after: [6, 6] }, 0), [true, "6 of 6 pass"]);
+  // A review from before the counts: what it kept passed, though its checks said fail of the themes as they came.
+  assert.deepEqual(read({ pass: false, evidence: "3 of 5 hold; speed fails" }, 3), [true, "3 of 5 before the cuts; what it kept passes"]);
+  assert.deepEqual(read({ pass: false, evidence: "Speed scores nowhere" }, 3), [true, "judged before the cuts; what it kept passes"]);
+  assert.deepEqual(read({ pass: false, evidence: "3 of 5 hold" }, 0), [false, ""]);   // another team's check
+  assert.deepEqual(read({ pass: true, evidence: "12 of 12" }, 0), [true, ""]);
 });
 
 test("the way to the newest draft's Word file is the step's that made it (PRO-983)", () => {

@@ -102,7 +102,7 @@ def test_each_team_says_what_it_found_at_each_look_what_changed_and_its_own_anal
     text, _ = _build(*drafted)
     parts = {name: text.split(f"## {name}", 1)[1].split("\n## ", 1)[0] for name in ("Blue team", "Pink team", "Red team", "Gold team", "White glove")}
     blue = parts["Blue team"]
-    for expected in ("**Checked against.** The buyer's three factors", "- Fail: Themes score. 2 of 3", "- Weeks, not years: No factor scores speed",
+    for expected in ("**Checked against.** The buyer's three factors", "- Pass: Themes score, 2 of 3 before the cuts; what it kept passes. 2 of 3", "- Weeks, not years: No factor scores speed",
                      "Then the draft went on when David Wood approved it.", "The direction that went forward: Lead with Echo C2",
                      "### Its final analysis, in its own words", "**Factors no surviving theme scores yet**", "*From blue_team_review.docx, which has the whole review.*"):
         assert expected in blue, expected
