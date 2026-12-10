@@ -92,13 +92,27 @@ def test_a_hoverslam_bid_is_one_whose_direction_names_hoverslam(ledger_db: str) 
     assert inputs.hoverslam_bid(record) and "EXAMPLE HOVERSLAM LLC" in inputs.facts_block(record)
 
 
-def test_material_the_team_adds_reaches_every_later_prompt(ledger_db: str) -> None:
+def test_material_the_team_adds_is_in_the_call_facts_and_wins_over_earlier_documents(ledger_db: str) -> None:
+    """The steps that build their prompt another way are in test_drafting_write (PRO-968)."""
     pursuit_id = _pursued()
     lq.add_event(pursuit_id, "Shaun Jones", "material", "The parent BAA is at https://example.invalid/baa.pdf")
     facts = inputs.call_facts(inputs.gather(pursuit_id), today=date(2026, 10, 28))
     assert "MATERIAL THE TEAM ADDED" in facts
     assert "Shaun Jones: The parent BAA is at https://example.invalid/baa.pdf" in facts
+    assert "newer than the documents from earlier steps" in facts and "follow this" in facts
     assert "MATERIAL THE TEAM ADDED" not in inputs.call_facts(inputs.gather(_other_pursuit()), today=date(2026, 10, 28))
+
+
+def test_a_note_added_twice_is_sent_once(ledger_db: str) -> None:
+    """A second press of Add material, as on 10 Dec 2026, says nothing new."""
+    pursuit_id = _pursued()
+    for text in ("The benchmark is due 18 Dec", "The benchmark is due 18 Dec", "The video is due 31 Dec"):
+        lq.add_event(pursuit_id, "David Wood", "material", text)
+    facts = inputs.call_facts(inputs.gather(pursuit_id), today=date(2026, 12, 10))
+    assert facts.count("The benchmark is due 18 Dec") == 1 and facts.count("The video is due 31 Dec") == 1
+    lq.add_event(pursuit_id, "David Wood", "material", "The benchmark is due 18 Dec")   # said again: it is the newest now
+    lines = inputs.material_lines(inputs.gather(pursuit_id))
+    assert [line.split(": ", 1)[1] for line in lines[2:]] == ["The video is due 31 Dec", "The benchmark is due 18 Dec"]
 
 
 def _other_pursuit() -> int:
