@@ -354,6 +354,11 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   changed, what is still open and with whom, and each team's final analysis, put together after every color team review
   from what they saved. It opens from the step list at any step and from the submission packet, with its Word file in the
   draft's Drive folder.
+- The AI slop check rewrites what it marks (10 Dec 2026, PRO-954, David): after a new draft's scan, the paragraphs, list
+  items and table rows with a finding a rewrite can fix go to the Writer in one call, under the skill's own revision rules,
+  and the draft is scanned again. New text is used only when it keeps every figure, link, name and placeholder, adds none
+  the draft does not have, and scans better. The result page shows each passage's old and new text and why, with the verdict
+  before and now. Open placeholders, which are most of what the scan marks, still wait for a person.
 - The facts check reads the notes (10 Dec 2026, PRO-980): a claim that says no more than the owner's direction or a note is
   listed as resting on what the team told the Writer, not as a claim with no fact, so it starts no round of fixes.
 - The page count knows every volume (10 Dec 2026, PRO-972): a section outside the limit stays outside under the number the

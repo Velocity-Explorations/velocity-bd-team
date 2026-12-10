@@ -409,6 +409,16 @@ SCAN_REPORT = {
         _finding("prop_open_item", "proposal", 13, 8, "[NEEDS INPUT: hours per task]"),
     ],
     "hot_paragraphs": [{"lines": [8, 11], "findings": 3, "families": ["contrast frames", "GPT era words (example)"]}],
+    "rewrites": {
+        "before": {"verdict": "Not ready: 1 PERSON WRITES, 2 NEEDS INPUT; band revise (provisional)", "band": "revise", "scan_id": 1},
+        "passages": [
+            {"section": "2. Technical approach", "kind": "paragraph", "before": "We use wordfour in a timely way.", "state": "rewritten",
+             "after": "We run the C2 prototype within 10 days.", "why": "Named the system and the time the draft already gives.",
+             "found": [{"label": "GPT era words (example)", "tier": "lexicon", "match": "wordfour"},
+                       {"label": "untestable service words", "tier": "proposal", "match": "timely"}]},
+            {"section": "3. Work plan", "kind": "table row", "before": "| M1 | Kickoff meeting |", "state": "kept", "after": None,
+             "why": "The call names this milestone in these words.",
+             "found": [{"label": "sentence copied from the solicitation", "tier": "proposal", "match": "| M1 | Kickoff meeting |"}]}]},
 }
 VERDICT = "Not ready: 1 PERSON WRITES, 2 NEEDS INPUT; band light (provisional)"
 PASSES = [
@@ -1714,6 +1724,21 @@ def test_the_slop_check_result_shows_the_verdict_what_is_open_and_what_to_fix(pa
     text = card.inner_text()
     for banned in ("GPT era", "Claude era", "chatbot", "written by AI", "AI-generated", "probability", "likely AI"):
         assert banned.lower() not in text.lower(), banned
+
+
+def test_the_result_shows_what_was_rewritten_with_the_verdict_before_and_why_the_rest_stayed(page: Any, site: dict[str, int]) -> None:
+    page.goto(f"{WEB}/proposals/ws-rev-view?step=reviews&view=slop", wait_until="load", timeout=120_000)
+    part = page.locator("[aria-label='Rewritten passages']")
+    assert [h.lower() for h in part.locator("h3").all_inner_texts()] == ["rewritten after the first scan, 1", "marked and left as it is, 1"]
+    was, now = part.locator(".ws-was-now > div").all_inner_texts()
+    assert "revise" in was and "band revise (provisional)" in was and "light" in now and VERDICT in now
+    done, left = part.locator(".ws-passages > li").all()
+    assert "2. Technical approach" in done.inner_text() and "Overused words: wordfour · Untestable service words: timely" in done.inner_text()
+    assert done.locator("dd").all_inner_texts() == ["We use wordfour in a timely way.", "We run the C2 prototype within 10 days.",
+                                                    "Named the system and the time the draft already gives."]
+    assert left.locator("dd").all_inner_texts() == ["| M1 | Kickoff meeting |", "The call names this milestone in these words."]
+    page.goto(f"{WEB}/proposals/ws-fin-gate?step=final&view=slop", wait_until="load", timeout=120_000)   # nothing was marked in this one
+    assert page.locator(".ws-verdict-box").count() == 1 and page.locator("[aria-label='Rewritten passages']").count() == 0
 
 
 def test_a_line_link_opens_the_scanned_text_beside_the_list(page: Any, site: dict[str, int]) -> None:

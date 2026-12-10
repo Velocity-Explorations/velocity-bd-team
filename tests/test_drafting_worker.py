@@ -11,7 +11,7 @@ from typing import Any, Callable
 import pytest
 
 import run
-from drafting import llm, worker, write
+from drafting import llm, slop_rewrite, worker, write
 from drafting.prompts import Prompt
 from drafting.steps import StepContext, StepResult, text_words
 from ledger import queries as lq
@@ -462,13 +462,15 @@ def test_a_step_that_makes_more_calls_than_expected_never_shows_a_phase_past_its
     assert (row["phase_index"], row["phase_count"]) == (4, 4)
 
 
-def test_only_the_page_trim_runs_below_the_writers_effort(ledger_db: str, local: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cutting to a word count is counting, which at max effort ran 18 minutes on 10 Dec 2026 and gave no answer (PRO-979)."""
+def test_only_the_page_trim_and_the_slop_rewrite_run_below_the_writers_effort(ledger_db: str, local: Path,
+                                                                             monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cutting to a word count is counting, which at max effort ran 18 minutes on 10 Dec 2026 and gave no answer (PRO-979); a few
+    flagged passages came out the same at high as at max (PRO-954)."""
     monkeypatch.setenv("WRITER_EFFORT", "max")
     asked: dict[str, str | None] = {}
 
     def two_calls(ctx: StepContext) -> StepResult:
-        for label in ("drafting response", write.TIGHTENING):
+        for label in ("drafting response", write.TIGHTENING, slop_rewrite.LABEL):
             ctx.ask(Prompt("system", "prompt"), label, 1_000)
         return StepResult(summary="- done")
 
@@ -479,7 +481,8 @@ def test_only_the_page_trim_runs_below_the_writers_effort(ledger_db: str, local:
     monkeypatch.setitem(worker.RUNNERS, "discovery", two_calls)
     _pursuit()
     assert worker.work_once(generate=generate) is True
-    assert asked == {"drafting response": None, "tightening to the page budget": "high"}   # None is the Writer's own effort
+    assert asked == {"drafting response": None, "tightening to the page budget": "high",   # None is the Writer's own effort
+                     "rewriting what the AI slop check flagged": "high"}
     monkeypatch.setenv("WRITER_EFFORT", "medium")
     assert write.call_effort(write.TIGHTENING) == "medium"   # never above what the Writer is set to
 
@@ -686,6 +689,12 @@ def test_check_again_scans_the_newest_draft_when_no_step_is_waiting(ledger_db: s
     assert (job["state"], job["result"]) == ("done", "Not ready: 1 NEEDS INPUT; band clean (provisional)")
     scan = lq.latest_slop_scan(pursuit_id)
     assert (scan["draft_name"], scan["step_id"]) == ("draft_v1.md", None)
+    made = {"passages": [{"section": "1. A", "before": "Old.", "after": "New.", "state": "rewritten", "why": "x", "found": []}]}
+    lq.save_slop_scan(pursuit_id, None, "draft_v1.md", {"band": "clean", "words": 200, "rewrites": made}, verdict="v", ready=False,
+                      fixed_count=0, text="x")
+    lq.queue_job("slop_scan", pursuit_id, None, "David Wood")
+    assert worker.work_once(generate=Model()) is True        # the same draft again: what was rewritten in it stays on the page (PRO-954)
+    assert json.loads(lq.latest_slop_scan(pursuit_id)["result_json"])["rewrites"] == made
     other = lq.queue_job("slop_scan", _pursuit("sam-2"), None, "David Wood")    # a pursuit with no draft yet
     while worker.work_once(generate=Model()):
         pass

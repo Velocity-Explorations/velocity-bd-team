@@ -48,7 +48,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from drafting import attachments, costs, dates, inputs, llm, qualify, review_report, scan, slop_gate, solicitation, word, write
+from drafting import attachments, costs, dates, inputs, llm, qualify, review_report, scan, slop_gate, slop_rewrite, solicitation, word, write
 from drafting import drive as gdrive
 from drafting.pipeline import PHASE_TIMEOUT_S
 from drafting.prompts import Prompt
@@ -712,7 +712,8 @@ def run_job(job: dict[str, Any]) -> None:
         words = slop_gate.solicitation_text(inputs.draft_inputs(record))
         fixed, _ = scan.fix_text(draft.read_text(encoding="utf-8"))   # the text as the scan reads it
         fit = write.page_fit(write.budget_for(job["pursuit_id"]), fixed)   # Final checks shows it once the owner has filled in
-        found = scan.check(job["pursuit_id"], None, draft, words, extra={"page_fit": fit})
+        found = scan.check(job["pursuit_id"], None, draft, words,
+                           extra={"page_fit": fit, **slop_rewrite.carried(job["pursuit_id"], draft.name)})
         lq.finish_job(job["id"], "done" if found["scan_id"] else "failed", found["verdict"])
     except Exception as exc:   # noqa: BLE001 (the job's failure is said on the page that asked for it)
         lq.finish_job(job["id"], "failed", _why(exc))

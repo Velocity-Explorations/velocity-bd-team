@@ -136,6 +136,46 @@ test("paragraphs to revise first name their section and their families, at most 
   assert.equal(slopView(scan({ result_json: JSON.stringify(many) })).hot.length, 5);
 });
 
+test("what was rewritten is shown with the verdict before, each text's marks, and the reasons for what stayed", () => {
+  const passage = (over: object) => ({
+    section: "2. Technical approach", kind: "paragraph", before: "We use wordtwo in a timely way.", after: null, state: "kept", why: "The call says so.",
+    found: [{ label: "untestable service words", tier: "proposal", match: "timely" }], ...over,
+  });
+  const rewrites = {
+    before: { verdict: "Not ready: 3 NEEDS INPUT; band revise (provisional)", band: "revise", scan_id: 3 },
+    sources: "ab12",
+    passages: [
+      passage({ state: "rewritten", after: "We use two words in 10 days.", why: "Named the time.", found: [
+        { label: "GPT era words (example)", tier: "lexicon", match: "wordtwo" }, { label: "untestable service words", tier: "proposal", match: "timely" },
+        { label: "sentence copied from the solicitation", tier: "proposal", match: "The objective of this topic is to develop it in a timely way." }] }),
+      passage({}),
+      passage({ state: "dropped", before: "| M1 | Kickoff |", why: "The new text was not used: it lost the figure 12.",
+        found: [{ label: "sentence copied from the solicitation", tier: "proposal", match: "| M1 | Kickoff |" }] }),
+      { section: "no text" },
+    ],
+  };
+  const view = slopView(scan({ result_json: JSON.stringify({ ...REPORT, rewrites }) })).rewrites;
+  assert.ok(view);
+  assert.deepEqual(view.before, { verdict: "Not ready: 3 NEEDS INPUT; band revise (provisional)", band: "revise" });
+  assert.deepEqual(view.rewritten, [{
+    section: "2. Technical approach", before: "We use wordtwo in a timely way.", after: "We use two words in 10 days.", why: "Named the time.",
+    marks: ["Overused words: wordtwo", "Untestable service words: timely", "Sentence copied from the solicitation"],
+  }]);
+  assert.deepEqual(view.left.map((p) => [p.why, p.after]), [["The call says so.", ""], ["The new text was not used: it lost the figure 12.", ""]]);
+  assert.deepEqual(view.left[1].marks, ["Sentence copied from the solicitation"]);   // the mark is the whole passage, shown under it
+  assert.equal(view.failed, "");
+  assert.doesNotMatch(JSON.stringify(view), /GPT/);
+});
+
+test("a scan with nothing rewritten shows none, and one whose rewrite did not run says why", () => {
+  assert.equal(slopView(scan()).rewrites, null);
+  const failed = { before: { verdict: "v", band: "unscored" }, passages: [], failed: "its answer could not be read" };
+  assert.deepEqual(slopView(scan({ result_json: JSON.stringify({ ...REPORT, rewrites: failed }) })).rewrites,
+    { before: { verdict: "v", band: null }, rewritten: [], left: [], failed: "its answer could not be read" });
+  const kept = { passages: [{ section: "", before: "Old text.", after: null, state: "kept", why: "As the call has it.", found: [] }] };
+  assert.equal(slopView(scan({ result_json: JSON.stringify({ ...REPORT, rewrites: kept }) })).rewrites?.before, null);
+});
+
 test("a scan that does not parse still shows its verdict and nothing else", () => {
   const view = slopView(scan({ result_json: "not json", text_lines: null }));
   assert.equal(view.verdict, "Not ready: 1 PERSON WRITES, 2 NEEDS INPUT; band light (provisional)");

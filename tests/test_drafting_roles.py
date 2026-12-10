@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from drafting import prompts, qualify, write
+from drafting import prompts, qualify, slop_rewrite, write
 from tests.drafting_reference import DASHES
 
 ROLES = Path(prompts.__file__).resolve().parent / "roles"
@@ -36,6 +36,7 @@ ROLE_TEXTS = {
     "gold-team": lambda: write.GOLD_SYSTEM,   # the Gold team's recommendation at the end of Reviews (PRO-910)
     "red-team": lambda: write.RED_TEAM_ROLE,   # added to the two evaluators in Reviews (PRO-911)
     "reviser": lambda: write.REVISER_SYSTEM,   # the fixing pass when Reviews comes back (PRO-973)
+    "line-editor": lambda: slop_rewrite.SYSTEM,   # rewriting what the AI slop check flags (PRO-954)
 }
 
 
@@ -57,7 +58,7 @@ def test_the_roles_folder_holds_only_the_listed_roles_and_its_readme() -> None:
 
 def test_the_role_texts_left_the_code() -> None:
     """The texts are read from the files, so none of them is written out in prompts.py or write.py any more."""
-    for module in (prompts, write, qualify):
+    for module in (prompts, write, qualify, slop_rewrite):
         source = Path(module.__file__).read_text(encoding="utf-8")
         for name, text in ROLE_TEXTS.items():
             opening = text().split("\n", 1)[0][:60]

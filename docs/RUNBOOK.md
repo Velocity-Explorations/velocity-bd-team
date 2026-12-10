@@ -209,8 +209,8 @@ budget, and at xhigh or max effort the whole 128,000-token output limit; the mod
 budgets beta) and paces its thinking to leave room for the answer. A call at max or xhigh that still runs out with
 nothing written is asked once more at high effort, since the same request would only do the same (9 Dec 2026: Discovery
 at max thought through 72,000 tokens twice); one that runs out at high fails with that reason. The pass that cuts a draft
-to its page limit runs at high from the start (PRO-979). A call's time cap is tripled at max effort (doubled at xhigh). A summary of the thinking streams
-as it goes, so a long think never reads as a dropped connection. When a safety classifier declines a call, the API
+to its page limit (PRO-979) and the one that rewrites what the AI slop check marks (PRO-954) run at high from the start.
+A call's time cap is tripled at max effort (doubled at xhigh). A summary of the thinking streams as it goes, so a long think never reads as a dropped connection. When a safety classifier declines a call, the API
 reruns it on a fallback model chosen by the refusal's category, in the same call, and the log says so. A worker log line ending "(hit max_tokens, output cut off)" means an answer still ran out.
 
 **Starting it.** Run the schedule script again in PowerShell from the repo folder. It adds a task named
@@ -268,8 +268,15 @@ file, is the Color Team Review (PRO-975): one report of what every color team ch
 each of their reviews. Each new draft gets the AI slop check: the worker first replaces dashes and removes
 tracking parameters from links, then runs the scanner from `AI_SLOP_SCAN`, or from the skill's default
 place in your profile, and keeps the result in the ledger (`slop_scans`); without the scanner the step
-says the check did not run. Check again on the dashboard queues a scan of the newest draft, which the
-worker runs when no step is waiting. The result page (See the result in Reviews) shows the newest scan
+says the check did not run. Then the passages it marks are rewritten (PRO-954): every paragraph, list item or
+table row with a finding a rewrite can fix goes to the Writer in one call, with the skill's own revision rules,
+read beside the scanner (`references/revision.md` and `proposals.md`). Open placeholders, headings and the title
+block are left alone, and so are words people set: the owner's version of a change, and what someone typed into a
+draft. New text is used only when it keeps every figure, link, name and placeholder of the old one, brings in no
+figure or name the draft does not already have, keeps to the page limit and scans better; then the draft is scanned
+again and both scans are kept. A passage the Writer leaves with a reason is not asked about again until the facts,
+the call's files or the added material change. Each call costs about $0.20. Check again on the dashboard queues a
+scan of the newest draft, which the worker runs when no step is waiting. The result page (See the result in Reviews) shows the newest scan
 and the text as scanned; to clear a placeholder, edit the newest draft in the pursuit's folder, then
 choose Check again. Final checks also runs the compliance check once more on the final version (`final_compliance.md`).
 What it can fix where it stands, such as a keyword, a reference the solicitation names or a glossary entry,

@@ -12,6 +12,8 @@ import {
   slopHref,
   slopView,
   type FamilyView,
+  type PassageView,
+  type RewriteView,
   type ScanJob,
   type ScanRow,
   type SlopView,
@@ -62,6 +64,71 @@ function Family({ step, family, prefix }: { step: string; family: FamilyView; pr
       </ul>
       {family.spots.length > SPOTS_SHOWN ? <p className="hint">{SPOTS_SHOWN} of {family.spots.length} shown.</p> : null}
     </li>
+  );
+}
+
+/** What was marked in a passage, over its text. */
+function PassageHead({ passage }: { passage: PassageView }) {
+  return (
+    <p className="ws-passage-head">
+      <strong>{passage.section || "The draft"}</strong>
+      <span className="meta">{passage.marks.join(" · ")}</span>
+    </p>
+  );
+}
+
+/**
+ * What was rewritten after the draft's first scan (PRO-954): the verdict before and now, each passage's old and new text
+ * with what was marked in it, then the marked passages that stayed as they were, each with the reason.
+ */
+function Rewrites({ found, view }: { found: RewriteView; view: SlopView }) {
+  return (
+    <section className="ws-slop-part" aria-label="Rewritten passages">
+      {found.rewritten.length || found.failed ? <h3 className="field-label">Rewritten after the first scan, {found.rewritten.length}</h3> : null}
+      {found.before && found.rewritten.length ? (
+        <dl className="ws-change-text ws-was-now">
+          <div>
+            <dt className="field-label">Before</dt>
+            <dd><span className={`badge tone-${quiet(bandTone(found.before.band))}`}>{found.before.band ?? "no band"}</span> {found.before.verdict}</dd>
+          </div>
+          <div>
+            <dt className="field-label">Now</dt>
+            <dd><span className={`badge tone-${quiet(bandTone(view.band))}`}>{view.band ?? "no band"}</span> {view.verdict}</dd>
+          </div>
+        </dl>
+      ) : null}
+      {found.failed ? <p className="ws-notice">Nothing was rewritten this time, so the draft stands as it was: {found.failed}.</p> : null}
+      {found.rewritten.length ? (
+        <ol className="ws-passages">
+          {found.rewritten.map((p, i) => (
+            <li key={i}>
+              <PassageHead passage={p} />
+              <dl className="ws-change-text">
+                <div><dt className="field-label">Before</dt><dd className="ws-passage-before">{p.before}</dd></div>
+                <div><dt className="field-label">Now</dt><dd>{p.after}</dd></div>
+                {p.why ? <div><dt className="field-label">Why</dt><dd className="meta">{p.why}</dd></div> : null}
+              </dl>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {found.left.length ? (
+        <>
+          <h3 className="field-label">Marked and left as {found.left.length === 1 ? "it is" : "they are"}, {found.left.length}</h3>
+          <ol className="ws-passages">
+            {found.left.map((p, i) => (
+              <li key={i}>
+                <PassageHead passage={p} />
+                <dl className="ws-change-text">
+                  <div><dt className="field-label">Text</dt><dd className="ws-passage-before">{p.before}</dd></div>
+                  <div><dt className="field-label">Why</dt><dd className="meta">{p.why}</dd></div>
+                </dl>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
+    </section>
   );
 }
 
@@ -122,8 +189,8 @@ export function SlopResult({ call, pursuit, row, scan, job, hasDraft, canCheck, 
           <span>/ AI slop check</span>
         </nav>
         <p className="ws-purpose">
-          The AI slop check runs on every new draft and fixes what it can on its own. This is what is left. It reports
-          writing patterns and how to fix them; it never judges who or what wrote the text.
+          The AI slop check runs on every new draft, has the passages it marks rewritten, and scans again. This is what
+          changed and what is left. It reports writing patterns and how to fix them; it never judges who or what wrote the text.
         </p>
         {state === "queued" && job ? (
           <p className="ws-notice">
@@ -165,6 +232,7 @@ export function SlopResult({ call, pursuit, row, scan, job, hasDraft, canCheck, 
             </p>
             <div className={span ? "ws-slop with-text" : "ws-slop"}>
               <div className="ws-slop-list">
+                {view.rewrites ? <Rewrites found={view.rewrites} view={view} /> : null}
                 <section className="ws-slop-part" aria-label="Open placeholders">
                   <h3 className="field-label">Open placeholders, {view.open}</h3>
                   {view.placeholders.length ? view.placeholders.map((group) => (
