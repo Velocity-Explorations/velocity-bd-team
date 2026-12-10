@@ -98,7 +98,7 @@ test("steps read as the workspace numbers them, and their states in words (P3, P
   assert.equal(stepLabel("go_no_go"), "Go or no-go gate");
   assert.equal(stepLabel("outline"), "Step 5, Outline");
   assert.equal(stepLabel("final"), "Step 9, Final checks");
-  assert.equal(stepLabel("submit"), "Submit gate");
+  assert.equal(stepLabel("submit"), "Submission packet");
   assert.equal(stepStateWords("ready"), "ready for the owner");
   assert.equal(stepStateWords("queued"), "waiting");
   assert.equal(stepStateWords("working"), "working");

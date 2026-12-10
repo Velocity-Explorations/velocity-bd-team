@@ -72,7 +72,7 @@ Fix first.
 REPLIES = {"building outline": OUTLINE, "pink team review": PINK, "white glove review": WHITE_GLOVE, "gold team review": GOLD,
            "drafting response": DRAFT, "compliance check": COMPLIANCE,
            "building checklist": "# Checklist\n- [ ] rates", "formatting document": FINAL,
-           "framing the opening": "PLACE 1:\n- the customer's problem\n- our discriminator", "submission packet": PACKET,
+           "framing the opening": "PLACE 1:\n- the customer's problem\n- our discriminator", "writing the submission packet": PACKET,
            "final compliance re-check": "## 1. Keyword Verification\n- ❌ edge AI paraphrased\n- ⚠️ check CDIF"}
 FACTS_USED = (f"{FENCE}json\n" + json.dumps({"used": [{"id": "F-02", "claims": ["the UEI on the cover page"]},
                                                      {"id": "F-12", "claims": ["the facility clearance"]}],
@@ -159,7 +159,7 @@ V2 = "# Edge AI white paper\n\nClaim 1. Claim 2. Claim 3."
                                       "review 3 of 3: Velocity leadership", "gold team review"]),
     ("final", {"outline.md": "# Outline", "draft_v3.md": V2}, ["building checklist", "final compliance re-check",
                                                                "white glove review"]),
-    ("submit", {"draft_final.md": V2}, ["submission packet"]),
+    ("submit", {"draft_final.md": V2}, ["writing the submission packet"]),
 ])
 def test_what_people_add_is_in_every_prompt_that_writes_or_checks_the_proposal(
         step: str, files: dict[str, str], labels: list[str], ledger_db: str, tmp_path: Path) -> None:
@@ -784,8 +784,8 @@ def test_the_submit_gate_says_what_is_not_yet_true_and_lists_the_files(ledger_db
     assert result.content["files"] == [{"file": "White paper (PDF)", "slot": "email attachment"}]
     assert result.content["call_page"] == "https://sam.gov/opp/1"
     assert (ctx.work_dir / "submission_packet.md").exists()
-    assert "Body." in model.prompt("submission packet").user and "## Phase 6: Submission and archival" in model.prompt(
-        "submission packet").system
+    assert "Body." in model.prompt("writing the submission packet").user and "## Phase 6: Submission and archival" in model.prompt(
+        "writing the submission packet").system
 
 
 @pytest.mark.parametrize("step", list(write.RUNNERS))

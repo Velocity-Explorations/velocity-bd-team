@@ -28,6 +28,7 @@ import {
 import { formatDue, formatTime, isoNow, localDay, localInput } from "@/lib/format";
 import { firstLine, materialNotes, mayRemove, readLine, withLinks } from "@/lib/material";
 import { decidedByWorker, draftMode, goesOnIn } from "@/lib/modes";
+import { nothingSent } from "@/lib/progress";
 import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
 import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag, nextStage, nextStageLabel } from "@/lib/stages";
@@ -820,13 +821,14 @@ function HeaderLine({ callId, pursuit, row, content, waiting, can, worker, label
             Waiting for the worker since {formatTime(row.queued_at, tz)}.
             {worker.readiness === "offline" ? ` The worker was last seen ${worker.seenAt ? formatTime(worker.seenAt, tz) : "a while ago"}; the step starts when it is back.` : ""}
             {worker.readiness === "not set up" ? " Drafting is not set up yet: the worker has not run." : ""}
+            {nothingSent(row.step)}
           </p>
         } />
       );
     case "working":
       return (
         <LiveHeaderLine step={row.step} fallback={
-          <p>The Writer is working on this step and asks nothing until it is saved.{row.started_at ? ` Started ${formatTime(row.started_at, tz)}.` : ""}</p>
+          <p>The Writer is working on this step and asks nothing until it is saved.{row.started_at ? ` Started ${formatTime(row.started_at, tz)}.` : ""}{nothingSent(row.step)}</p>
         } />
       );
     case "approved":

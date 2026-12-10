@@ -725,7 +725,7 @@ STEP_LABELS = {
     "discovery": "Discovery", "summary": "Opportunity summary", "alignment": "Alignment",
     "requirements": "Requirements and checklist", "go_no_go": "Go or no-go", "outline": "Outline",
     "draft": "First draft", "compliance": "Compliance check", "reviews": "Reviews", "final": "Final checks",
-    "submit": "Submit",
+    "submit": "Submission packet",   # the owner submits on the portal, and Mark submitted records it (PRO-977)
 }
 NO_GO_STEPS = STEPS[:5]                            # Stop here, no-go: steps 1 to 4 and the gate (PW4, PW10)
 # How far a draft runs before it stops for its owner (PRO-969): manual after every step; semi_auto after each color

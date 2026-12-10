@@ -35,7 +35,9 @@ import {
   statusTag,
   openChecklistItems,
   shortDay,
+  STAGES,
   stageDate,
+  stepInfo,
   stageFill,
   reviewLine,
   REVIEWERS,
@@ -216,6 +218,13 @@ test("each change's state in words and tones", () => {
   assert.deepEqual(["proposed", "accepted", "edited", "rejected"].map(changeTone), ["accent", "grey", "grey", "grey"]);
 });
 
+
+test("a draft at Submit says its packet is prepared, never that it is submitting (PRO-977)", () => {
+  assert.equal(STAGES.find((s) => s.name === "submit")?.doing, "Not submitted yet");
+  assert.equal(stepInfo("submit")?.label, "Submission packet");
+  assert.match(stepInfo("submit")?.purpose ?? "", /It sends nothing\. The owner submits on the portal/);
+  assert.ok(!STAGES.some((s) => /submitting/i.test(s.doing)));
+});
 
 test("the result expected by date the Submit gate starts with: the pursuit's, then Discovery's, then 90 days after the deadline (P4)", () => {
   assert.deepEqual(expectedDefault({ pursuit: "2027-03-01", pursuitSource: "set at the Submit gate", discovery: { date: "2027-02-01", source: "Section 6" }, due: "2026-12-01" }),

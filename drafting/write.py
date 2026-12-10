@@ -50,8 +50,8 @@ QUESTIONS = {
     "reviews": "Here is what the reviews found, as changes to decide. Accept, reject or edit each, then approve the draft.",
     "final": "The final version is saved. Here is the updated checklist, with what is complete and what is still open, "
              "and who owns each item. Tick what people have done, then go to the Submit gate.",
-    "submit": "Submit on the portal, then enter the confirmation number and the result expected by date, and choose "
-              "Mark submitted.",
+    "submit": "Nothing has been sent. Once you have submitted on the portal yourself, enter the confirmation number and the "
+              "result expected by date, and choose Mark submitted.",
 }
 CORRECTION, WARNING = "❌", "⚠️"   # the reference compliance report's marks for items fixed and items to check
 PLACEHOLDER_RULE = ("Keep every open item a person must close in one of four forms: [PERSON WRITES: ...] for text a person "
@@ -1206,7 +1206,7 @@ def submit(ctx: StepContext) -> StepResult:
                                        ("REQUIREMENTS ANALYSIS, FROM STEP 4", ctx.earlier("requirements.md")),
                                        ("SUBMISSION CHECKLIST AND DATES, FROM STEP 4", ctx.earlier("submission_checklist.md")),
                                        ("THE FINAL VERSION", final_text))),
-                    "submission packet", PACKET_TOKENS)
+                    "writing the submission packet", PACKET_TOKENS)
     document, data = split_reply(reply)
     saved = ctx.save("submission_packet.md", document or reply, "Submission packet")
     files = [{"file": str(f["file"]).strip(), "slot": str(f.get("slot") or "").strip()}

@@ -43,3 +43,10 @@ test("the worker's own decisions are told from a person's", () => {
   for (const who of ["worker (Auto)", "worker (Semi-Auto)", "worker (key gates only)"]) assert.equal(decidedByWorker(who), true);
   for (const who of ["David Wood", "worker", null, undefined]) assert.equal(decidedByWorker(who), false);
 });
+
+test("each mode says where it stops, and that Auto never submits (PRO-977)", () => {
+  assert.deepEqual(MODES.map((m) => m.stops), [
+    "Stops after every step for the owner to review",
+    "Stops after each color team review, at Go or no-go and once the submission packet is ready",
+    "Runs on until the submission packet is ready, and stops sooner only if the work says not to bid. It never submits"]);
+});

@@ -5,8 +5,8 @@ export type Mode = "manual" | "semi_auto" | "auto";
 
 export const MODES: { value: Mode; label: string; stops: string }[] = [
   { value: "manual", label: "Manual", stops: "Stops after every step for the owner to review" },
-  { value: "semi_auto", label: "Semi-Auto", stops: "Stops after each color team review, at Go or no-go and at Submit" },
-  { value: "auto", label: "Auto", stops: "Runs on to Submit, and stops sooner only if the work says not to bid" },
+  { value: "semi_auto", label: "Semi-Auto", stops: "Stops after each color team review, at Go or no-go and once the submission packet is ready" },
+  { value: "auto", label: "Auto", stops: "Runs on until the submission packet is ready, and stops sooner only if the work says not to bid. It never submits" },
 ];
 
 /** The steps Semi-Auto stops at: those that end with a color team's review, then the two gates. */

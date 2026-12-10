@@ -124,6 +124,11 @@ export function duration(total: number, rough = false): string {
   return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
 }
 
+/** What the page adds while the submission packet is prepared, so nobody reads it as a proposal going out (PRO-977). */
+export function nothingSent(step: string): string {
+  return step === "submit" ? " Nothing is sent: the owner submits on the portal." : "";
+}
+
 /** "Queued, 2nd in line, after the step the worker is on now. Likely starts about 12:41 PM (in 8 min)." */
 export function queuedLine(place: number, running: boolean, startsInSeconds: number, clock: string): string {
   const where = place === 1 && !running ? "next for the worker" : `${ordinal(place)} in line${running ? ", after the step the worker is on now" : ""}`;
