@@ -31,7 +31,7 @@ from typing import Any
 from drafting import llm, past_bids, pipeline, prompts, scan, slop_gate
 from drafting.company import profile
 from drafting.dates import deadline_day
-from drafting.inputs import builds_on_text, call_facts, draft_inputs, hoverslam_bid
+from drafting.inputs import builds_on_text, call_facts, draft_inputs, hoverslam_bid, material_lines
 from drafting.phases import Phase
 from drafting.prompts import Prompt
 from drafting.steps import (FACT_POINTER, OTHER_NOTE, PLACEHOLDER, StepContext, StepResult, bullets, count_dashes, fix_dashes, gate_checks,
@@ -88,14 +88,15 @@ def _skill(heading: str) -> str:
 
 def _workspace(ctx: StepContext, instructions: str = "", spec: str = "", direction: bool = True,
                placeholders: bool = False, past: str = "", budget: str = "", targets: bool = False) -> str:
-    """What goes after a reference prompt in the workspace: the owner's direction and chosen past work, the past
-    bids nearest the call, the page budget, the skill's part for the step, the placeholder, targets and no-dash
-    rules, the json block to add, and on a redo the owner's note."""
+    """What goes after a reference prompt in the workspace: the owner's direction and chosen past work, what people
+    added (PRO-968), the past bids nearest the call, the page budget, the skill's part for the step, the
+    placeholder, targets and no-dash rules, the json block to add, and on a redo the owner's note."""
     lines = ["", "", "---", "", "FOR THE PROPOSAL WORKSPACE"]
     if direction:
         lines += ["", "The owner's direction, which the proposal follows:",
                   (ctx.pursuit.get("direction") or "").strip() or "(none given)",
                   "", "Past work the owner chose to build on:", builds_on_text(ctx.record)]
+    lines += material_lines(ctx.record)
     if past:
         lines += ["", past]
     if budget:
@@ -209,7 +210,7 @@ def pink_team(ctx: StepContext, outline: str) -> tuple[dict[str, str], dict[str,
     Pink team (gate_reached)."""
     system = PINK_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
     requirements = ctx.earlier("requirements.md", 25_000).strip() or "(no requirements analysis was saved)"
-    user = f"THE OUTLINE\n{outline.strip()}\n\nTHE REQUIREMENTS ANALYSIS\n{requirements}"
+    user = "\n".join([f"THE OUTLINE\n{outline.strip()}\n\nTHE REQUIREMENTS ANALYSIS\n{requirements}", *material_lines(ctx.record)])
     reply = ctx.ask(Prompt(system, user), "pink team review", PINK_TOKENS)
     document, data = split_reply(reply)
     saved = ctx.save("pink_team_review.md", document or reply, "Pink team review")
@@ -768,7 +769,10 @@ def _pipeline_state(ctx: StepContext, current: str) -> pipeline.State:
         return ctx.ask(Prompt(system, prompt), phase_label, max_tokens)
 
     state = pipeline.State(run=pipeline.RunContext(generate=generate, model=None, company=profile(), abort=None))
-    state.requirements, state.alignment = ctx.earlier("requirements.md"), ctx.earlier("alignment.md")
+    # What people added goes first: the readiness checklist reads only the start of the requirements
+    added = "\n".join(material_lines(ctx.record)).strip()
+    state.requirements = "\n\n".join(part for part in (added, ctx.earlier("requirements.md")) if part)
+    state.alignment = ctx.earlier("alignment.md")
     state.outline, state.draft = ctx.earlier("outline.md"), current
     return state
 

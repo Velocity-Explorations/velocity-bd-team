@@ -228,11 +228,19 @@ def hoverslam_bid(record: CallRecord) -> bool:
     return any("hoverslam" in text.lower() for text in said)
 
 
+MATERIAL_HEAD = ("MATERIAL THE TEAM ADDED, OLDEST FIRST. It is newer than the documents from earlier steps: where they disagree, "
+                 "follow this.")
+
+
 def material_lines(record: CallRecord) -> list[str]:
-    """The notes and links people added on the workspace (Add material, PW4), oldest first."""
-    if not record.material:
+    """The notes and links people added on the workspace (Add material, PW4), oldest first. A note added twice is sent
+    once, where it was last added. Every step that writes or checks the proposal sends them (PRO-968)."""
+    found: dict[str, dict[str, Any]] = {}
+    for m in reversed(record.material):
+        found.setdefault(str(m["text"]).strip(), m)
+    if not found:
         return []
-    return ["", "MATERIAL THE TEAM ADDED"] + [f"- {(m.get('at') or '')[:10]} {m['who']}: {m['text']}" for m in record.material]
+    return ["", MATERIAL_HEAD] + [f"- {(m.get('at') or '')[:10]} {m['who']}: {m['text']}" for m in reversed(found.values())]
 
 
 def draft_inputs(record: CallRecord) -> DraftInputs:

@@ -147,6 +147,36 @@ EARLIER = {"requirements.md": "# Requirements analysis\nKEYWORDS: edge AI", "ali
            "opportunity_summary.md": "# Opportunity summary\nArmy edge AI"}
 
 
+CORRECTION = "The four elements are the pathway, the partners, the traction and the strategy"
+V2 = "# Edge AI white paper\n\nClaim 1. Claim 2. Claim 3."
+
+
+@pytest.mark.parametrize(("step", "files", "labels"), [
+    ("outline", {}, ["building outline", "pink team review"]),
+    ("draft", {"outline.md": "# Outline"}, ["drafting response"]),
+    ("compliance", {"draft_v1.md": V2}, ["compliance check"]),
+    ("reviews", {"draft_v2.md": V2}, ["review 1 of 3: External evaluator", "review 2 of 3: Second independent evaluator",
+                                      "review 3 of 3: Velocity leadership", "gold team review"]),
+    ("final", {"outline.md": "# Outline", "draft_v3.md": V2}, ["building checklist", "final compliance re-check",
+                                                               "white glove review"]),
+    ("submit", {"draft_final.md": V2}, ["submission packet"]),
+])
+def test_what_people_add_is_in_every_prompt_that_writes_or_checks_the_proposal(
+        step: str, files: dict[str, str], labels: list[str], ledger_db: str, tmp_path: Path) -> None:
+    """PRO-968 (10 Dec 2026): two notes correcting the requirements never reached the Outline, whose prompt is not built
+    from the call facts. The readiness checklist reads only the start of the requirements, so the notes go first there."""
+    model = Model()
+    ctx = _context(tmp_path, model, step, {**EARLIER, "requirements.md": "# Requirements analysis\n" + "KEYWORDS: edge AI. " * 1_500,
+                                           **files})
+    lq.add_event(ctx.pursuit["id"], "David Wood", "material", CORRECTION)
+    ctx.record = inputs.gather(ctx.pursuit["id"])
+    write.RUNNERS[step](ctx)
+    assert set(labels) <= set(model.labels())
+    for label in labels:
+        user = model.prompt(label).user
+        assert f"David Wood: {CORRECTION}" in user and "newer than the documents from earlier steps" in user, label
+
+
 def test_dashes_are_replaced_in_words_ranges_and_lists() -> None:
     assert steps.fix_dashes(f"Echo C2 {EM} offline") == "Echo C2, offline"
     assert steps.fix_dashes(f"pages 3{EN}5 and 2026{EM}2027") == "pages 3 to 5 and 2026 to 2027"
@@ -440,6 +470,7 @@ def test_each_volume_writer_works_from_its_role_and_knows_the_other_writers_sect
     assert "Do not write a title page" in other and "1 page, about 350 words" in other and "- 3. Key Personnel\n" in other
     for label, prompt in zip(WRITER_LABELS, (technical, past, management)):
         assert "Lead with Echo C2" in prompt.user and write.PLACEHOLDER_RULE in prompt.user, label
+        assert "MATERIAL THE TEAM ADDED" not in prompt.user, label   # nobody added any
         assert "{company_name}" not in prompt.system and steps.count_dashes(prompt.system + prompt.user) == 0, label
     assert write.TARGETS_RULE in technical.user                       # success measures are the technical writer's
     assert write.TARGETS_RULE not in past.user and write.TARGETS_RULE not in management.user
