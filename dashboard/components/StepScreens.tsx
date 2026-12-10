@@ -10,6 +10,7 @@ import {
   undoChangeAction,
 } from "@/app/actions";
 import { formatDue, formatTime } from "@/lib/format";
+import { decidedByWorker } from "@/lib/modes";
 import type { ChecklistRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalChecks, slopHref, type FinalCheck, type ScanRow } from "@/lib/slop";
 import {
@@ -505,7 +506,7 @@ function ChangeItem({ callId, row, change, decidable, label, tz }: {
       <input type="hidden" name="change_id" value={change.id} />
     </>
   );
-  const who = change.decided_by === "worker (key gates only)" ? "the worker (key gates only)" : label(change.decided_by ?? "");
+  const who = decidedByWorker(change.decided_by) ? `the ${change.decided_by}` : label(change.decided_by ?? "");
   return (
     <li id={`change-${change.id}`} className={`ws-change ${change.state}`}>
       <div className="ws-change-head">

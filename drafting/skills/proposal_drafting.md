@@ -16,7 +16,7 @@ The dashboard's worker runs one phase at a time, as one workspace step. Each pha
 - or asks for changes with a note, and you redo the phase with the note;
 - or adds material.
 
-Do not start the next phase until the step is approved. With key gates only, the steps run on and only the Outline and the Submit gate wait for the owner.
+Do not start the next phase until the step is approved. The draft's mode says where it stops: in Manual every step waits for the owner; in Semi-Auto the steps that end with a color team review (the Outline, Reviews and Final checks) and the Submit gate wait; in Auto only the Submit gate waits, and Reviews when the Gold team says no-bid.
 
 The people working with the owner can add material and tick checklist items, but only the owner approves steps and decides the reviewers' changes.
 

@@ -1,5 +1,5 @@
 """Start the draft suggests what to include (David, 7 Nov 2026): Claude, the Writer's model, reads the call, Velocity's
-facts, the Proposal Register and the library's list, and recommends the format, how to approve, a direction and the past
+facts, the Proposal Register and the library's list, and recommends the format, the mode, a direction and the past
 work to build on. Asked from the dialog, answered by run.py --assistant, kept for the next time the dialog opens."""
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ def library() -> None:
                         "outcome": "pending", "why_won_or_lost": "", "themes": "legacy modernization"})
 
 
-ANSWER = {"format": "White paper", "format_why": "The call asks for white papers.", "approval_mode": "key_gates",
-          "approval_why": "Familiar ground: Project Argus was the same kind of bid.",
+ANSWER = {"format": "White paper", "format_why": "The call asks for white papers.", "mode": "semi_auto",
+          "mode_why": "Familiar ground: Project Argus was the same kind of bid.",
           "direction": "Lead with the legacy modernization work in PP-01 — and Echo (PR-01).",
           "builds_on": [{"id": "fold-argus", "why": "The closest past bid."}, {"id": "made-up", "why": "x"},
                         {"id": "file-cap", "why": "The capability statement."}]}
@@ -57,16 +57,16 @@ def test_the_prompt_holds_the_call_the_ranked_register_and_the_library_s_ids(led
                   "file-cap", "Capability statement.pdf"):
         assert words in prompt.user, words
     assert "file-elsewhere" not in prompt.user   # only submissions and company reference files can be built on
-    assert "White paper" in prompt.system and "key_gates" in prompt.system and "NEEDS FACT" in prompt.system
+    assert "White paper" in prompt.system and all(f'"{mode}"' in prompt.system for mode in lq.MODES) and "NEEDS FACT" in prompt.system
 
 
 def test_an_answer_is_checked_before_it_is_kept(ledger_db: str) -> None:
     kept = suggest.parse(fenced(ANSWER), {"fold-argus", "fold-scribe", "file-cap"})
-    assert kept["format"] == "White paper" and kept["approval_mode"] == "key_gates"
+    assert kept["format"] == "White paper" and kept["mode"] == "semi_auto"
     assert [b["id"] for b in kept["builds_on"]] == ["fold-argus", "file-cap"]   # an id not on the list is dropped
     assert "—" not in kept["direction"] and "PP-01" in kept["direction"]
-    odd = suggest.parse(fenced({**ANSWER, "format": "Poem", "approval_mode": "sometimes", "builds_on": "nope"}), set())
-    assert (odd["format"], odd["approval_mode"], odd["builds_on"]) == (None, None, [])
+    odd = suggest.parse(fenced({**ANSWER, "format": "Poem", "mode": "sometimes", "builds_on": "nope"}), set())
+    assert (odd["format"], odd["mode"], odd["builds_on"]) == (None, None, [])
     with pytest.raises(suggest.SuggestionError):
         suggest.parse("no json here", set())
 

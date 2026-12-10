@@ -24,7 +24,7 @@ def test_migrate_creates_tables_and_is_idempotent(tmp_path: Path) -> None:
                      "017_draft_suggestions.sql", "018_profile_pictures.sql",
                      "019_bar_theme.sql", "020_unsure.sql",
                      "021_team_tags.sql", "022_top10_ratings.sql", "023_review_stage_and_feedback.sql",
-                     "024_step_progress.sql"]
+                     "024_step_progress.sql", "025_draft_mode.sql"]
     assert migrate.apply(url) == []
     assert migrate.list_tables(url) == ["briefs", "call_feedback", "call_tags", "calls", "change_requests", "chat_messages", "checklist_items", "decisions", "draft_suggestions",
                                          "drive_items", "fit_ratings", "judgments", "linear_issues", "people", "profile_pictures", "profiles", "proposals", "pursuit_events", "pursuit_steps",
@@ -219,6 +219,23 @@ def test_024_keeps_a_running_steps_phase_place_spend_and_finished_phases(tmp_pat
     try:
         columns = {c[1] for c in conn.execute("PRAGMA table_info(pursuit_steps)")}
         assert {"phase", "phase_index", "phase_count", "phase_at", "spent_usd", "phases"} <= columns
+    finally:
+        conn.close()
+
+
+def test_025_adds_a_draft_mode_and_leaves_older_drafts_without_one(tmp_path: Path) -> None:
+    """PRO-969: additive, so no row is rewritten; a draft without a mode keeps what its approval setting meant."""
+    migrate.apply(f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
+    conn = sqlite3.connect(tmp_path / "m.db")
+    try:
+        conn.execute("INSERT INTO calls (id, portal, first_seen_at, last_seen_at, updated_at) VALUES ('c1', 'SAM.gov', 'now', 'now', 'now')")
+        conn.execute("INSERT INTO pursuits (call_id, owner, current_step, created_at, updated_at) "
+                     "VALUES ('c1', 'David Wood', 'discovery', 'now', 'now')")
+        assert conn.execute("SELECT mode, approval_mode FROM pursuits").fetchone() == (None, "every_step")
+        for mode in ("manual", "semi_auto", "auto"):
+            conn.execute("UPDATE pursuits SET mode = ?", (mode,))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE pursuits SET mode = 'sometimes'")
     finally:
         conn.close()
 

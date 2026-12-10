@@ -8,11 +8,11 @@ import { startDraftAction, suggestDraftAction, type SuggestResult } from "@/app/
 import { Avatar } from "@/components/Avatar";
 import { NOTICE_KEYS } from "@/lib/decide";
 import { POLL_MS } from "@/lib/ask";
+import { MODES, type Mode } from "@/lib/modes";
 import { FORMATS, folderName } from "@/lib/proposals";
 import { parseSuggestion, suggestionInFlight, suggestStatus, withSuggestedFirst, type Suggestion, type SuggestionRow } from "@/lib/suggest";
 
 type Chosen = { id: string; title: string; portal: string; due: string; format: string };
-type Approval = "every_step" | "key_gates";
 // Stop waiting on a suggestion after three minutes. On 9 Nov one took 31 seconds; the assistant answers from the scan PC,
 // and three minutes covers a slow answer without holding Start back for long.
 const GIVE_UP_MS = 3 * 60 * 1000;
@@ -24,7 +24,7 @@ const GIVE_UP_MS = 3 * 60 * 1000;
  * Until the worker has run, it says Drafting is not set up yet (P8).
  *
  * With `suggests` (migration 017; David, 7 Nov 2026), Suggest what to include asks Claude, through run.py --assistant,
- * for the format, the approval mode, a Direction and the past work to build on, and fills them in for the person to
+ * for the format, the mode, a Direction and the past work to build on, and fills them in for the person to
  * change. The newest suggestion for the call fills the dialog in when it opens.
  *
  * Waiting on the server (Task 2, 18 Nov 2026): from the click, Suggest says Asking Claude... with a turning ring, then
@@ -46,7 +46,7 @@ export function StartDraftDialog({ people, owner, readiness, lastSeen, pastWork,
   const [call, setCall] = useState<Chosen | null>(null);
   const [returnTo, setReturnTo] = useState("/proposals");
   const [format, setFormat] = useState(FORMATS[0]);
-  const [approval, setApproval] = useState<Approval>("every_step");
+  const [mode, setMode] = useState<Mode>("manual");
   const [direction, setDirection] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
@@ -65,7 +65,7 @@ export function StartDraftDialog({ people, owner, readiness, lastSeen, pastWork,
       setReturnTo(`${url.pathname}${url.search}`);
       const chosen = { id: data.startDraft ?? "", title: data.title ?? "", portal: data.portal ?? "", due: data.due ?? "", format: data.format ?? FORMATS[0] };
       setFormat(FORMATS.includes(chosen.format) ? chosen.format : FORMATS[0]);
-      setApproval("every_step");
+      setMode("manual");
       setDirection("");
       setPicked(new Set());
       setSuggestion(null);
@@ -96,7 +96,7 @@ export function StartDraftDialog({ people, owner, readiness, lastSeen, pastWork,
 
   const apply = useCallback((s: Suggestion) => {
     if (s.format) setFormat(s.format);
-    if (s.approvalMode) setApproval(s.approvalMode);
+    if (s.mode) setMode(s.mode);
     if (s.direction) setDirection(s.direction.slice(0, 2000));
     if (s.buildsOn.length) setPicked(new Set(s.buildsOn.map((b) => b.id)));
     setSuggestion(s);
@@ -212,7 +212,7 @@ export function StartDraftDialog({ people, owner, readiness, lastSeen, pastWork,
                   ? suggestStatus(waiting.state, waiting.seenAt, waiting.now)
                   : suggestion
                     ? `Filled in from Claude's suggestion${suggestedAt ? ` of ${suggestedAt.slice(0, 16).replace("T", " ")} UTC` : ""}. Change anything before you start.`
-                    : "Claude can recommend the format, how to approve, a direction and the past work to build on."}
+                    : "Claude can recommend the format, the mode, a direction and the past work to build on."}
               </span>
               {suggestError ? (
                 <div className="suggest-error">
@@ -239,24 +239,20 @@ export function StartDraftDialog({ people, owner, readiness, lastSeen, pastWork,
             </label>
 
             <fieldset className="field">
-              <legend className="field-label">User approval required</legend>
-              <div className="radio-cards">
-                <label className="radio-card">
-                  <input type="radio" name="approval_mode" value="every_step" checked={approval === "every_step"} onChange={() => setApproval("every_step")} />
-                  <span>
-                    <strong>Every step</strong>
-                    <span>You approve each step before the next starts</span>
-                  </span>
-                </label>
-                <label className="radio-card">
-                  <input type="radio" name="approval_mode" value="key_gates" checked={approval === "key_gates"} onChange={() => setApproval("key_gates")} />
-                  <span>
-                    <strong>Key gates only</strong>
-                    <span>You decide Go or no-go, the Outline and Submit</span>
-                  </span>
-                </label>
+              <legend className="field-label">Mode</legend>
+              <div className="radio-cards radio-cards-three">
+                {MODES.map((m) => (
+                  <label key={m.value} className="radio-card">
+                    <input type="radio" name="mode" value={m.value} checked={mode === m.value} onChange={() => setMode(m.value)} />
+                    <span>
+                      <strong>{m.label}</strong>
+                      <span>{m.stops}</span>
+                    </span>
+                  </label>
+                ))}
               </div>
-              {suggestion?.approvalWhy ? <span className="suggest-why">Claude: {suggestion.approvalWhy}</span> : null}
+              <span className="hint">You can change it at any step, from the draft&apos;s Progress panel.</span>
+              {suggestion?.modeWhy ? <span className="suggest-why">Claude: {suggestion.modeWhy}</span> : null}
             </fieldset>
 
             <p className="draft-facts">

@@ -90,7 +90,7 @@ def announce(client: Any = None) -> dict[str, Any]:
     ids = slack_ids()
     posted = 0
     for row in lq.steps_to_announce():
-        if not lq.needs_owner(row["step"], row["approval_mode"]) or not row["slack_ts"]:
+        if not lq.needs_owner(row, lq.draft_mode(row)) or not row["slack_ts"]:
             continue   # the worker approves it itself, or the call's card could not be posted
         text = f"{mention(row['owner'], ids)} {step_name(row['step'])} is ready for you. {workspace_link(row['call_id'], row['step'])}"
         if _reply(client, row, text.strip()):
@@ -123,7 +123,7 @@ def _digests(client: Any, today: date, ids: dict[str, str]) -> int:
         return 0
     waiting: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in lq.steps_waiting_on_owners():
-        if row["state"] != "ready" or lq.needs_owner(row["step"], row["approval_mode"]):
+        if row["state"] != "ready" or lq.needs_owner(row, lq.draft_mode(row)):
             waiting[row["owner"]].append(row)
     posted = 0
     for owner, rows in waiting.items():

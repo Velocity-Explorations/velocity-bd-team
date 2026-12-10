@@ -11,7 +11,7 @@ The goal is to understand an opportunity, its fit to Velocity and its submission
 
 ## How this runs
 
-The dashboard's worker runs one phase at a time, as one workspace step. Each phase ends with a question for the proposal's **owner**, shown on the step's card as "Your call". The owner approves, asks for changes with a note (you redo the phase with the note), or adds material. Do not start the next phase until the step is approved. With key gates only, Phases 1 to 4 are approved automatically and only Phase 5 waits for the owner.
+The dashboard's worker runs one phase at a time, as one workspace step. Each phase ends with a question for the proposal's **owner**, shown on the step's card as "Your call". The owner approves, asks for changes with a note (you redo the phase with the note), or adds material. Do not start the next phase until the step is approved. The draft's mode says where it stops: in Manual every phase waits for the owner; in Semi-Auto Phase 3, which ends with the Blue team, and Phase 5 wait; in Auto only a Phase 5 brief that does not recommend Go waits.
 
 You are given:
 - the call from the ledger: its title, portal, URL, description, deadline, type and tags;

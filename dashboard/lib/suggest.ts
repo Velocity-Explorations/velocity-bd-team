@@ -1,11 +1,13 @@
 // What Start the draft suggests (David, 7 Nov 2026): Claude's recommendation for a call, read from draft_suggestions,
-// to fill the dialog in for the person to change. No imports, so `node --test` can load it directly.
+// to fill the dialog in for the person to change. Its only import is a type, so `node --test` can load it.
+
+import type { Mode } from "./modes";
 
 export type Suggestion = {
   format: string | null;
   formatWhy: string;
-  approvalMode: "every_step" | "key_gates" | null;
-  approvalWhy: string;
+  mode: Mode | null;
+  modeWhy: string;
   direction: string;
   buildsOn: { id: string; why: string }[];
 };
@@ -13,6 +15,9 @@ export type SuggestionRow = { id: number; state: string; suggestion: string | nu
 
 const OFFLINE_MS = 2 * 60 * 1000;
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+/** The modes a stored suggestion may name: the three, and the two names kept from before 10 Dec 2026 (PRO-969). */
+const SUGGESTED_MODES: Record<string, Mode> = { manual: "manual", semi_auto: "semi_auto", auto: "auto", every_step: "manual", key_gates: "semi_auto" };
 
 /** A stored suggestion, keeping only the formats and the past work the dialog offers; null when it cannot be read. */
 export function parseSuggestion(json: string | null | undefined, formats: string[], itemIds: Set<string>): Suggestion | null {
@@ -24,7 +29,6 @@ export function parseSuggestion(json: string | null | undefined, formats: string
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
-  const mode = v.approval_mode === "every_step" || v.approval_mode === "key_gates" ? v.approval_mode : null;
   const buildsOn = Array.isArray(v.builds_on)
     ? v.builds_on.flatMap((b) => {
         if (!b || typeof b !== "object") return [];
@@ -35,8 +39,8 @@ export function parseSuggestion(json: string | null | undefined, formats: string
   return {
     format: typeof v.format === "string" && formats.includes(v.format) ? v.format : null,
     formatWhy: text(v.format_why),
-    approvalMode: mode,
-    approvalWhy: text(v.approval_why),
+    mode: SUGGESTED_MODES[String(v.mode ?? v.approval_mode)] ?? null,
+    modeWhy: text(v.mode_why ?? v.approval_why),
     direction: text(v.direction),
     buildsOn,
   };

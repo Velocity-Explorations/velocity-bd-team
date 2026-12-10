@@ -1,6 +1,6 @@
 """What Start the draft suggests (David, 7 Nov 2026): Claude, the Writer's model, recommends how to set a draft up.
 
-    suggestion, dollars = suggest(call_id)   # {"format", "format_why", "approval_mode", "approval_why", "direction", "builds_on"}
+    suggestion, dollars = suggest(call_id)   # {"format", "format_why", "mode", "mode_why", "direction", "builds_on"}
 
 It reads what the Writer reads before Discovery: the call as the scanner saved it, both judges' verdicts and the team's
 notes, Velocity's facts (first in the request, so the API caches them), the Proposal Register ranked as the Writer ranks
@@ -25,7 +25,6 @@ from drafting.steps import fix_dashes
 from ledger import queries as lq
 
 FORMATS = ("White paper", "RFI response", "SBIR or STTR technical volume", "Full proposal", "Pitch deck", "Other")
-APPROVAL_MODES = ("every_step", "key_gates")
 FOLDER = "application/vnd.google-apps.folder"
 REGISTER_ROWS = 15          # the most relevant Register rows the prompt shows in full
 BUILDS_ON_MAX = 5
@@ -43,12 +42,12 @@ class SuggestionError(RuntimeError):
 SYSTEM = f"""You advise Velocity Explorations' business development team on how to set up a proposal draft before the Writer starts on it. Velocity's facts come first in this request and are the only source for claims about the company: cite each fact you rely on by its id (F-, PP-, PR-, PE-). Never invent a fact; where one the bid needs is missing, write NEEDS FACT: and what is missing.
 
 Answer with one fenced json block and nothing else, in this shape:
-{{"format": "...", "format_why": "...", "approval_mode": "...", "approval_why": "...", "direction": "...", "builds_on": [{{"id": "...", "why": "..."}}]}}
+{{"format": "...", "format_why": "...", "mode": "...", "mode_why": "...", "direction": "...", "builds_on": [{{"id": "...", "why": "..."}}]}}
 
 - format: exactly one of {", ".join(FORMATS)}: what the call asks the team to submit.
 - format_why: one short sentence.
-- approval_mode: "key_gates" when the bid is familiar ground close to past work and the deadline leaves room; "every_step" when it is new ground, large, unclear, or the deadline is near enough that a wrong turn would cost the bid.
-- approval_why: one short sentence.
+- mode: how far the draft runs before it stops for its owner. "manual" stops after every step: when the bid is new ground, large, unclear, or the deadline is near enough that a wrong turn would cost it. "semi_auto" stops after each color team review and at the decision to bid: when it is familiar ground close to past work and the deadline leaves room. "auto" stops only before submitting: for a short answer with little at stake, such as an RFI close to past work.
+- mode_why: one short sentence.
 - direction: at most 1,200 characters of plain sentences, written to the Writer: the angle that answers what the buyer wants; the past performance and products to lead with, by id; a partner to name only if the facts show one fits; and the watch-outs (eligibility, CUI or CMMC, page or format limits, dates, anything the call rules out).
 - builds_on: up to {BUILDS_ON_MAX} items from the PAST WORK list, most useful first, each by its id exactly as listed and with a one-line why. Only ids from that list.
 
@@ -133,8 +132,8 @@ def parse(answer: str, library_ids: Iterable[str]) -> dict[str, Any]:
     return {
         "format": found.get("format") if found.get("format") in FORMATS else None,
         "format_why": _text(found.get("format_why"), WHY_CHARS),
-        "approval_mode": found.get("approval_mode") if found.get("approval_mode") in APPROVAL_MODES else None,
-        "approval_why": _text(found.get("approval_why"), WHY_CHARS),
+        "mode": found.get("mode") if found.get("mode") in lq.MODES else None,
+        "mode_why": _text(found.get("mode_why"), WHY_CHARS),
         "direction": fix_dashes(str(found.get("direction") or "").strip())[:DIRECTION_CHARS],
         "builds_on": picks[:BUILDS_ON_MAX],
     }

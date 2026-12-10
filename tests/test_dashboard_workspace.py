@@ -142,6 +142,11 @@ def seed() -> dict[str, int]:
     ], "requirements")
     found["row"] = _pursuit("ws-row", "Workspace row")   # PRO-925: decided from its row in the step list
     _saved(found["row"], "discovery")
+    found["mode"] = _pursuit("ws-mode", "Workspace mode")   # PRO-969: switched while its Discovery waits
+    _saved(found["mode"], "discovery")
+    found["mode-stop"] = _pursuit("ws-mode-stop", "Workspace mode stop")   # waits where Semi-Auto stops too
+    _through(found["mode-stop"], "alignment")
+    _saved(found["mode-stop"], "alignment")
     found["row-gate"] = _pursuit("ws-row-gate", "Workspace row gate")
     _through(found["row-gate"], "go_no_go")
     _saved(found["row-gate"], "go_no_go")
@@ -549,11 +554,12 @@ def test_the_page_shows_the_header_the_track_the_steps_and_the_open_card(page: A
     facts = page.locator(".ws-facts").inner_text()
     for expected in ("SAM.gov / White paper", "Owner: David Wood", "Working with: Shaun Jones", "On the scan PC until Drive is set up"):
         assert expected in facts, expected
-    for gone in ("User approval required", "Spent"):   # layout v2: the approval mode moves to People, the spend goes (WV2)
+    for gone in ("User approval required", "Spent"):   # layout v2: the spend goes (WV2); the mode is in Progress (PRO-969)
         assert gone not in facts, gone
     assert page.locator(".ws-facts .person .avatar").count() == 2   # David, 9 Nov: the owner and Shaun, each with a face
+    assert page.locator(".ws-mode-name").inner_text() == "Manual"   # read by everyone, switched by the owner
     page.get_by_role("button", name="People").click()
-    assert "User approval required: every step" in page.locator("#ws-people").inner_text()
+    assert "approval required" not in page.locator("#ws-people").inner_text()
     assert "Qualifying" in page.locator(".ws-crumb").inner_text()
     assert page.locator(".ws-strip").count() == 0   # layout v2: progress lives in the step list (WV6)
     names = [t.strip().lower() for t in page.locator(".ws-track > li .ws-track-name").all_inner_texts()]
@@ -862,13 +868,65 @@ def test_stop_here_no_go_stops_the_draft_and_marks_the_call_not_relevant(page: A
     assert "No-go" in page.locator(".ws-crumb").inner_text()
 
 
+def test_the_owner_switches_the_mode_and_is_asked_before_it_approves_the_waiting_step(page: Any, site: dict[str, int]) -> None:
+    """PRO-969 (David, 10 Dec 2026): Manual, Semi-Auto or Auto, at any step. A mode that would not stop at the step waiting
+    now approves it, so the switch says so first; then the worker goes on by itself and the page follows."""
+    from drafting import worker
+
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-mode")
+    mode = page.locator(".ws-mode")
+    assert [t.strip() for t in mode.locator(".ws-mode-switch button").all_inner_texts()] == ["Manual", "Semi-Auto", "Auto"]
+    assert mode.locator("button[aria-pressed=true]").inner_text() == "Manual"
+    assert mode.locator(".ws-mode-line").inner_text() == "Stops after every step for the owner to review."
+    ask = mode.locator(".ws-mode-ask")
+    mode.get_by_role("button", name="Semi-Auto").click()
+    assert ask.locator("p").inner_text() == "Semi-Auto approves Discovery, which waits for you now, and goes on."
+    ask.get_by_role("button", name="Cancel").click()
+    assert ask.count() == 0
+    with ledger():
+        assert lq.get_pursuit(site["mode"])["mode"] == "manual"          # asked, not switched
+    mode.get_by_role("button", name="Semi-Auto").click()
+    act(page, ask.get_by_role("button", name="Switch to Semi-Auto"))
+    assert "Semi-Auto. The worker approves Discovery and goes on, within about 20 seconds." in notice(page)
+    assert page.locator(".ws-mode button[aria-pressed=true]").inner_text() == "Semi-Auto"
+    assert steps_of(site["mode"]) == [("discovery", 1, "ready")]         # the worker does it, at its next look
+    with ledger():
+        assert worker.go_on() == 1
+    page.wait_for_function("() => [...document.querySelectorAll('.ws-row')].some((r) => /Opportunity summary/.test(r.textContent) "
+                           "&& /queued/i.test(r.querySelector('.ws-word')?.textContent ?? ''))", timeout=30_000)
+    page.get_by_role("button", name="History", exact=True).click()
+    said = page.locator("#ws-history").inner_text()
+    assert "Mode: Semi-Auto, was Manual" in said and "Discovery approved automatically (Semi-Auto)" in said
+
+
+def test_a_mode_that_also_stops_at_the_waiting_step_switches_in_one_click(page: Any, site: dict[str, int]) -> None:
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-mode-stop")                                  # Alignment, with the Blue team's review
+    act(page, page.locator(".ws-mode").get_by_role("button", name="Semi-Auto"))
+    assert "Semi-Auto. Stops after each color team review, at Go or no-go and at Submit." in notice(page)
+    assert steps_of(site["mode-stop"])[-1] == ("alignment", 1, "ready")
+    open_workspace(page, "ws-mode-stop")                                  # the last notice leaves the address: act waits for the next
+    page.locator(".ws-mode").get_by_role("button", name="Auto", exact=True).click()
+    assert "Auto approves Alignment" in page.locator(".ws-mode-ask p").inner_text()
+    act(page, page.locator(".ws-mode").get_by_role("button", name="Manual"))
+    with ledger():
+        assert lq.get_pursuit(site["mode-stop"])["mode"] == "manual"
+
+
+def test_people_working_with_the_owner_read_the_mode_and_cannot_switch_it(page: Any, site: dict[str, int]) -> None:
+    log_in(page, "Shaun Jones")
+    open_workspace(page, "ws-mode-stop")
+    assert page.locator(".ws-mode-name").inner_text() == "Manual" and page.locator(".ws-mode button").count() == 0
+
+
 def test_show_history_lists_what_happened(page: Any, site: dict[str, int]) -> None:
     open_workspace(page, "ws-approve")
     assert page.locator("#ws-history").is_hidden()
     page.get_by_role("button", name="History", exact=True).click()   # named History in layout v2 (WV2)
     history = page.locator("#ws-history")
     assert history.is_visible()
-    assert "Started the draft: White paper, every step approved" in history.inner_text()
+    assert "Started the draft: White paper, Manual" in history.inner_text()
 
 
 # --------------------------------------------------------------------- layout v2 (docs/design/workspace-v2, PRO-930)

@@ -9,6 +9,7 @@ import { WorkspaceLiveProvider } from "@/components/WorkspaceLive";
 import { Flash } from "@/components/bits";
 import { drafting, labeler, timeZone } from "@/lib/me";
 import { pastWorkGroups, pastWorkLabel } from "@/lib/pastwork";
+import { draftMode, needsOwner } from "@/lib/modes";
 import { liveWorkspace, pastWork, workspace } from "@/lib/queries";
 import { formatTime } from "@/lib/format";
 import { liveStepOf, stepProgress } from "@/lib/progress";
@@ -67,8 +68,11 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
   const open = openStep(firstParam(sp.step, 40) || undefined, latest, pursuit.current_step);
   const row = latest.get(open);
   const can = permissions(viewer, pursuit.owner, parseJson<string[]>(pursuit.collaborators, []));
-  // A step waiting for the worker or being worked shows live, asked again every 10 seconds (PRO-927).
-  const live = found.steps.some((s) => s.state === "queued" || s.state === "working") ? await liveWorkspace(call.id) : null;
+  // A step waiting for the worker or being worked shows live, asked again every 10 seconds (PRO-927); so does one the
+  // worker is about to go on from by itself, in the draft's mode (PRO-969).
+  const current = latest.get(pursuit.current_step);
+  const goingOn = pursuit.state === "working" && current?.state === "ready" && !needsOwner(current, draftMode(pursuit));
+  const live = goingOn || found.steps.some((s) => s.state === "queued" || s.state === "working") ? await liveWorkspace(call.id) : null;
   const running = live ? liveStepOf(live.steps) : null;
   const percent = live && running?.state === "working" ? stepProgress(new Date(live.now), running, live.typical).percent : null;
   const notice = firstParam(sp.notice, 300);
