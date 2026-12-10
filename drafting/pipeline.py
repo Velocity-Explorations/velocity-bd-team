@@ -124,6 +124,7 @@ class State:
     outline: str = ""
     draft: str = ""                                   # the best draft so far
     stats: dict[str, Any] = field(default_factory=dict)  # the running phase's stats
+    whole: bool = False                               # the workspace sends each document whole; the command line keeps the reference's limits
 
 
 def _write(out_dir: Path, name: str, text: str) -> None:
@@ -301,8 +302,8 @@ def phase_675_compliance(inputs: DraftInputs, state: State, out_dir: Path, hooks
 
 def phase_7_checklist(inputs: DraftInputs, state: State, out_dir: Path, hooks: Hooks) -> State:
     prompt = prompts.p7_checklist(company=state.run.company, title=inputs.title, agency=inputs.agency,
-                                  due_date=inputs.due_date, requirements=state.requirements[:20_000],
-                                  outline=state.outline[:15_000], draft=state.draft)
+                                  due_date=inputs.due_date, requirements=state.requirements[:None if state.whole else 20_000],
+                                  outline=state.outline[:None if state.whole else 15_000], draft=state.draft)
     _write(out_dir, "checklist.md", _ask(state, "7", prompt, "building checklist"))
     state.stats["needs_input"] = state.draft.count("[NEEDS INPUT")
     return state

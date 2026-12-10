@@ -168,7 +168,7 @@ def _scan(ctx: StepContext, name: str) -> dict[str, Any]:
 
 def _alignment(ctx: StepContext) -> str:
     alignment = ctx.earlier("alignment.md")
-    return prompts.ALIGNMENT_BLOCK_HEADER + alignment[:15_000] if alignment else ""
+    return prompts.ALIGNMENT_BLOCK_HEADER + alignment if alignment else ""
 
 
 WORDS_PER_PAGE = 350   # Velocity's submitted technical volumes run about 380 words a page, a winning one 315 (PRO-565)
@@ -320,7 +320,7 @@ def pink_team(ctx: StepContext, outline: str) -> tuple[dict[str, str], dict[str,
     approves the outline (David, 2 Dec 2026); since step 4 the review also moves the draft's review stage forward to
     Pink team (gate_reached). A gap only a person can close goes on the submission checklist (PRO-973)."""
     system = PINK_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
-    requirements = ctx.earlier("requirements.md", 25_000).strip() or "(no requirements analysis was saved)"
+    requirements = ctx.earlier("requirements.md").strip() or "(no requirements analysis was saved)"
     user = "\n".join([f"THE OUTLINE\n{outline.strip()}\n\nTHE REQUIREMENTS ANALYSIS\n{requirements}", *material_lines(ctx.record)])
     reply = ctx.ask(Prompt(system, user), "pink team review", PINK_TOKENS)
     document, data = split_reply(reply)
@@ -660,7 +660,7 @@ def outline(ctx: StepContext) -> StepResult:
     p = prompts.p5_outline(company=profile(), knowledge_base=d.company_context, rag_context=d.past_experience[:20_000],
                            title=d.title, agency=d.agency, portal=d.portal, opp_type=d.opp_type, due_date=d.due_date,
                            requirements=ctx.earlier("requirements.md"), template=d.template.get("text") or prompts.DEFAULT_SECTIONS,
-                           alignment=ctx.earlier("alignment.md", 20_000))
+                           alignment=ctx.earlier("alignment.md"))
     instructions = _skill("## Phase 1:") + "\n\n" + _skill("## Phase 2:") + "\n\n" + PAGE_RATE
     bids, bid_files = _past_bids(ctx)
     reply = ctx.ask(Prompt(p.system, p.user + _workspace(ctx, instructions, OUTLINE_SPEC, past=bids.text)), "building outline",
@@ -688,7 +688,7 @@ def draft(ctx: StepContext) -> StepResult:
                          title=d.title, agency=d.agency, portal=d.portal, opp_type=d.opp_type, due_date=d.due_date,
                          requirements=ctx.earlier("requirements.md"),
                          outline=ctx.earlier("outline.md") or d.template.get("text") or prompts.DEFAULT_SECTIONS,
-                         alignment=ctx.earlier("alignment.md", 20_000))
+                         alignment=ctx.earlier("alignment.md"))
     bids, bid_files = _past_bids(ctx)
     budget = page_budget(ctx)
     newest, last = _newest(ctx), ""
@@ -741,7 +741,7 @@ def compliance(ctx: StepContext) -> StepResult:
     d = draft_inputs(ctx.record)
     p = prompts.p675_compliance(company=profile(), knowledge_base=d.company_context, alignment_context=_alignment(ctx),
                                 title=d.title, agency=d.agency, opp_type=d.opp_type, due_date=d.due_date,
-                                requirements=ctx.earlier("requirements.md", 25_000), draft=current)
+                                requirements=ctx.earlier("requirements.md"), draft=current)
     budget = page_budget(ctx)
     reply = ctx.ask(Prompt(p.system, p.user + _workspace(ctx, direction=False, placeholders=True,
                                                          budget=budget.lines(budget.count(current)) if budget else "")),
@@ -884,7 +884,7 @@ def gold_team(ctx: StepContext, current: str, passes: list[dict[str, Any]], docu
                           for waits in [waiting_for(r.get("waiting"))] for d in r.get("deficiencies") or [])
     proposed = "\n".join(f"- {p['reviewer']}: " + (f"{p['changes']} changes proposed" if p["status"] == "done" else "failed")
                          for p in passes)
-    reviewed = "\n\n".join(text[:12_000] for text in documents if text.strip())
+    reviewed = "\n\n".join(text for text in documents if text.strip())
     budget = page_budget(ctx)
     # its own open tasks from an earlier look are left out, since the list it gives now replaces them
     listed = _checklist_lines([i for i in lq.checklist(ctx.pursuit["id"]) if i["done"] or i["origin"] != "reviews"])
@@ -896,8 +896,8 @@ def gold_team(ctx: StepContext, current: str, passes: list[dict[str, Any]], docu
                         f"OPEN PLACEHOLDERS IN THE DRAFT\n{placeholder_line(placeholder_counts(current))}",
                         *([f"THE DRAFT'S LENGTH AGAINST THE PAGE LIMIT\n{budget.lines(budget.count(current))}"] if budget else []),
                         f"THE SUBMISSION CHECKLIST\n{listed or '(no checklist yet)'}",
-                        f"THE COMPLIANCE REPORT, ON DRAFT V1\n{ctx.earlier('compliance_report.md', 15_000).strip() or '(none saved)'}",
-                        f"THE GO OR NO-GO BRIEF\n{ctx.earlier('go_no_go_brief.md', 10_000).strip() or '(none saved)'}",
+                        f"THE COMPLIANCE REPORT, ON DRAFT V1\n{ctx.earlier('compliance_report.md').strip() or '(none saved)'}",
+                        f"THE GO OR NO-GO BRIEF\n{ctx.earlier('go_no_go_brief.md').strip() or '(none saved)'}",
                         call_facts(ctx.record, ctx.today)])
     system = GOLD_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
     try:
@@ -1172,8 +1172,8 @@ def _pipeline_state(ctx: StepContext, current: str) -> pipeline.State:
                  phase_label: str = "", **_: Any) -> str:
         return ctx.ask(Prompt(system, prompt), phase_label, max_tokens)
 
-    state = pipeline.State(run=pipeline.RunContext(generate=generate, model=None, company=profile(), abort=None))
-    # What people added goes first: the readiness checklist reads only the start of the requirements
+    state = pipeline.State(run=pipeline.RunContext(generate=generate, model=None, company=profile(), abort=None), whole=True)
+    # What people added goes first: it is newer than the requirements analysis, and corrects it
     added = "\n".join(material_lines(ctx.record)).strip()
     state.requirements = "\n\n".join(part for part in (added, ctx.earlier("requirements.md")) if part)
     state.alignment = ctx.earlier("alignment.md")
@@ -1291,7 +1291,7 @@ def _recheck(ctx: StepContext, path: Path, budget: Budget | None) -> tuple[dict[
     d = draft_inputs(ctx.record)
     p = prompts.p675_compliance(company=profile(), knowledge_base=d.company_context, alignment_context=_alignment(ctx),
                                 title=d.title, agency=d.agency, opp_type=d.opp_type, due_date=d.due_date,
-                                requirements=ctx.earlier("requirements.md", 25_000), draft=text)
+                                requirements=ctx.earlier("requirements.md"), draft=text)
     try:
         reply = ctx.ask(Prompt(p.system, p.user + _workspace(ctx, direction=False, placeholders=True) + FIX_IN_PLACE),
                         "final compliance re-check", pipeline.rewrite_room("6.75", text))
@@ -1339,7 +1339,7 @@ def white_glove(ctx: StepContext, final_text: str) -> tuple[dict[str, Any], dict
     checklist = _checklist_lines(lq.checklist(ctx.pursuit["id"]))
     system = WHITE_GLOVE_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
     user = "\n\n".join([time_left, f"THE FINAL VERSION\n{final_text.strip()}",
-                        f"THE REQUIREMENTS ANALYSIS\n{ctx.earlier('requirements.md', 25_000).strip() or '(none saved)'}",
+                        f"THE REQUIREMENTS ANALYSIS\n{ctx.earlier('requirements.md').strip() or '(none saved)'}",
                         f"THE SUBMISSION CHECKLIST\n{checklist or '(no checklist yet)'}", call_facts(ctx.record, ctx.today)])
     try:
         reply = ctx.ask(Prompt(system, user), "white glove review", WHITE_GLOVE_TOKENS)
