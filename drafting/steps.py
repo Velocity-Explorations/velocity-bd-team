@@ -22,7 +22,6 @@ from drafting.inputs import CallRecord, call_facts
 from drafting.prompts import Prompt
 from ledger import queries as lq
 
-EARLIER_CHARS = 30_000
 JSON_BLOCK = re.compile(r"```json\s*(.*?)```", re.S | re.I)
 EN_DASH, EM_DASH = chr(0x2013), chr(0x2014)
 DASH = f"[{EN_DASH}{EM_DASH}]"
@@ -77,10 +76,11 @@ class StepContext:
         to the version that waited."""
         return bool(self.note) and (self.previous or {}).get("state") == "approved"
 
-    def earlier(self, name: str, limit: int = EARLIER_CHARS) -> str:
-        """A document an earlier step saved in the pursuit's folder, or empty."""
+    def earlier(self, name: str) -> str:
+        """A document an earlier step saved in the pursuit's folder, whole, or empty. Cut at 25,000 or 30,000 characters, the
+        requirements analysis lost its last section, the keywords the Compliance check checks against (PRO-978)."""
         path = self.work_dir / name
-        return path.read_text(encoding="utf-8")[:limit] if path.exists() else ""
+        return path.read_text(encoding="utf-8") if path.exists() else ""
 
     def save(self, name: str, text: str, label: str) -> dict[str, str]:
         """Save a document to the pursuit's folder, dashes replaced; the file entry for pursuit_steps.files."""
@@ -131,7 +131,7 @@ def previous_content(previous: Mapping[str, Any] | None) -> dict[str, Any]:
 
 
 def previous_document(previous: Mapping[str, Any] | None) -> str:
-    return str(previous_content(previous).get("document") or "")[:EARLIER_CHARS]
+    return str(previous_content(previous).get("document") or "")
 
 
 # The steps whose color team's findings go back to the Writer, up to three times in Auto (PRO-970, PRO-973). Alignment and

@@ -177,6 +177,47 @@ def test_what_people_add_is_in_every_prompt_that_writes_or_checks_the_proposal(
         assert f"David Wood: {CORRECTION}" in user and "newer than the documents from earlier steps" in user, label
 
 
+LONG = "# Requirements analysis\n" + "A requirement of the call. " * 2_500          # 67,500 characters, as none has been yet
+KEYWORDS = "## 6. SOLICITATION TERMINOLOGY & KEYWORDS: SOURCE OF TRUTH\nsuper intelligence"
+
+
+@pytest.mark.parametrize(("step", "files", "labels"), [
+    ("outline", {}, ["building outline", "pink team review"]),
+    ("draft", {"outline.md": "# Outline"}, ["drafting response"]),
+    ("compliance", {"draft_v1.md": V2}, ["compliance check"]),
+    ("reviews", {"draft_v2.md": V2}, ["review 1 of 3: External evaluator", "review 3 of 3: Velocity leadership"]),
+    ("final", {"outline.md": "# Outline", "draft_v3.md": V2}, ["building checklist", "final compliance re-check", "white glove review"]),
+    ("submit", {"draft_final.md": V2}, ["submission packet"]),
+])
+def test_every_step_reads_the_whole_requirements_analysis(step: str, files: dict[str, str], labels: list[str], ledger_db: str, tmp_path: Path) -> None:
+    """PRO-978 (10 Dec 2026): the analysis's last section, the call's keywords, is what the Compliance check checks against.
+    The check read the analysis's first 25,000 characters, and on the Tradewinds draft that section began at 28,022."""
+    model = Model()
+    ctx = _context(tmp_path, model, step, {**EARLIER, "requirements.md": f"{LONG}\n\n{KEYWORDS}", **files})
+    write.RUNNERS[step](ctx)
+    for label in labels:
+        assert KEYWORDS in next(p.user for asked, p, _ in model.asked if label in asked), label
+
+
+def test_the_gold_team_reads_each_review_and_the_brief_whole(ledger_db: str, tmp_path: Path) -> None:
+    long = "Word. " * 5_000
+    model = Model()
+    ctx = _context(tmp_path, model, "reviews", {**EARLIER, "draft_v2.md": V2, "compliance_report.md": long + "LAST OF THE REPORT",
+                                                "go_no_go_brief.md": long + "LAST OF THE BRIEF"})
+    write.gold_team(ctx, V2, [], [long + "LAST OF THE REVIEW"])
+    user = model.prompt("gold team review").user
+    for last in ("LAST OF THE REPORT", "LAST OF THE BRIEF", "LAST OF THE REVIEW"):
+        assert last in user, last
+
+
+@pytest.mark.parametrize(("step", "label"), [("outline", "building outline"), ("draft", "drafting response"), ("compliance", "compliance check")])
+def test_the_drafting_prompts_have_the_whole_alignment(ledger_db: str, tmp_path: Path, step: str, label: str) -> None:
+    files = {**EARLIER, "alignment.md": "# Alignment\n" + "It fits. " * 4_000 + "LAST OF THE ALIGNMENT", "outline.md": "# Outline", "draft_v1.md": V2}
+    model = Model()
+    write.RUNNERS[step](_context(tmp_path, model, step, files))
+    assert "LAST OF THE ALIGNMENT" in model.prompt(label).user + model.prompt(label).system
+
+
 def test_dashes_are_replaced_in_words_ranges_and_lists() -> None:
     assert steps.fix_dashes(f"Echo C2 {EM} offline") == "Echo C2, offline"
     assert steps.fix_dashes(f"pages 3{EN}5 and 2026{EM}2027") == "pages 3 to 5 and 2026 to 2027"
