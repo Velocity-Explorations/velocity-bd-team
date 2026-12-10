@@ -383,6 +383,7 @@ function stepDetail({ step, row, pursuit, viewer, can, targets, label, tz }: {
       return result ? `${head}. ${result}` : head;
     }
     case "ready":
+      if (step === "submit") return `Prepared ${row.finished_at ? clock(row.finished_at, tz) : ""}. Nothing is sent: ${can.decide ? "you submit" : `${viewer.ownerLabel} submits`} on the portal`;
       return `${row.finished_at ? `Prepared ${clock(row.finished_at, tz)}. ` : ""}Waiting on ${can.decide ? "you" : viewer.ownerLabel}${target ? `, target ${target}` : ""}`;
     case "working":
       return row.started_at ? `Started ${clock(row.started_at, tz)}` : "";
@@ -399,7 +400,7 @@ function stepDetail({ step, row, pursuit, viewer, can, targets, label, tz }: {
   }
 }
 
-/** A step's row (WV8): its number, or a white diamond for Go or no-go and Mark submitted, its name, its state in words,
+/** A step's row (WV8): its number, or a white diamond for Go or no-go and the submission packet, its name, its state in words,
  *  and its line of detail on the open row, a running one, and on hover or focus. A reached step is a link. */
 function StepListRow({ step, row, open, pursuit, viewer, can, targets, label, tz }: {
   step: (typeof STEPS)[number];
@@ -426,7 +427,7 @@ function StepListRow({ step, row, open, pursuit, viewer, can, targets, label, tz
       <span className="ws-row-mark" aria-hidden="true">
         {decision ? <Diamond gate={null} passed={row?.state === "approved"} /> : step.number}
       </span>
-      <span className="ws-row-name">{step.name === "submit" ? "Mark submitted" : step.label}</span>
+      <span className="ws-row-name">{step.label}</span>
       <span className={`ws-word tone-${stateTone(word)}`}>{word}</span>
       {live ? <LiveRowMeta step={step.name} fallback={detail} /> : detail ? <span className="ws-row-meta">{detail}</span> : null}
     </>
