@@ -41,6 +41,7 @@ TASK_BUDGET_BETA = "task-budgets-2026-03-13"
 TASK_BUDGET_MODELS = frozenset({"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2",
                                 "claude-fable-5-1", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7"})
 FULL_ROOM = frozenset({"xhigh", "max"})   # at these efforts a call gets the whole output limit to think and answer in
+LESS_EFFORT = "high"   # for a call that thinks through all of that and writes nothing (PRO-979)
 RETRY_DELAY_S = 2.0
 READ_TIMEOUT_S = 300.0   # longest silence tolerated mid-stream; the call's own cap is `timeout`
 # Claude thinks before it answers, and the thinking counts against max_tokens. A call's max_tokens is room for its
@@ -66,6 +67,10 @@ class DraftCancelled(Exception):
 
 class _EmptyOutput(Exception):
     pass
+
+
+class _OutOfRoom(Exception):
+    """A call that thought through its whole allowance and wrote no answer."""
 
 
 class _Transient(Exception):
@@ -135,6 +140,11 @@ def writer_effort() -> str:
     return value if value in EFFORTS else DEFAULT_EFFORT
 
 
+def at_most(effort: str) -> str:
+    """This effort, or the Writer's when that is lower."""
+    return min(effort, writer_effort(), key=EFFORTS.index)
+
+
 def time_cap(timeout: float, effort: str) -> float:
     """A call's time cap at this effort: the caller's cap, doubled at xhigh and tripled at max."""
     return timeout * EFFORT_TIME.get(effort, 1.0)
@@ -201,10 +211,7 @@ def _stream_once(client: Any, kwargs: dict[str, Any], label: str, timeout: float
              usage.input_tokens, usage.cache_read_tokens, usage.cache_write_tokens, usage.output_tokens, usage.seconds,
              " (hit max_tokens, output cut off)" if usage.truncated else "")
     if not text:
-        if usage.truncated:   # out of room with no answer: the same request again would only do the same (PRO-953)
-            raise PhaseError(f"{label}: thought through its whole {int(kwargs['max_tokens']):,}-token allowance and wrote no "
-                             "answer; Retry runs it again")
-        raise _EmptyOutput()
+        raise _OutOfRoom() if usage.truncated else _EmptyOutput()
     return text
 
 
@@ -293,8 +300,7 @@ def generate(prompt: str, system: str = "", model: str | None = None, max_tokens
     label = phase_label or "generating"
     model = model or writer_model()
     effort = effort if effort in EFFORTS else writer_effort()
-    if not is_grok(model):
-        timeout = time_cap(timeout, effort)
+    cap = timeout if is_grok(model) else time_cap(timeout, effort)
     room = MAX_OUTPUT_TOKENS if effort in FULL_ROOM else min(max_tokens + THINKING_ROOM, MAX_OUTPUT_TOKENS)
     kwargs: dict[str, Any] = {"model": model, "max_tokens": room,
                               "timeout": READ_TIMEOUT_S, "messages": [{"role": "user", "content": prompt}],
@@ -326,10 +332,17 @@ def generate(prompt: str, system: str = "", model: str | None = None, max_tokens
         try:
             if is_grok(model):   # xAI caches a repeated start by itself
                 return _xai_once(model, prompt, "\n\n".join(p for p in (prefix, system) if p), max_tokens, label,
-                                 timeout, abort, on_usage)
-            return _stream_once(client or default_client(), kwargs, label, timeout, abort, on_usage)
+                                 cap, abort, on_usage)
+            return _stream_once(client or default_client(), kwargs, label, cap, abort, on_usage)
         except (DraftCancelled, PhaseError):
             raise
+        except _OutOfRoom:   # the same request again would only do the same (PRO-953), so it is asked at less effort (PRO-979)
+            spent = f"thought through its whole {room:,}-token allowance and wrote no answer"
+            if effort not in FULL_ROOM:
+                raise PhaseError(f"{label}: {spent}; Retry runs it again") from None
+            log.warning("%s: %s at effort %s; asking again at %s", label, spent, effort, LESS_EFFORT)
+            return generate(prompt, system, model, max_tokens, timeout, phase_label, abort=abort, on_usage=on_usage, client=client,
+                            prefix=prefix, effort=LESS_EFFORT)
         except _EmptyOutput:
             problem = "the model returned empty output"
         except _Transient as exc:

@@ -283,6 +283,7 @@ def _outside(section: Mapping[str, Any]) -> bool:
 
 
 TIGHTEN_SYSTEM = prompts.role("editor")   # the editor cuts a draft to its page budget (drafting/roles/editor.md)
+TIGHTENING = "tightening to the page budget"
 PINK_SYSTEM = prompts.role("pink-team")   # the Pink team's pass at the end of Outline (drafting/roles/pink-team.md)
 PINK_TOKENS = 4000
 
@@ -437,7 +438,7 @@ def _tighten(ctx: StepContext, budget: Budget | None, text: str, title: str = "D
         try:
             cut = ctx.ask(Prompt(TIGHTEN_SYSTEM, f"{budget.lines(budget.count(current))}\n\nCut it to about "
                                                  f"{round(budget.words * 0.95):,} words.\n\nTHE DRAFT\n{current}"),
-                          "tightening to the page budget", pipeline.rewrite_room("7.5", current)).strip()
+                          TIGHTENING, pipeline.rewrite_room("7.5", current)).strip()
         except llm.PhaseError as exc:
             if not passes:
                 return text, f"Tightening did not run ({str(exc)[:150]})"
@@ -455,6 +456,12 @@ def _tighten(ctx: StepContext, budget: Budget | None, text: str, title: str = "D
         current = current.replace(marker, body)
     return current, (f"Tightened from {words:,} to {now:,} words{' in two passes' if passes == 2 else ''} "
                      f"for the {budget.pages:g}-page limit")
+
+
+def call_effort(label: str) -> str | None:
+    """The effort a call runs at when it is not the Writer's own. Cutting to a word count is counting, which at max effort has
+    no end: on 10 Dec 2026 a pass thought for 18 minutes and wrote nothing (PRO-979)."""
+    return llm.at_most(llm.LESS_EFFORT) if label == TIGHTENING else None
 
 
 def page_fit(budget: Budget | None, document: str) -> dict[str, Any]:

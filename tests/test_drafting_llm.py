@@ -152,13 +152,24 @@ def test_a_refusal_fails_without_retrying() -> None:
     assert len(client.calls) == 1
 
 
-def test_a_call_that_thinks_through_its_whole_allowance_fails_at_once() -> None:
-    """9 Dec 2026 (PRO-953): Discovery at max effort thought through all 72,000 tokens it had and wrote nothing, and the
-    identical retry did the same; a call that runs out with no answer fails, saying so, rather than paying twice."""
-    client = FakeClient([FakeStream([], final(stop="max_tokens", out_tokens=128_000)), FakeStream(["unused"], final())])
-    with pytest.raises(llm.PhaseError, match="whole 128,000-token allowance"):
-        llm.generate("p", client=client, phase_label="discovery", max_tokens=8_000)
-    assert len(client.calls) == 1
+def test_a_call_that_thinks_through_its_whole_allowance_is_asked_again_at_high_effort() -> None:
+    """At max effort a call can think through all it has and write nothing: Discovery on 9 Dec 2026, whose identical retry did
+    the same (PRO-953), and the page trim on 10 Dec, after 18 minutes (PRO-979). At high effort it answers."""
+    client = FakeClient([FakeStream([], final(stop="max_tokens", out_tokens=128_000)), FakeStream(["the answer"], final())])
+    seen: list[llm.Usage] = []
+    assert llm.generate("p", "SYS", client=client, max_tokens=8_000, prefix="FACTS", on_usage=seen.append) == "the answer"
+    first, second = client.calls
+    assert (first["output_config"]["effort"], second["output_config"]["effort"]) == ("max", "high")
+    assert (first["messages"], first["system"], first["model"]) == (second["messages"], second["system"], second["model"])
+    assert [u.output_tokens for u in seen] == [128_000, 5]   # both are paid for, so both count against the cap
+
+
+@pytest.mark.parametrize(("effort", "calls"), [("max", 2), ("high", 1)])
+def test_a_call_that_runs_out_at_high_effort_fails_saying_so(effort: str, calls: int) -> None:
+    client = FakeClient([FakeStream([], final(stop="max_tokens", out_tokens=72_000)) for _ in range(3)])
+    with pytest.raises(llm.PhaseError, match="discovery: thought through its whole 72,000-token allowance and wrote no answer"):
+        llm.generate("p", client=client, phase_label="discovery", max_tokens=8_000, effort=effort)
+    assert len(client.calls) == calls
 
 
 def test_hitting_max_tokens_returns_the_text_marked_truncated() -> None:
