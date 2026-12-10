@@ -44,7 +44,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from drafting import costs, dates, inputs, llm, qualify, scan, slop_gate, word, write
+from drafting import costs, dates, inputs, llm, qualify, review_report, scan, slop_gate, word, write
 from drafting import drive as gdrive
 from drafting.pipeline import PHASE_TIMEOUT_S
 from drafting.prompts import Prompt
@@ -487,6 +487,8 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
         result = runner(ctx)
         if kept is not None and ctx.kept is not None:
             result.files, result.content = [kept, *(result.files or [])], {**(result.content or {}), "kept": ctx.kept.name}
+        if step["step"] in lq.COLOR_TEAM_STEPS:
+            _report(ctx, result)
     except llm.DraftCancelled:
         if meter.over:
             lq.block_step(step["id"], BUDGET_REACHED, meter.cost)
@@ -513,6 +515,15 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
         log.info("Step %s finished after its pursuit was closed; stopped", step["id"])
         return
     log.info("Step %s ready, $%.4f", step["id"], meter.cost)
+
+
+def _report(ctx: StepContext, result: StepResult) -> None:
+    """The Color Team Review, brought up to date with the review this step ends with (PRO-975). It retells what is saved, so
+    one that cannot be made is logged and the step stands."""
+    try:
+        review_report.add(ctx, result)
+    except Exception as exc:   # noqa: BLE001 (a view of the reviews, never a reason to lose one)
+        log.warning("Step %s: the Color Team Review was not made: %s", ctx.step["id"], type(exc).__name__)
 
 
 def _rounds(step: Mapping[str, Any]) -> list[dict[str, Any]]:

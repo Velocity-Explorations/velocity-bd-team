@@ -15,6 +15,7 @@ import {
   fitTone,
   fixRound,
   isAhead,
+  latestReport,
   latestSteps,
   locked,
   money,
@@ -380,6 +381,19 @@ test("a draft goes back to the steps it has passed, and those after it count as 
   assert.deepEqual(["compliance", "reviews", "final", "submit"].map((s) => isAhead(s, "reviews")), [false, false, true, true]);
   assert.deepEqual([...reachedSteps(back, "reviews").keys()].at(-1), "reviews");
   assert.deepEqual(stageFill("finalize", reachedSteps(back, "reviews"), { pursuitState: "working" }), []);
+});
+
+test("the Color Team Review is the newest one a step saved, with its Word file (PRO-975)", () => {
+  const saved = (text: string, done: number) => JSON.stringify({ color_team_review: { text, done, of: 5 } });
+  const steps = [
+    row("alignment", { id: 1, content: saved("# Color Team Review\n\nOld", 1) }),
+    row("reviews", { id: 8, content: saved("# Color Team Review\n\nNew", 4), finished_at: "2026-12-10T13:10:00Z",
+      files: JSON.stringify([{ name: "Review 1" }, { name: "Color Team Review", link: "https://drive.example/report" }]) }),
+    row("final", { id: 9, state: "failed" })];
+  assert.deepEqual(latestReport(steps), { text: "# Color Team Review\n\nNew", done: 4, of: 5, at: "2026-12-10T13:10:00Z", link: "https://drive.example/report" });
+  assert.equal(latestReport(steps.slice(0, 1))?.link, null);
+  assert.equal(latestReport([row("final", { content: JSON.stringify({ color_team_review: { text: " " } }) })]), null);
+  assert.equal(latestReport([]), null);
 });
 
 test("a gate says how many of its findings wait for a person, and which (PRO-973)", () => {

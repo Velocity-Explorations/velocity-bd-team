@@ -439,6 +439,20 @@ function forAPerson(found: number, waits: number): string {
   return waits < found ? `, ${waits} of them for a person` : found > 1 ? ", all for a person" : ", for a person";
 }
 
+/** The Color Team Review as the newest step that has it saved it (PRO-975): its text, how many of the teams have reviewed the
+ *  draft, when it was put together and its Word file on Drive, if it is there. Null before the first team's review, and for
+ *  a draft whose teams all ran before 10 Dec 2026. */
+export function latestReport(steps: StepRow[]): { text: string; done: number; of: number; at: string | null; link: string | null } | null {
+  for (const row of [...steps].sort((a, b) => b.id - a.id)) {
+    const found = parseJson<{ color_team_review?: { text?: unknown; done?: unknown; of?: unknown } }>(row.content, {}).color_team_review;
+    if (!found || typeof found.text !== "string" || !found.text.trim()) continue;
+    const files = parseJson<SavedFile[]>(row.files, []);
+    const file = Array.isArray(files) ? files.find((f) => f?.name === "Color Team Review") : undefined;
+    return { text: found.text, done: Number(found.done) || 0, of: Number(found.of) || 5, at: row.finished_at, link: file?.link ?? null };
+  }
+  return null;
+}
+
 export type Fix = { finding: string; fixed: boolean; how: string };
 export type FixRound = { number: number; draft: string; fixes: Fix[]; fixed: number; person: number };
 

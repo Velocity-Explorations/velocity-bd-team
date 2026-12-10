@@ -32,7 +32,7 @@ import { nothingSent } from "@/lib/progress";
 import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
 import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag, nextStage, nextStageLabel } from "@/lib/stages";
-import { actionsFor, approveLabel, changeCounts, checklistProgress, driveFolderPath, expectedDefault, factsFormat, gateResult, headerChoices, isAhead, latestSteps, locked, materialMenu, money, openChangesReason, openChecklistItems, parseJson, reachedSteps, runsAgain, sendBackSteps, shortDay, stageDate, stageFill, stageStates, STAGES, stateTone, stateWord, statusTag, stepInfo, STEPS, type ChangeRow, type GateResult, type StepRow, type Viewer, draftMoves } from "@/lib/workspace";
+import { actionsFor, approveLabel, changeCounts, checklistProgress, driveFolderPath, expectedDefault, factsFormat, gateResult, headerChoices, isAhead, latestReport, latestSteps, locked, materialMenu, money, openChangesReason, openChecklistItems, parseJson, reachedSteps, runsAgain, sendBackSteps, shortDay, stageDate, stageFill, stageStates, STAGES, stateTone, stateWord, statusTag, stepInfo, STEPS, type ChangeRow, type GateResult, type StepRow, type Viewer, draftMoves } from "@/lib/workspace";
 
 type Label = (name: string) => string;
 type Can = { decide: boolean; contribute: boolean };
@@ -288,6 +288,7 @@ export function StepList({ latest, open, call, pursuit, checklist, events, steps
           </details>
         );
       })}
+      <ReportBlock steps={steps} open={open} tz={tz} />
       <ChecklistBlock checklist={checklist} label={label} tz={tz} today={today} />
       <MaterialBlock call={call} pursuit={pursuit} events={events} steps={steps} open={open} can={can} viewer={viewerName} label={label} tz={tz} />
     </nav>
@@ -494,6 +495,26 @@ function ChecklistBlock({ checklist, label, tz, today }: { checklist: ChecklistR
         ))}
       </ul>
       <button type="button" className="btn-text" data-panel="ws-checklist" aria-expanded="false">All {total} items</button>
+    </section>
+  );
+}
+
+/** The Color Team Review, above the checklist at every step (PRO-975): how many of the teams have finished, and the way to the
+ *  full report. From the first team's review on. */
+function ReportBlock({ steps, open, tz }: { steps: StepRow[]; open: string; tz: string }) {
+  const report = latestReport(steps);
+  if (!report) return null;
+  return (
+    <section className="ws-check-block ws-report-block" aria-label="Color Team Review">
+      <div className="ws-progress-head">
+        <span className="ws-label">Color Team Review</span>
+        <span>{report.done} of {report.of} teams</span>
+      </div>
+      <a className="ws-report-link" href={`?step=${encodeURIComponent(open)}&view=review`}>
+        <FileText aria-hidden="true" />
+        <span>Read the full report</span>
+        <span className="ws-report-meta">{report.at ? `Brought up to date ${clock(report.at, tz)}` : ""}</span>
+      </a>
     </section>
   );
 }
@@ -729,6 +750,10 @@ function headerActions({ call, pursuit, row, steps, content, waiting, expected, 
         ),
       });
     }
+  }
+  if (row.step === "submit" && latestReport(steps)) {   // read before anyone submits (PRO-975)
+    actions.push({ kind: "node", key: "report",
+      node: <a className="btn ws-outline" href="?step=submit&view=review"><FileText aria-hidden="true" />Color Team Review</a> });
   }
   const back = sendBackChoice({ call, pursuit, row, steps, can });
   if (back) actions.push(back);

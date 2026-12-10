@@ -105,6 +105,25 @@ def _saved(pursuit_id: int, step: str, summary: str = "- Found the notice\n- Att
     return lq.get_step(row["id"])
 
 
+REPORT = """# Color Team Review
+
+**Workspace report**
+
+## Where the proposal stands
+
+**The Gold team recommends: fix first.** Still open: 1 task for a person.
+
+| Team | What it read | Found | Verdict |
+|---|---|---|---|
+| Pink team | the plan | 2 | 2 gaps |
+
+## Pink team: the plan
+
+- Pass: Every section fits. 3 of 3 pages
+- Nobody named the four elements
+"""
+
+
 def _through(pursuit_id: int, last: str) -> None:
     """Every step before `last` saved and approved, the gate as Go."""
     for step in lq.STEPS[:lq.STEPS.index(last)]:
@@ -164,6 +183,12 @@ def seed() -> dict[str, int]:
         _through(found[key], "submit")
         _saved(found[key], "submit")
         lq.set_review_stage(found[key], "white_glove", "worker")
+    found["report"] = _pursuit("ws-report", "Workspace report")   # PRO-975: its teams have all finished
+    _through(found["report"], "final")
+    final = _saved(found["report"], "final", content={"color_team_review": {"text": REPORT, "done": 5, "of": 5}},
+                   files=[{"name": "Color Team Review", "link": "https://drive.example.invalid/report"}])
+    lq.approve_step(final["id"], "David Wood")
+    _saved(found["report"], "submit")
     _call("ws-undrafted", "Workspace with no draft")
     for key in ("rev-view", "rev-decide", "rev-stale", "rev-check"):   # before seed_screens, which leaves a step queued
         found[key] = _reviews(key)
@@ -704,6 +729,31 @@ def test_the_submission_packets_card_sends_the_draft_back_to_the_step_chosen(pag
     assert "Sent back to First draft. It is queued for the worker." in notice(page)
     assert (page.locator(".ws-card .ws-step-head h2").text_content() or "").startswith("First draft")
     assert steps_of(site["back-submit"])[-1] == ("draft", 2, "queued")
+
+
+def test_the_color_team_review_opens_from_any_step_and_from_the_submission_packet(page: Any, site: dict[str, int]) -> None:
+    """PRO-975 (David, 10 Dec 2026): "identify where and how the user can easily find this full review doc"."""
+    open_workspace(page, "ws-report", "discovery")
+    block = page.locator(".ws-steps [aria-label='Color Team Review']")
+    assert "5 of 5 teams" in block.inner_text() and "Brought up to date" in block.inner_text()
+    block.get_by_role("link", name="Read the full report").click()
+    report = page.locator(".ws-report")
+    report.wait_for()
+    assert (report.locator("h2").text_content() or "").startswith("Color Team Review")
+    assert report.get_by_role("link", name="Open the Word file in Drive").get_attribute("href") == "https://drive.example.invalid/report"
+    assert report.locator(".ws-report-parts a").all_inner_texts() == ["Where the proposal stands", "Pink team: the plan"]
+    assert report.locator(".md-table td").all_inner_texts() == ["Pink team", "the plan", "2", "2 gaps"]
+    assert report.locator(".md strong").first.inner_text() == "Workspace report" and "**" not in report.inner_text()
+    assert page.locator(".ws-steps").count() == 1                             # the steps stay beside it
+    report.get_by_role("link", name="Discovery").click()
+    page.locator(".ws-card .ws-step-head h2", has_text="Discovery").wait_for()
+    open_workspace(page, "ws-report", "submit")
+    link = page.locator(".ws-card .ws-decide").get_by_role("link", name="Color Team Review")
+    assert (link.get_attribute("href") or "").endswith("?step=submit&view=review")
+    open_workspace(page, "ws-back-submit", "submit")                          # its teams ran before there was one
+    assert page.get_by_role("link", name="Color Team Review").count() == 0
+    page.goto(f"{WEB}/proposals/ws-back-submit?step=submit&view=review", wait_until="load", timeout=120_000)
+    assert page.locator(".ws-card .ws-step-head h2").count() == 1 and page.locator(".ws-report").count() == 0
 
 
 def test_the_gate_is_decided_from_the_card_with_go(page: Any, site: dict[str, int]) -> None:
