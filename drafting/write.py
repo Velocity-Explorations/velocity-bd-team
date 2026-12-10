@@ -32,7 +32,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from drafting import llm, past_bids, pipeline, prompts, scan, slop_gate
+from drafting import llm, past_bids, pipeline, prompts, slop_gate, slop_rewrite
 from drafting.company import profile
 from drafting.dates import deadline_day
 from drafting.facts import claims_without_a_fact
@@ -162,8 +162,10 @@ def _own(ctx: StepContext, key: str, before: str) -> Path | None:
 
 
 def _scan(ctx: StepContext, name: str) -> dict[str, Any]:
-    """The AI slop check on a new draft (PW12): the worker's own fixes, the scan, kept in slop_scans."""
-    return scan.check(ctx.pursuit["id"], ctx.step["id"], ctx.work_dir / name, slop_gate.solicitation_text(draft_inputs(ctx.record)))
+    """The AI slop check on a new draft (PW12): the worker's own fixes, the scan, the passages it flags rewritten by the Writer
+    and the scan again (PRO-954), each scan kept in slop_scans. `said` is the verdict and what the rewrite did, for the card."""
+    found = slop_rewrite.check(ctx, name, slop_gate.solicitation_text(draft_inputs(ctx.record)), page_budget(ctx))
+    return {**found, "said": found["verdict"] + slop_rewrite.said(found)}
 
 
 def _alignment(ctx: StepContext) -> str:
@@ -482,8 +484,9 @@ def _tighten(ctx: StepContext, budget: Budget | None, text: str, title: str = "D
 
 def call_effort(label: str) -> str | None:
     """The effort a call runs at when it is not the Writer's own. Cutting to a word count is counting, which at max effort has
-    no end: on 10 Dec 2026 a pass thought for 18 minutes and wrote nothing (PRO-979)."""
-    return llm.at_most(llm.LESS_EFFORT) if label == TIGHTENING else None
+    no end: on 10 Dec 2026 a pass thought for 18 minutes and wrote nothing (PRO-979). Rewriting a few flagged passages came out
+    the same at high as at max on a real draft, in 40 seconds instead of four minutes (PRO-954)."""
+    return llm.at_most(llm.LESS_EFFORT) if label in (TIGHTENING, slop_rewrite.LABEL) else None
 
 
 def page_fit(budget: Budget | None, document: str) -> dict[str, Any]:
@@ -749,7 +752,7 @@ def draft(ctx: StepContext) -> StepResult:
     counts, words = placeholder_counts(document), len(document.split())
     notes, facts_line, unsupported = _facts_used(ctx, document, title.removeprefix("Draft "), title)
     return StepResult(summary=bullets([f"{words:,} words", placeholder_line(counts), *writer_lines,
-                                       f"AI slop check: {slop['verdict']}", bids.line, facts_line]),
+                                       f"AI slop check: {slop['said']}", bids.line, facts_line]),
                       files=[saved, *bid_files, *([notes] if notes else [])],
                       content={"document": document, "words": words, "placeholders": counts, "slop": slop["verdict"],
                                "writers": writers, "draft": name, "unsupported": unsupported or [], "question": QUESTIONS["draft"]})
@@ -789,7 +792,7 @@ def compliance(ctx: StepContext) -> StepResult:
     if back:
         lines.append(f"Put back as {'it was' if len(back) == 1 else 'they were'}, since the check left "
                      f"{'it' if len(back) == 1 else 'them'} out: {'; '.join(back)}")
-    lines.append(f"AI slop check: {slop['verdict']}")
+    lines.append(f"AI slop check: {slop['said']}")
     notes, facts_line, unsupported = _facts_used(ctx, (ctx.work_dir / name).read_text(encoding="utf-8"), title.removeprefix("Draft "), title)
     files += [notes] if notes else []
     lines.append(facts_line)
@@ -1091,7 +1094,7 @@ def _round(ctx: StepContext, last: Mapping[str, Any]) -> Round:
     if back:
         lines.append(f"Put back as {'it was' if len(back) == 1 else 'they were'}, since the fixes left "
                      f"{'it' if len(back) == 1 else 'them'} out: {'; '.join(back)}")
-    lines += [*([tightened] if tightened else []), f"AI slop check on {title}: {slop['verdict']}", facts_line]
+    lines += [*([tightened] if tightened else []), f"AI slop check on {title}: {slop['said']}", facts_line]
     lq.add_event(ctx.pursuit["id"], lq.WORKER, "step_saved", f"{title} saved: {done}{rest}" if not why else
                  f"{title} saved with the decided changes; the fixes were not used, since {why}", ctx.step["id"])
     return Round(number, ctx.work_dir / name, fixes, strings(last.get("unsupported")) if unsupported is None else unsupported,
@@ -1455,7 +1458,7 @@ def final(ctx: StepContext) -> StepResult:
         _check("Placeholder sweep", not left, f"{', '.join(found)}, for {ctx.pursuit['owner']}" if left else "none left",
                f"{left} left" if left else "none left"),
         _check("AI slop check, final pass", bool(slop["ready"]) if slop["scan_id"] else None,
-               f"{verdict}. " + ("Dash check passed: no en or em dashes" if not dashes_left else f"Dash check: {dashes_left} left"),
+               f"{slop['said']}. " + ("Dash check passed: no en or em dashes" if not dashes_left else f"Dash check: {dashes_left} left"),
                ("ready" if slop["ready"] else "not ready") if slop["scan_id"] else "not run"),
         _check("Submission package check", None, "Runs once Drive is set up: file format, names, size limits, markings, PDF "
                "fonts and page count", "not run"),
@@ -1463,7 +1466,7 @@ def final(ctx: StepContext) -> StepResult:
         checklist_check(lq.checklist(ctx.pursuit["id"])),
         _check("Final version saved", True, "draft_final.md and its Word file; the numbered drafts are kept", "saved"),
     ]
-    lines = [f"AI slop check: {verdict}", placeholder_line(counts)]
+    lines = [f"AI slop check: {slop['said']}", placeholder_line(counts)]
     if applied or missed:
         lines.insert(0, f"{applied} {'change' if applied == 1 else 'changes'} applied in {title}"
                         + (f"; {missed} no longer matched the draft" if missed else ""))

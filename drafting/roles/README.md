@@ -5,7 +5,7 @@ docs/plans/color-team.md). `drafting/prompts.py` reads each file with `role("<na
 ending in one newline that the reader drops; `{company_name}` and the other braces are filled in when a prompt is built.
 
 Eleven texts came over unchanged from the reference pipeline's prompts, apart from the dashes: every file below except
-`editor.md`, `pink-team.md`, `blue-team.md`, `red-team.md`, `gold-team.md`, `white-glove.md`, `reviser.md` and the three
+`editor.md`, `pink-team.md`, `blue-team.md`, `red-team.md`, `gold-team.md`, `white-glove.md`, `reviser.md`, `line-editor.md` and the three
 volume writers, which are Velocity's own. Do not edit the reference wording
 here: propose prompt changes in docs/WRITER_FINDINGS.md (W4). A volume writer's file is added after the reference
 proposal writer's text, so each writer keeps the reference's drafting rules and adds its own part. `tests/test_drafting_prompts.py` compares those eleven with the reference, and
@@ -30,6 +30,7 @@ proposal writer's text, so each writer keeps the reference's drafting rules and 
 | `red-team.md` | how the two workspace evaluators score, as the Red team: the buyer's own factors and scale; strengths, weaknesses and significant weaknesses, deficiencies and risks, each citing its page | Reviews, added to the two evaluators' prompts (`drafting/write.py` REVIEWERS; PRO-911) | Red team |
 | `gold-team.md` | the Gold team's recommendation: submit, fix first or no-bid, weighed from the reviews, with cited reasons; no new review or score | the end of Reviews (`drafting/write.py` gold_team; PRO-910) | Gold team |
 | `reviser.md` | the Writer fixing what the Red and the Gold team found: each finding in turn, from what the sources hold, or left as a placeholder or a plan for a person to settle | Reviews, when it comes back for a round of fixes (`drafting/write.py` _fix; PRO-973) | Red team, Gold team |
+| `line-editor.md` | the line editor rewriting the passages the AI slop check flags, keeping every figure, name and placeholder | after the scan of each new draft (`drafting/slop_rewrite.py`; PRO-954) | White glove |
 | `white-glove.md` | the White glove's review of delivery: the volumes, forms, markings, format and portal steps the evaluator will receive, with the days left | the end of Final checks (`drafting/write.py` white_glove; PRO-909) | White glove |
 | `technical-writer.md` | the technical volume writer: the approach, and any section no other writer owns | First draft, when the outline gives sections to more than one writer (`drafting/write.py` volume writers; PRO-905) | Red team |
 | `management-writer.md` | the management volume writer: management, staffing, schedule, facilities | First draft, as above | Red team |

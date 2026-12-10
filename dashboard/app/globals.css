@@ -6846,6 +6846,40 @@ button[disabled] {
   margin: 0 0 6px;
 }
 
+.ws-was-now {
+  margin-bottom: 6px;
+}
+
+.ws-passages {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-passages li {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.ws-passages + h3 {
+  margin-top: 14px;
+}
+
+.ws-passage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.ws-passage-before {
+  color: var(--ink-2);
+}
+
 .ws-kind {
   margin: 8px 0 2px;
   font: var(--type-small);

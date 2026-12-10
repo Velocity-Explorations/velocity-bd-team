@@ -58,6 +58,9 @@ export const PLACEHOLDER_KINDS: [string, RegExp, string][] = [
 export type Spot = { line: number; column: number; match: string };
 export type FamilyView = { key: string; label: string; tier: string; hits: number; per1k: number; points: number; fix: string; spots: Spot[] };
 export type Placeholder = { line: number; match: string; section: string };
+export type PassageView = { section: string; before: string; after: string; why: string; marks: string[] };
+/** What was rewritten after a draft's first scan (PRO-954, drafting/slop_rewrite.py): the verdict from before, when any was. */
+export type RewriteView = { before: { verdict: string; band: string | null } | null; rewritten: PassageView[]; left: PassageView[]; failed: string };
 
 export type SlopView = {
   verdict: string;
@@ -78,11 +81,14 @@ export type SlopView = {
   faults: FamilyView[];
   exempt: number;
   lines: string[];
+  rewrites: RewriteView | null;
 };
 
 type Family = { label?: string; tier?: string; hits?: number; per_1k?: number; points?: number; fix?: string };
 type Finding = { family?: string; tier?: string; line?: number; column?: number; match?: string; exempt?: string };
-type Report = { families?: Record<string, Family>; findings?: Finding[]; hot_paragraphs?: { lines?: number[]; findings?: number; families?: string[] }[] };
+type Passage = { section?: string; before?: string; after?: string | null; state?: string; why?: string; found?: { label?: string; tier?: string; match?: string }[] };
+type Rewrites = { before?: { verdict?: string; band?: string }; passages?: Passage[]; failed?: string };
+type Report = { families?: Record<string, Family>; findings?: Finding[]; hot_paragraphs?: { lines?: number[]; findings?: number; families?: string[] }[]; rewrites?: Rewrites };
 
 const NAMED = /\b(chatbots?|AI|LLMs?|ChatGPT|GPT[-\w.]*|Claude|Gemini|Grok|Llama|Copilot|Mistral|DeepSeek|Qwen)\b/gi;
 
@@ -184,6 +190,29 @@ function familyView(key: string, keys: string[], families: Record<string, Family
   };
 }
 
+const BANDS = ["clean", "light", "revise", "heavy"];
+const SHORT_MATCH = 40;   // a longer one is a sentence of the passage, which the page shows anyway
+
+function passageView(p: Passage): PassageView {
+  const marks = (Array.isArray(p.found) ? p.found : []).map((f) => {
+    const name = familyLabel(String(f.label ?? ""), String(f.tier ?? "")), match = String(f.match ?? "");
+    return match && match !== p.before && match.length <= SHORT_MATCH ? `${name}: ${match}` : name;
+  });
+  return { section: String(p.section ?? ""), before: String(p.before ?? ""), after: String(p.after ?? ""), why: String(p.why ?? ""), marks: [...new Set(marks)] };
+}
+
+/** What was rewritten in the scanned draft, or null when nothing was flagged for it. */
+function rewriteView(found: Rewrites | undefined): RewriteView | null {
+  if (!found || typeof found !== "object") return null;
+  const passages = (Array.isArray(found.passages) ? found.passages : []).filter((p) => p && p.before && p.state);
+  return {
+    before: found.before ? { verdict: String(found.before.verdict ?? ""), band: BANDS.find((band) => band === found.before?.band) ?? null } : null,
+    rewritten: passages.filter((p) => p.state === "rewritten").map(passageView),
+    left: passages.filter((p) => p.state !== "rewritten").map(passageView),
+    failed: String(found.failed ?? ""),
+  };
+}
+
 /** The result page's content (PW20), from the stored scan. A report that does not parse leaves only the verdict. */
 export function slopView(scan: ScanRow): SlopView {
   let report: Report = {};
@@ -262,6 +291,7 @@ export function slopView(scan: ScanRow): SlopView {
     faults,
     exempt: all.length - findings.length,
     lines,
+    rewrites: rewriteView(report.rewrites),
   };
 }
 

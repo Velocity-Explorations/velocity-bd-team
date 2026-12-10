@@ -1589,6 +1589,12 @@ def latest_slop_scan(pursuit_id: int) -> dict[str, Any] | None:
         return one(q(conn, "SELECT * FROM slop_scans WHERE pursuit_id = ? ORDER BY id DESC LIMIT 1", (pursuit_id,)))
 
 
+def scanned_texts(pursuit_id: int) -> list[dict[str, Any]]:
+    """Every scanned draft's text, oldest first: a step's own (step_id), or as people had left it when they chose Check again."""
+    with tx() as conn:
+        return rows(q(conn, "SELECT id, step_id, text_lines FROM slop_scans WHERE pursuit_id = ? ORDER BY id", (pursuit_id,)))
+
+
 def add_step_changes(step_id: int, reviewer: str, changes: Sequence[Mapping[str, Any]]) -> list[int]:
     """A reviewer's proposed changes to the draft (PW12), one row each: the section, the text now, the suggestion, why."""
     if reviewer not in REVIEWER_CODES:

@@ -561,7 +561,7 @@ two folders deep; no-go folders and working files are left out (phase 6b).
 
 Each AI slop check of a draft (PW20 to PW23). The scanner runs in the worker, from
 `AI_SLOP_SCAN`, never in the browser; the page reads the newest row for the pursuit's newest
-draft. Added by `008_pursuits.sql`.
+draft. A draft with passages to rewrite has two rows, from before and after (PRO-954). Added by `008_pursuits.sql`.
 
 | Column | Type | Values | Written by |
 |---|---|---|---|
@@ -579,7 +579,7 @@ draft. Added by `008_pursuits.sql`.
 | ready | INTEGER, not null, default 0 | 1 when no placeholder is open and the band is clean or light; below 150 words, when no placeholder is open (PW21) | same |
 | verdict | TEXT, not null | the one line from `drafting/slop_gate.py`, for example `Not ready: 1 PERSON WRITES; band light (provisional)` | same |
 | fixed_count | INTEGER, not null, default 0 | the fixes the worker made before this scan | same |
-| result_json | TEXT JSON, not null | the scanner's JSON report as it returned it | same |
+| result_json | TEXT JSON, not null | the scanner's JSON report as it returned it. Beside it: `page_fit` on a Check again, and since 10 Dec 2026 `rewrites` on the scan after a rewrite (PRO-954): `before` (the first scan's `verdict`, `band` and `scan_id`), `passages` (each `section`, `kind`, `before`, `after`, `state` of `rewritten`, `kept` or `dropped`, `why`, and `found`, its findings), `sources` (a mark that changes when the facts, files or material do) and `failed` (why nothing was rewritten) | same |
 | text_lines | TEXT | the scanned text, whose lines are the report's line numbers, so the page can show a line without opening Word | same |
 
 Index: `(pursuit_id, id)`. Everything shown from these rows follows PW23: writing patterns and
