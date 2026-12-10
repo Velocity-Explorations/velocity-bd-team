@@ -315,6 +315,11 @@ test("a newer scan of the final version updates the placeholder sweep and the sl
     ["AI slop check, final pass", "ready", true, "Ready: band light (provisional), checked again"],
   ]);
   assert.deepEqual(finalChecks(checks, ready, "2026-11-21T10:00:00Z"), checks);   // the step is newer than the scan
+  const gate = [{ check: "Checklist", ok: false, detail: "2 items are still open" }, { check: "Placeholders", ok: false, detail: "3 placeholders to fill" },
+                { check: "AI slop check", ok: false, detail: "Not ready: 3 placeholders" }];
+  assert.deepEqual(finalChecks(gate, ready, "2026-11-19T10:00:00Z").map((c) => [c.check, c.ok, c.detail]), [   // the Submit gate's, by their own names
+    ["Checklist", false, "2 items are still open"], ["Placeholders", true, "none left, checked again"],
+    ["AI slop check", true, "Ready: band light (provisional), checked again"]]);
   assert.deepEqual(finalChecks(checks, scan({ draft_name: "draft_v2.md", scanned_at: "2026-11-20T10:00:00Z" }), "2026-11-19T10:00:00Z"), checks);
 });
 

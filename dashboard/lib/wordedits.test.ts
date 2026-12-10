@@ -28,4 +28,5 @@ test("what stays in the Word file alone is said, and so is a change the draft ha
   assert.equal(leftInWord({ ...one, comments: 1, pictures: 0, missed: [] }),
     "1 comment stays in the Word file alone. Put what the Writer should know in Add material.");
   assert.equal(leftInWord({ ...one, comments: 0, pictures: 0, missed: [] }), "");
+  assert.equal(leftInWord({ ...one, comments: 0, pictures: 0, missed: [], dashes: 2 }), "The new words have 2 dashes: take them out in the Word file too.");
 });

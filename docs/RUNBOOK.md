@@ -293,7 +293,8 @@ submitted proposal, and by itself: while idle it looks every two minutes, and ch
 it for five, which asks no model. It compares the file with the one it made and puts each heading, paragraph, list item
 and table row that changed into the draft's Markdown; every other line stays to the letter. Tracked changes count as made.
 The workspace lists each reading under Changes made in Word: who saved the file, when, and each change. Formatting,
-pictures and comments stay in the Word file, which becomes this PC's copy too and is the one filed in `01_submitted`.
+pictures and comments stay in the Word file, which becomes this PC's copy too and is the one filed in `01_submitted`. A dash
+someone typed comes out of the draft, and the workspace says to take it out of the Word file too.
 - A file someone has saved is never written over. When a step makes a draft of the same name again, theirs stays beside it
   as `draft_final (<name>, 2026-12-10 1405).docx`.
 - Only the newest draft's own Word file is read, renamed or not: not a copy of it, such as one saved as a Google Doc, an

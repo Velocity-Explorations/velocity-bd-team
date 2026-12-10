@@ -15,6 +15,7 @@ import {
   fitTone,
   fixRound,
   isAhead,
+  draftOnDrive,
   latestReport,
   latestSteps,
   locked,
@@ -394,6 +395,22 @@ test("the Color Team Review is the newest one a step saved, with its Word file (
     row("final", { id: 9, state: "failed" })];
   assert.deepEqual(latestReport(steps), { text: "# Color Team Review\n\nNew", done: 4, of: 5, at: "2026-12-10T13:10:00Z", link: "https://drive.example/report" });
   assert.equal(latestReport(steps.slice(0, 1))?.link, null);
+});
+
+test("the way to the newest draft's Word file is the step's that made it (PRO-983)", () => {
+  const row = (id: number, step: string, content: object, files: object[]) =>
+    ({ id, step, content: JSON.stringify(content), files: JSON.stringify(files) }) as unknown as StepRow;
+  const word = (name: string, link?: string) => ({ name, local: `pursuit-1/${name}.md`, word: `pursuit-1/${name}.docx`, link });
+  const steps = [
+    row(1, "draft", { draft: "draft_v1.md" }, [word("draft_v1", "https://drive.example/v1")]),
+    row(2, "compliance", { draft: "draft_v2.md" }, [word("compliance_report", "https://drive.example/c"), word("draft_v2", "https://drive.example/v2")]),
+    row(3, "reviews", { draft: "draft_v2.md" }, [word("review_1", "https://drive.example/r1")]),   // it reads the draft, and makes none
+  ];
+  assert.deepEqual(draftOnDrive(steps), { name: "draft_v2", link: "https://drive.example/v2" });
+  const final = row(4, "final", { draft: "draft_v3.md" }, [word("draft_v4", "https://drive.example/kept"), word("draft_final", "https://drive.example/final")]);
+  assert.deepEqual(draftOnDrive([...steps, final]), { name: "draft_final", link: "https://drive.example/final" });
+  assert.equal(draftOnDrive([row(1, "draft", { draft: "draft_v1.md" }, [word("draft_v1")])]), null);   // Drive is not set up
+  assert.equal(draftOnDrive([]), null);
   assert.equal(latestReport([row("final", { content: JSON.stringify({ color_team_review: { text: " " } }) })]), null);
   assert.equal(latestReport([]), null);
 });

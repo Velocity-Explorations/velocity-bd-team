@@ -15,6 +15,7 @@ import { decidedByWorker } from "@/lib/modes";
 import type { ChecklistRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { draftLabel, finalChecks, openNow, slopHref, type FinalCheck, type OpenPlaceholder, type ScanRow } from "@/lib/slop";
 import {
+  draftOnDrive,
   changeCounts,
   changeTone,
   changeWord,
@@ -789,9 +790,18 @@ export function FinalView({ callId, row, content, scan, checklist, editable, own
 
 /** The Submit gate (PW14): the files and their slots, the portal with the call's page at the end of its row, the
  *  checklist, what the gate checked, and the portal's steps. The owner submits on the portal. */
-export function SubmitView({ call, content, checklist, tz }: { call: WorkspaceCall; content: Content; checklist: ChecklistRow[]; tz: string }) {
+export function SubmitView({ call, row, steps: attempts, content, scan, checklist, tz }: {
+  call: WorkspaceCall;
+  row: StepRow;
+  steps: StepRow[];
+  content: Content;
+  scan: ScanRow | null;
+  checklist: ChecklistRow[];
+  tz: string;
+}) {
   const files = Array.isArray(content.files) ? (content.files as { file: string; slot?: string }[]).filter((f) => f && f.file) : [];
-  const checks = Array.isArray(content.checks) ? (content.checks as FinalCheck[]) : [];
+  const checks = finalChecks(Array.isArray(content.checks) ? (content.checks as FinalCheck[]) : [], scan, row.finished_at);
+  const final = draftOnDrive(attempts);
   const steps = list(content.portal_steps);
   const deadline = text(content.deadline) || formatDue(call.due_date, tz);
   const page = text(content.call_page) || call.url || "";
@@ -801,6 +811,12 @@ export function SubmitView({ call, content, checklist, tz }: { call: WorkspaceCa
       <Rows rows={[
         ["Files", files.length ? <ul>{files.map((f) => <li key={f.file}>{f.slot ? `${f.file}: ${f.slot}` : f.file}</li>)}</ul>
           : "As the submission packet lists them"],
+        ...(final ? [["Final version", (
+          <span key="final">
+            <a href={final.link} target="_blank" rel="noreferrer">Its Word file on Drive</a>
+            <span className="meta"> The last changes go in there. What it holds when you mark it submitted is what is kept in 01_submitted.</span>
+          </span>
+        )] as [string, ReactNode]] : []),
         ["Portal", (
           <span className="ws-portal-row">
             <span>

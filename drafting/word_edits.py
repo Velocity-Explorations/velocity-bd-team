@@ -27,7 +27,7 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from drafting import drive, word
-from drafting.steps import draft_title
+from drafting.steps import count_dashes, draft_title
 
 # What a paragraph's words leave out: what a tracked change took away, a text box and a drawing, and the settings.
 LEFT_OUT = {qn(tag) for tag in ("w:del", "w:moveFrom", "w:pPr", "w:rPr", "w:sdtPr", "w:txbxContent", "w:drawing", "w:pict")} | {
@@ -391,7 +391,7 @@ def _continues(above: str, below: str) -> bool:
 @dataclass(frozen=True)
 class Edits:
     """What people changed in a draft's Word file: whose save it was, when, and each change; then what the draft had no place
-    for, and how many comments and pictures stay in the Word file alone."""
+    for, how many comments and pictures stay in the Word file alone, and how many dashes the new words brought."""
     draft: str
     who: str
     at: str
@@ -400,6 +400,7 @@ class Edits:
     missed: list[dict[str, str]] = field(default_factory=list)
     comments: int = 0
     pictures: int = 0
+    dashes: int = 0   # taken out of the draft, and still in the Word file, which is the one that goes in
 
     def saved(self) -> dict[str, Any]:
         """As the scan of the draft keeps them, for the workspace to list."""
@@ -410,7 +411,8 @@ class Edits:
         title, n = draft_title(Path(self.draft)), len(self.changes)
         rest = [f"{len(self.missed)} had no place in it" if self.missed else "",
                 f"{self.comments} {'comment is' if self.comments == 1 else 'comments are'} in the file alone" if self.comments else "",
-                f"{self.pictures} {'picture is' if self.pictures == 1 else 'pictures are'} in the file alone" if self.pictures else ""]
+                f"{self.pictures} {'picture is' if self.pictures == 1 else 'pictures are'} in the file alone" if self.pictures else "",
+                f"its new words have {self.dashes} {'dash' if self.dashes == 1 else 'dashes'} to take out" if self.dashes else ""]
         return "; ".join([f"Read {n} {'change' if n == 1 else 'changes'} to {title} from its Word file, saved by {self.who}", *filter(None, rest)])
 
 
@@ -461,7 +463,8 @@ def read(found: drive.Drive, item: dict[str, Any], draft: Path) -> Edits:
     remember(made, known=version(theirs), read=version(theirs))
     return Edits(draft.name, drive.saver(item), str(item.get("modifiedTime") or ""), str(item.get("webViewLink") or ""), changes, missed,
                  max(0, _count(theirs, "word/comments.xml", "w:comment") - _count(ours, "word/comments.xml", "w:comment")),
-                 max(0, _count(theirs, "word/document.xml", "w:drawing", "w:pict") - _count(ours, "word/document.xml", "w:drawing", "w:pict")))
+                 max(0, _count(theirs, "word/document.xml", "w:drawing", "w:pict") - _count(ours, "word/document.xml", "w:drawing", "w:pict")),
+                 sum(max(0, count_dashes(c["after"]) - count_dashes(c["before"])) for c in changes))
 
 
 def _count(data: bytes, part: str, *tags: str) -> int:

@@ -453,6 +453,19 @@ export function latestReport(steps: StepRow[]): { text: string; done: number; of
   return null;
 }
 
+/** The newest draft's Word file on Drive, the one people fill in (PRO-983): its name on the step's card and its link. Null while
+ *  no step has put one there. */
+export function draftOnDrive(steps: StepRow[]): { name: string; link: string } | null {
+  for (const row of [...steps].sort((a, b) => b.id - a.id)) {
+    if (!row.content || !["draft", "compliance", "reviews", "final"].includes(row.step)) continue;
+    const made = row.step === "final" ? "draft_final.md" : parseJson<{ draft?: unknown }>(row.content, {}).draft;
+    const files = parseJson<SavedFile[]>(row.files, []);
+    const file = typeof made === "string" && Array.isArray(files) ? files.find((f) => f?.link && f.word?.endsWith(`/${made.replace(/\.md$/, ".docx")}`)) : undefined;
+    if (file?.link) return { name: file.name, link: file.link };
+  }
+  return null;
+}
+
 /** What is still open in a draft's text: the findings the text could fix, the claims no fact supports, and how many
  *  placeholders of each kind. */
 export type StillOpen = { findings: string[]; claims: string[]; placeholders: Record<string, number> };
