@@ -58,6 +58,7 @@ import {
   tagTone,
   taskLine,
   taskWord,
+  teamsLine,
   type ChangeRow,
   type StepRow,
 } from "./workspace.ts";
@@ -503,6 +504,15 @@ test("the owner moves a draft past a gate and stops it from the workspace's menu
   assert.deepEqual(draftMoves({ owner: true, pursuitState: "working", nextGate: null }), ["stop_draft"]);   // past the last gate
   assert.deepEqual(draftMoves({ owner: false, pursuitState: "working", nextGate: "blue" }), []);
   assert.deepEqual(draftMoves({ owner: true, pursuitState: "submitted", nextGate: "blue" }), []);
+});
+
+test("the bar under the stage track says where the color teams stand (PRO-975)", () => {
+  assert.equal(teamsLine({ done: 5, of: 5, newest: { name: "Gold team", word: "fix first" }, open: 1, tasks: 8 }),
+    "5 of 5 teams. Gold team: fix first. 1 still open in the text, 8 tasks for people.");
+  assert.equal(teamsLine({ done: 4, of: 5, newest: { name: "Gold team", word: "submit" }, open: 0, tasks: 1 }),
+    "4 of 5 teams. Gold team: submit. Nothing left for the text to fix, 1 task for people.");
+  assert.equal(teamsLine({ done: 1, of: 5, newest: { name: "Blue team", word: "passed" }, open: null, tasks: 0 }), "1 of 5 teams. Blue team: passed.");
+  assert.equal(teamsLine({ done: 5, of: 5, newest: null, open: null, tasks: 0 }), "5 of 5 teams.");
 });
 
 test("Discovery's tasks name what it reads and what it leaves to you (PRO-957)", () => {

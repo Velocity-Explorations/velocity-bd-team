@@ -482,6 +482,17 @@ export function stillOpen(steps: { id: number; step: string; content: string | n
   };
 }
 
+/** What the bar under the stage track says of the color teams (PRO-975): how many have finished, the newest one's word, what
+ *  the text still has open, once Reviews has read it, and how many tasks the teams left for people. */
+export function teamsLine({ done, of, newest, open, tasks }: {
+  done: number; of: number; newest: { name: string; word: string } | null; open: number | null; tasks: number;
+}): string {
+  const left = [open === null ? "" : open ? `${open} still open in the text` : "nothing left for the text to fix", tasks ? `${tasks} ${tasks === 1 ? "task" : "tasks"} for people` : ""]
+    .filter(Boolean).join(", ");
+  return [`${done} of ${of} teams`, newest ? `${newest.name}: ${newest.word}` : "", left ? left[0].toUpperCase() + left.slice(1) : ""]
+    .filter(Boolean).map((part) => `${part}.`).join(" ");
+}
+
 export type Fix = { finding: string; fixed: boolean; how: string };
 export type FixRound = { number: number; draft: string; fixes: Fix[]; fixed: number; person: number };
 

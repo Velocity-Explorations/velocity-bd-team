@@ -5260,6 +5260,47 @@ a.ws-row:hover {
   margin-top: 6px;
 }
 
+/* The Color Team Review under the stage track (PRO-975): the whole bar opens the full report. */
+.ws-report-bar {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 10px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: #1E1E1E;
+  font: var(--type-small);
+  text-decoration: none;
+}
+
+.ws-report-bar:hover,
+.ws-report-bar[aria-current] {
+  border-color: var(--ink-3);
+}
+
+.ws-report-bar svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ws-report-bar-name {
+  font: 600 14px/1.4 var(--font-body);
+}
+
+.ws-report-bar-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+}
+
+.ws-report-bar-line {
+  grid-column: 2 / -1;
+  color: var(--ink-3);
+}
+
 /* The Color Team Review (PRO-975): its line above the checklist, and the report itself. */
 .ws-report-link {
   display: grid;

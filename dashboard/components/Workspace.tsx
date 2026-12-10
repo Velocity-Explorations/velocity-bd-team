@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Check, ChevronRight, CircleX, ExternalLink, FileText, History, MessageSquare, Paperclip, RefreshCw, RotateCcw, Send, Undo2, Users, ArrowRight } from "lucide-react";
 import { addMaterialAction, approveStepAction, askChangesAction, checkAgainAction, markSubmittedAction, noGoAction, raiseCapAction, removeMaterialAction, retryStepAction, sendBackAction, setCollaboratorsAction, moveStageAction, stopDraftAction } from "@/app/actions";
 import { GateReviews } from "@/components/GateReview";
@@ -33,8 +33,8 @@ import { decidedByWorker, draftMode, goesOnIn } from "@/lib/modes";
 import { nothingSent } from "@/lib/progress";
 import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
-import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag, nextStage, nextStageLabel } from "@/lib/stages";
-import { actionsFor, approveLabel, changeCounts, checklistProgress, driveFolderPath, expectedDefault, factsFormat, gateResult, headerChoices, isAhead, latestReport, latestSteps, locked, materialMenu, money, openChangesReason, openChecklistItems, parseJson, reachedSteps, runsAgain, sendBackSteps, shortDay, stageDate, stageFill, stageStates, STAGES, stateTone, stateWord, statusTag, stepInfo, STEPS, type ChangeRow, type GateResult, type StepRow, type Viewer, draftMoves } from "@/lib/workspace";
+import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag, nextStage, nextStageLabel, stageLabel } from "@/lib/stages";
+import { actionsFor, approveLabel, changeCounts, checklistProgress, driveFolderPath, expectedDefault, factsFormat, gateResult, headerChoices, isAhead, latestReport, latestSteps, locked, materialMenu, money, openChangesReason, openChecklistItems, parseJson, reachedSteps, runsAgain, sendBackSteps, shortDay, stageDate, stageFill, stageStates, STAGES, stateTone, stateWord, statusTag, stepInfo, STEPS, stillOpen, teamsLine, type ChangeRow, type GateResult, type StepRow, type Viewer, draftMoves } from "@/lib/workspace";
 
 type Label = (name: string) => string;
 type Can = { decide: boolean; contribute: boolean };
@@ -242,9 +242,10 @@ function progressLine(pursuit: PursuitRow): string {
  * submission checklist. A reached step opens; nothing in the list decides (PRO-925's row decisions left with layout v2,
  * David, 8 Dec 2026): the card does.
  */
-export function StepList({ latest, open, call, pursuit, checklist, events, steps, viewer: viewerName, can, label, tz, percent }: {
+export function StepList({ latest, open, reading, call, pursuit, checklist, events, steps, viewer: viewerName, can, label, tz, percent }: {
   latest: Map<string, StepRow>;
   open: string;
+  reading: boolean;         // whether the Color Team Review is open in the card's place (PRO-975)
   call: WorkspaceCall;
   pursuit: PursuitRow;
   checklist: ChecklistRow[];
@@ -265,7 +266,9 @@ export function StepList({ latest, open, call, pursuit, checklist, events, steps
   const opened = new Set([stepInfo(pursuit.current_step)?.stage, stepInfo(open)?.stage, ...live]);
   return (
     <nav className="ws-steps" aria-label="Progress and steps">
-      <StageTrack latest={latest} pursuit={pursuit} call={call} states={states} tags={tags} tz={tz} percent={percent} open={open} can={can} />
+      <StageTrack latest={latest} pursuit={pursuit} call={call} states={states} tags={tags} tz={tz} percent={percent} open={open} can={can}>
+        <ReportBar steps={steps} checklist={checklist} open={open} reading={reading} />
+      </StageTrack>
       {STAGES.map((stage) => {
         const date = stageDate(stage.name, { state: states[stage.name], latest, targets, due: call.due_date });
         const late = date?.word === "target" && localDay(date.date, tz) < today;
@@ -299,9 +302,9 @@ export function StepList({ latest, open, call, pursuit, checklist, events, steps
 }
 
 /** The track (WV6): six stages, each its name, a bar that fills as its steps finish, and its color team gates as
- *  diamonds; Go or no-go is a white diamond, and Submit shows the deadline. Under it, how far the draft runs before it
- *  stops for its owner (PRO-969). */
-function StageTrack({ latest, pursuit, call, states, tags, tz, percent, open, can }: {
+ *  diamonds; Go or no-go is a white diamond, and Submit shows the deadline. Under it, the way to the teams' report
+ *  (PRO-975), then how far the draft runs before it stops for its owner (PRO-969). */
+function StageTrack({ latest, pursuit, call, states, tags, tz, percent, open, can, children }: {
   latest: Map<string, StepRow>;
   pursuit: PursuitRow;
   call: WorkspaceCall;
@@ -311,6 +314,7 @@ function StageTrack({ latest, pursuit, call, states, tags, tz, percent, open, ca
   percent: number | null;
   open: string;
   can: Can;
+  children: ReactNode;
 }) {
   const reached = reachedSteps(latest, pursuit.current_step);   // a draft sent back runs its later steps again (PRO-976)
   const go = reached.get("go_no_go")?.state === "approved";
@@ -355,6 +359,7 @@ function StageTrack({ latest, pursuit, call, states, tags, tz, percent, open, ca
           </li>
         ))}
       </ol>
+      {children}
       {pursuit.state === "working" ? (
         <ModeSwitch callId={call.id} step={open} mode={draftMode(pursuit)} waiting={waiting} canChange={can.decide} />
       ) : null}
@@ -499,6 +504,33 @@ function ChecklistBlock({ checklist, label, tz, today }: { checklist: ChecklistR
       </ul>
       <button type="button" className="btn-text" data-panel="ws-checklist" aria-expanded="false">All {total} items</button>
     </section>
+  );
+}
+
+/** The Color Team Review under the stage track, whose diamonds it tells about (PRO-975; David, 10 Dec 2026: "somewhere closer
+ *  to the top of the page"): where the teams stand, at every step and while the worker runs, the whole bar opening the full
+ *  report. From the first team's review on. */
+function ReportBar({ steps, checklist, open, reading }: { steps: StepRow[]; checklist: ChecklistRow[]; open: string; reading: boolean }) {
+  const report = latestReport(steps);
+  if (!report) return null;
+  const looked = steps.filter((s) => s.content).sort((a, b) => b.id - a.id).flatMap((s) => {
+    const gate = gateRowsAfter(s.step).at(-1);
+    const result = gate ? gateResult(gate, parseJson<Record<string, unknown>>(s.content, {})) : null;
+    return gate && result ? [{ name: stageLabel(gate), word: result.word }] : [];
+  });
+  const left = stillOpen(steps);
+  const line = teamsLine({
+    done: report.done, of: report.of, newest: looked[0] ?? null,
+    open: steps.some((s) => s.step === "reviews" && s.content) ? left.findings.length + left.claims.length : null,
+    tasks: checklist.filter((i) => !i.done && (i.origin === "outline" || i.origin === "reviews")).length,
+  });
+  return (
+    <a className="ws-report-bar" href={`?step=${encodeURIComponent(open)}&view=review`} aria-current={reading ? "page" : undefined}>
+      <FileText aria-hidden="true" />
+      <span className="ws-report-bar-name">Color Team Review</span>
+      <span className="ws-report-bar-go">Full report<ChevronRight aria-hidden="true" /></span>
+      <span className="ws-report-bar-line">{line}</span>
+    </a>
   );
 }
 
