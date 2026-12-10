@@ -342,5 +342,10 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   where the mode does not stop, carrying the Writer's angle and the brief's conditions, and retries once by itself a step
   a restart cut off. Migration 025 adds pursuits.mode. In Auto, Alignment and the Outline go back once with what the Blue
   or the Pink team found before the draft goes on, and what is still open goes in the history (PRO-970).
+- The page limit covers its own sections (10 Dec 2026, PRO-972): a section the outline puts outside the limit, such as an
+  abstract for a portal, a cost volume or resumes, does not count against it, is named as such to the writers, the
+  Compliance check and the reviewers, and is set aside while Final checks cuts. A section the Compliance check or the
+  formatting pass leaves out goes back as it was, and the card says so. A redo of the Compliance check starts from Draft
+  v1. A table's bars and a heading's marks no longer count as words.
 
 ## Known breakages

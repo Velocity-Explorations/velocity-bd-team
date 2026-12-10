@@ -63,7 +63,7 @@ def test_the_first_draft_and_the_compliance_check_write_to_the_budget(ledger_db:
         user = model.prompt(label).user
         assert "PAGE BUDGET: the call allows 13 pages" in user and "about 4,550 words" in user, label
         assert "- 2. Technical Merit: 3 pages, about 1,050 words" in user, label
-    assert "It now runs" in model.prompt("compliance check").user   # the check sees the draft's length too
+    assert "The sections under the limit now run" in model.prompt("compliance check").user   # the check sees the draft's length too
 
 
 def test_reviewers_see_the_drafts_length_and_what_earlier_changes_add(ledger_db: str, tmp_path: Path) -> None:
@@ -74,10 +74,10 @@ def test_reviewers_see_the_drafts_length_and_what_earlier_changes_add(ledger_db:
     ctx = _context(tmp_path, model, "reviews", {**EARLIER, "draft_v2.md": long})
     outline_step(ctx.pursuit["id"], OUTLINE)
     write.reviews(ctx)
-    words = len(long.split())   # each stand-in reviewer adds two words: "Claim n." becomes "Claim n, with evidence."
-    assert f"It now runs {words:,} words, not counting placeholders, {words - 4_550:,} over: cut before you add" in model.prompt(
+    words = steps.text_words(long)   # each stand-in reviewer adds two words: "Claim n." becomes "Claim n, with evidence."
+    assert f"The sections under the limit now run {words:,} words, not counting placeholders, {words - 4_550:,} over: cut before you add" in model.prompt(
         "review 1 of 3: External evaluator").user
-    assert (f"It now runs {words:,} words, not counting placeholders, and the changes proposed so far would make it "
+    assert (f"The sections under the limit now run {words:,} words, not counting placeholders, and the changes proposed so far would make it "
             f"{words + 2:,}, {words + 2 - 4_550:,} over: cut before you add") in model.prompt(
         "review 2 of 3: Second independent evaluator").user
     assert f"would make it {words + 4:,}" in model.prompt("review 3 of 3: Velocity leadership").user
@@ -114,7 +114,7 @@ def test_final_checks_cut_an_overlong_draft_to_the_budget_before_formatting(ledg
     assert "Tighten" not in model.prompt("formatting document").user          # the formatter only formats
     fit = next(c for c in result.content["checks"] if c["check"] == "Page fit")
     assert (fit["ok"], fit["result"]) == (True, "fits")
-    assert f"- Tightened from {len(LONG.split()):,} to " in result.summary and "for the 13-page limit" in result.summary
+    assert f"- Tightened from {steps.text_words(LONG):,} to " in result.summary and "for the 13-page limit" in result.summary
 
 
 def test_a_second_pass_follows_when_the_first_cut_falls_short(ledger_db: str, tmp_path: Path) -> None:
@@ -133,7 +133,7 @@ def test_a_second_pass_follows_when_the_first_cut_falls_short(ledger_db: str, tm
     result = write.final(ctx)
     passes = [p for label, p, _ in model.asked if label == "tightening to the page budget"]
     assert len(passes) == 2 and passes[1].user.endswith(halfway.strip())   # the second pass cuts the first one's result
-    assert f"- Tightened from {len(LONG.split()):,} to {len(SHORT.split()):,} words in two passes for the 13-page limit" \
+    assert f"- Tightened from {steps.text_words(LONG):,} to {steps.text_words(SHORT):,} words in two passes for the 13-page limit" \
         in result.summary
 
 
@@ -159,7 +159,7 @@ def test_placeholders_do_not_count_against_the_budget(ledger_db: str, tmp_path: 
     """On 2 Nov a final version ran 5,320 words, 1,110 of them inside 92 placeholders: its own text fit 13 pages."""
     gap = " [NEEDS INPUT: the stakeholder unit, its end user and its TPOC, confirmed with the program office]"
     draft = SHORT + gap * 60   # 4,011 words of text and 960 inside placeholders
-    assert len(draft.split()) > 4_550 * 1.05 and steps.text_words(draft) == len(SHORT.split())
+    assert len(draft.split()) > 4_550 * 1.05 and steps.text_words(draft) == steps.text_words(SHORT)
     model = Tightening(SHORT)
     ctx = _context(tmp_path, model, "final", {**EARLIER, "outline.md": "# Outline", "draft_v3.md": draft})
     outline_step(ctx.pursuit["id"], OUTLINE)
@@ -173,8 +173,8 @@ def test_placeholders_do_not_count_against_the_budget(ledger_db: str, tmp_path: 
 
 
 @pytest.mark.parametrize("final, outline, found", [
-    (LONG, OUTLINE, (False, "over", f"cut about {len(LONG.split()) - 4_550:,} words")),
-    (SHORT, OUTLINE, (True, "fits", f"with about {4_550 - len(SHORT.split()):,} words of room")),
+    (LONG, OUTLINE, (False, "over", f"cut about {steps.text_words(LONG) - 4_550:,} words")),
+    (SHORT, OUTLINE, (True, "fits", f"with about {4_550 - steps.text_words(SHORT):,} words of room")),
     (LONG, None, (None, "not run", "the outline found no page limit to check against")),
 ], ids=["over", "fits", "no limit"])
 def test_the_submit_gate_checks_the_filled_final_version_against_the_budget(
@@ -189,7 +189,7 @@ def test_the_submit_gate_checks_the_filled_final_version_against_the_budget(
     assert [c["check"] for c in checks] == ["Checklist", "Placeholders", "Page fit", "AI slop check", "Dashes",
                                             "Internal submit-by date"]
     ok, word, detail = found
-    assert (checks[2]["ok"], checks[2]["result"]) == (ok, word) and checks[2]["detail"].endswith(detail)
+    assert (checks[2]["ok"], checks[2]["result"]) == (ok, word) and detail in checks[2]["detail"]
     assert ("- Page fit: " in result.summary) is (ok is False)   # the card lists what fails
 
 

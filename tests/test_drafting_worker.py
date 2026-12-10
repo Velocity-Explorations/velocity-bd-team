@@ -12,6 +12,7 @@ import pytest
 
 import run
 from drafting import llm, worker
+from drafting.steps import text_words
 from ledger import queries as lq
 
 FENCE = "`" * 3
@@ -585,7 +586,7 @@ def test_check_again_measures_the_page_fit_of_the_version_it_scans(ledger_db: st
     lq.queue_job("slop_scan", pursuit_id, None, "David Wood")
     assert worker.work_once(generate=Model()) is True
     fit = json.loads(lq.latest_slop_scan(pursuit_id)["result_json"])["page_fit"]
-    words = len(filled.split()) - 1                            # the dash goes before the scan, as Final checks counts
+    words = text_words(filled)                                 # the dash goes before the scan, as Final checks counts
     assert (fit["check"], fit["ok"], fit["result"]) == ("Page fit", False, "over")
     assert fit["detail"] == (f"about {words / 350:.0f} pages of proposal text ({words:,} words at 350 a page) for a limit "
-                             f"of 13 pages: cut about {words - 4_550:,} words")
+                             f"of 13 pages: cut about {words - 4_550:,} words; 1 section is outside the limit")
