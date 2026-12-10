@@ -14,6 +14,7 @@ import {
   knownAttachments,
   fitTone,
   fixRound,
+  isAhead,
   latestSteps,
   locked,
   money,
@@ -22,6 +23,7 @@ import {
   openChangesReason,
   permissions,
   ratingTone,
+  reachedSteps,
   RECOMMENDATIONS,
   REQUIREMENT_ROWS,
   deficiencyList,
@@ -42,7 +44,9 @@ import {
   stageFill,
   reviewLine,
   REVIEWERS,
+  runsAgain,
   sectionWriters,
+  sendBackSteps,
   stageStates,
   stateTone,
   waitingOn,
@@ -360,6 +364,22 @@ test("each color team gate's result reads as a word, a line and its problems, fr
   assert.equal(gateResult("pink", {}), null);
   assert.equal(gateResult("red", { passes: [] }), null);
   assert.equal(gateResult("black_hat", {}), null);
+});
+
+test("a draft goes back to the steps it has passed, and those after it count as still to come (PRO-976)", () => {
+  const passed = STEPS.slice(0, 10).map((s, i) => row(s.name, { id: i + 1, state: "approved", decision: "approved", cost_usd: 1 }));
+  const latest = latestSteps([...passed, row("submit", { id: 20, state: "ready" })]);
+  const at = (current_step: string, state = "working") => ({ state, current_step });
+  assert.deepEqual(sendBackSteps(latest, at("submit")).map((s) => s.name), STEPS.slice(0, 10).map((s) => s.name));
+  assert.deepEqual(sendBackSteps(latest, at("submit", "submitted")), []);
+  assert.deepEqual(sendBackSteps(latestSteps([...passed, row("submit", { id: 20, state: "working" })]), at("submit")), []);   // the worker has it
+  assert.deepEqual(sendBackSteps(latestSteps([...passed, row("submit", { id: 20, state: "failed", decision: "sent_back" })]), at("submit")), []);
+  assert.deepEqual(runsAgain(latest, "final"), { labels: ["Final checks", "Submission packet"], cost: 1 });
+  // sent back to Reviews: what ran after it is from before
+  const back = latestSteps([...passed, row("submit", { id: 20, state: "changes_asked", decision: "sent_back" }), row("reviews", { id: 21, attempt: 2, state: "queued" })]);
+  assert.deepEqual(["compliance", "reviews", "final", "submit"].map((s) => isAhead(s, "reviews")), [false, false, true, true]);
+  assert.deepEqual([...reachedSteps(back, "reviews").keys()].at(-1), "reviews");
+  assert.deepEqual(stageFill("finalize", reachedSteps(back, "reviews"), { pursuitState: "working" }), []);
 });
 
 test("a gate says how many of its findings wait for a person, and which (PRO-973)", () => {

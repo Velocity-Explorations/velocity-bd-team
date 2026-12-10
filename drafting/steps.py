@@ -63,11 +63,19 @@ class StepContext:
     today: date = field(default_factory=date.today)
     word_format: word.Format = word.DEFAULT                # the solicitation's format, from Requirements and checklist
     phases: Callable[[int], None] = lambda calls: None     # how many model calls the step will make, once it knows (PRO-927)
+    kept: Path | None = None                               # the final version, kept as a numbered draft when it was sent back (PRO-976)
+    last_text: str = ""                                    # what a First draft sent back works from: the newest draft, not its own
 
     @property
     def note(self) -> str:
         """What the owner asked to change, on an attempt queued by Ask for changes."""
         return (self.step.get("request_note") or "").strip()
+
+    @property
+    def sent_back(self) -> bool:
+        """Whether the owner sent the draft back to this step after approving it (PRO-976), rather than asking for changes
+        to the version that waited."""
+        return bool(self.note) and (self.previous or {}).get("state") == "approved"
 
     def earlier(self, name: str, limit: int = EARLIER_CHARS) -> str:
         """A document an earlier step saved in the pursuit's folder, or empty."""
@@ -97,7 +105,7 @@ class StepContext:
         found in the last version, and that version, to go after a prompt."""
         if not self.note:
             return ""
-        before = previous_document(self.previous)
+        before = self.last_text or previous_document(self.previous)
         team, found, person = gate_findings(self.step["step"], previous_content(self.previous))
         parts = ["\n\n---\n\nYOUR LAST VERSION CAME BACK FOR CHANGES\n" + self.note]
         if self.step["step"] in REDONE_STEPS:
@@ -195,9 +203,18 @@ def gate_findings(step: str, content: Mapping[str, Any]) -> tuple[str, list[str]
             add(f"No fact behind this claim: {claim}", "")
         return "Red and Gold teams", text, person
     if step == "final":
-        return "White glove", text, [line for i in each(block("white_glove").get("findings"))
-                                     if (line := f"{said(i, 'item')}: {said(i, 'fix')}".strip(": "))]
+        return "White glove", text, [line for line, _ in glove_findings(content)]
     return "", text, person
+
+
+def glove_findings(content: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """What the White glove would fix, each with what only a person can do about it, or empty when the text can fix it. All
+    of it is for whoever submits, until the draft is sent back to its Reviews (PRO-976)."""
+    glove = content.get("white_glove")
+    found = glove.get("findings") if isinstance(glove, Mapping) else None
+    lines = [(f"{str(f.get('item') or '').strip()}: {str(f.get('fix') or '').strip()}".strip(": "), str(f.get("person") or "").strip())
+             for f in found if isinstance(f, Mapping)] if isinstance(found, list) else []
+    return [(line, person) for line, person in lines if line]
 
 
 # ------------------------------------------------------------------------------ prompts
@@ -335,6 +352,32 @@ def latest_draft(work_dir: Path) -> Path | None:
 def draft_title(path: Path) -> str:
     """A draft's name in words, from its file's: Draft v2, Draft v2.1, the final version."""
     return "the final version" if path.name == "draft_final.md" else path.stem.replace("draft_", "Draft ")
+
+
+# The numbered draft each step made, for a step saved before its content named it (PRO-976).
+WROTE = {"draft": "draft_v1.md", "compliance": "draft_v2.md", "final": "draft_v3.md"}
+
+
+def _version(name: str) -> tuple[int, int]:
+    match = DRAFT_NAME.fullmatch(name)
+    return (int(match.group(1)), int(match.group(2) or 0)) if match else (0, 0)
+
+
+def saved_drafts(pursuit_id: int) -> list[str]:
+    """The numbered drafts a pursuit's saved steps made or kept, newest first. They come from the ledger: the folder may
+    also hold one from a step that was cut off."""
+    names: set[str] = set()
+    for step in lq.pursuit_steps(pursuit_id):
+        if step["content"]:
+            content = lq.step_content(step)
+            names |= {str(n) for n in (content.get("draft") or WROTE.get(step["step"]), content.get("kept")) if n and DRAFT_NAME.fullmatch(str(n))}
+    return sorted(names, key=_version, reverse=True)
+
+
+def next_draft(pursuit_id: int, *others: Path | None) -> str:
+    """The file name of the draft after the newest one, by whole numbers: draft_v1.md for the first."""
+    taken = [*saved_drafts(pursuit_id), *(p.name for p in others if p is not None)]
+    return f"draft_v{max((_version(name)[0] for name in taken), default=0) + 1}.md"
 
 
 def next_round(path: Path) -> tuple[str, int]:

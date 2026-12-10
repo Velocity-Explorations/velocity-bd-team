@@ -347,6 +347,9 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   by when. At Reviews a round makes the next draft (Draft v2.1), which the two evaluators and the Gold team read again; in
   Manual and Semi-Auto, Ask for changes does one. Claims the facts check finds no fact for count as findings, and a
   reviewer may not suggest text that says something was done when no source says so.
+- Send back (10 Dec 2026, PRO-976, David): the owner sends a draft back to any step it has passed, with a note, and it runs
+  forward again from its newest text, with everything people added since. The final version is kept as the next numbered
+  draft. Sent back to Reviews, the round also takes up what the White glove would fix and the last facts check found.
 - The page limit covers its own sections (10 Dec 2026, PRO-972): a section the outline puts outside the limit, such as an
   abstract for a portal, a cost volume or resumes, does not count against it, is named as such to the writers, the
   Compliance check and the reviewers, and is set aside while Final checks cuts. A section the Compliance check or the

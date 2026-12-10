@@ -19,7 +19,8 @@ portal slot and the portal's steps (PW14). The owner submits on the portal, then
 
 Drafts are numbered in the pursuit's folder: draft_v1 (First draft), draft_v2 (Compliance check),
 draft_v2.1, draft_v2.2 and on (each round of fixes at Reviews), draft_v3 (the reviewers' decided changes)
-and draft_final (Final checks).
+and draft_final (Final checks). When the owner sends a draft back (PRO-976), its final version is kept as the
+next number, draft_v4, the steps go on from that one, and each makes the number after it.
 """
 from __future__ import annotations
 
@@ -34,13 +35,15 @@ from typing import Any
 from drafting import llm, past_bids, pipeline, prompts, scan, slop_gate
 from drafting.company import profile
 from drafting.dates import deadline_day
+from drafting.facts import claims_without_a_fact
 from drafting.inputs import builds_on_text, call_facts, draft_inputs, hoverslam_bid, material_lines
 from drafting.phases import Phase
 from drafting.prompts import Prompt
 from drafting.steps import (FACT_POINTER, NEEDS_PERSON, OTHER_NOTE, PLACEHOLDER, StepContext, StepResult, bullets, count_dashes, draft_title, fix_dashes,
-                            gate_checks, gate_findings, gate_reached, iso_date, latest_draft, needs_person, next_round, numbered_drafts,
-                            owner_or, person_item, placeholder_counts, placeholder_line, points, previous_content, skill_part,
-                            split_reply, strings, submit_by, system_prompt, text_words, user_prompt, waiting_for)
+                            gate_checks, gate_findings, gate_reached, glove_findings, iso_date, latest_draft, needs_person, next_draft,
+                            next_round, numbered_drafts, owner_or, person_item, placeholder_counts, placeholder_line, points,
+                            previous_content, saved_drafts, skill_part, split_reply, strings, submit_by, system_prompt, text_words,
+                            user_prompt, waiting_for)
 from ledger import queries as lq
 
 SKILL = Path(__file__).resolve().parent / "skills" / "proposal_drafting.md"
@@ -90,7 +93,7 @@ def _skill(heading: str) -> str:
 
 
 def _workspace(ctx: StepContext, instructions: str = "", spec: str = "", direction: bool = True,
-               placeholders: bool = False, past: str = "", budget: str = "", targets: bool = False) -> str:
+               placeholders: bool = False, past: str = "", budget: str = "", targets: bool = False, last: str = "") -> str:
     """What goes after a reference prompt in the workspace: the owner's direction and chosen past work, what people
     added (PRO-968), the past bids nearest the call, the page budget, the skill's part for the step, the
     placeholder, targets and no-dash rules, the json block to add, and on a redo the owner's note."""
@@ -104,6 +107,8 @@ def _workspace(ctx: StepContext, instructions: str = "", spec: str = "", directi
         lines += ["", past]
     if budget:
         lines += ["", budget]
+    if last:
+        lines += ["", last]
     if instructions:
         lines += ["", "Also follow these steps from Velocity's proposal-drafting workflow:", "", instructions]
     if placeholders:
@@ -121,6 +126,39 @@ def _draft(ctx: StepContext, label: str) -> tuple[Path, str]:
     if path is None:
         raise llm.PhaseError(f"{label}: there is no draft yet; run the First draft step first")
     return path, path.read_text(encoding="utf-8")
+
+
+def keep_final(ctx: StepContext) -> dict[str, str] | None:
+    """A draft sent back past its final version (PRO-976): that version, with whatever people filled in it since, becomes the
+    next numbered draft, which the steps go on from, and the folder has no final version until Final checks makes one. Its
+    file entry, or None when there was none. An attempt cut off after this finds the draft it kept."""
+    final = ctx.work_dir / "draft_final.md"
+    name = next_draft(ctx.pursuit["id"])
+    label = f"{draft_title(Path(name))}, the final version before it went back"
+    if final.exists():
+        entry = ctx.save(name, final.read_text(encoding="utf-8"), label)
+        for path in (final, final.with_suffix(".docx")):
+            path.unlink(missing_ok=True)
+    elif (ctx.work_dir / name).exists():
+        entry = ctx.entry(name, label)
+    else:
+        return None
+    ctx.kept = ctx.work_dir / name
+    return entry
+
+
+def _newest(ctx: StepContext) -> Path | None:
+    """The newest draft the pursuit's saved steps made, or the final version this step kept when it was sent back."""
+    return ctx.kept or next((path for name in saved_drafts(ctx.pursuit["id"]) if (path := ctx.work_dir / name).is_file()), None)
+
+
+def _own(ctx: StepContext, key: str, before: str) -> Path | None:
+    """The draft this step's last attempt read or made, when it came back for changes; None for a first run or one sent
+    back, which start from the newest draft."""
+    if not ctx.note or ctx.sent_back or not ctx.previous:
+        return None
+    path = ctx.work_dir / str(previous_content(ctx.previous).get(key) or before)
+    return path if path.is_file() else None
 
 
 def _scan(ctx: StepContext, name: str) -> dict[str, Any]:
@@ -653,10 +691,17 @@ def draft(ctx: StepContext) -> StepResult:
                          alignment=ctx.earlier("alignment.md", 20_000))
     bids, bid_files = _past_bids(ctx)
     budget = page_budget(ctx)
+    newest, last = _newest(ctx), ""
+    if newest is not None and ctx.sent_back:
+        ctx.last_text = newest.read_text(encoding="utf-8")   # it has what later steps fixed and people filled in
+    elif newest is not None and int(ctx.step["attempt"]) > 1 and not ctx.note:   # the draft went back to a step before this one
+        last = (f"THE LAST VERSION OF THIS PROPOSAL, {draft_title(newest)}, from before the draft went back. Follow the outline, the "
+                "requirements and the material where they differ from it; keep what still holds, and every place a person filled in.\n\n"
+                + newest.read_text(encoding="utf-8"))
 
     def workspace(targets: bool) -> str:
         return _workspace(ctx, _skill("## Phase 3:"), placeholders=True, targets=targets, past=bids.text,
-                          budget=budget.lines() if budget else "")
+                          budget=budget.lines() if budget else "", last=last)
 
     shares = volume_shares(ctx.pursuit["id"])
     ctx.phases(len(dict.fromkeys(writer for _, writer in shares)) + 1 if shares else 2)   # the writers, then the facts check
@@ -665,27 +710,34 @@ def draft(ctx: StepContext) -> StepResult:
     else:
         text = ctx.ask(Prompt(p.system, p.user + workspace(True)), "drafting response", pipeline.MAX_TOKENS["6"])
         writers, writer_lines = [], []
-    ctx.save("draft_v1.md", text, "Draft v1")
-    slop = _scan(ctx, "draft_v1.md")
-    saved = ctx.entry("draft_v1.md", "Draft v1")
-    document = (ctx.work_dir / "draft_v1.md").read_text(encoding="utf-8")
+    own = _own(ctx, "draft", "draft_v1.md")
+    name = own.name if own else next_draft(ctx.pursuit["id"], ctx.kept)
+    title = draft_title(Path(name))
+    ctx.save(name, text, title)
+    slop = _scan(ctx, name)
+    saved = ctx.entry(name, title)
+    document = (ctx.work_dir / name).read_text(encoding="utf-8")
     counts, words = placeholder_counts(document), len(document.split())
-    notes, facts_line, unsupported = _facts_used(ctx, document, "v1", "Draft v1")
+    notes, facts_line, unsupported = _facts_used(ctx, document, title.removeprefix("Draft "), title)
     return StepResult(summary=bullets([f"{words:,} words", placeholder_line(counts), *writer_lines,
                                        f"AI slop check: {slop['verdict']}", bids.line, facts_line]),
                       files=[saved, *bid_files, *([notes] if notes else [])],
                       content={"document": document, "words": words, "placeholders": counts, "slop": slop["verdict"],
-                               "writers": writers, "unsupported": unsupported or [], "question": QUESTIONS["draft"]})
+                               "writers": writers, "draft": name, "unsupported": unsupported or [], "question": QUESTIONS["draft"]})
 
 
 # ---------------------------------------------------------------------------------- Review
 
 def compliance(ctx: StepContext) -> StepResult:
     """Step 7: the reference's mechanical check against the requirements' terminology section; its report, and
-    the corrected draft as Draft v2. It always checks Draft v1: on a redo the newest draft is its own last version, which
-    may have left a section out (PRO-972)."""
+    the corrected draft as Draft v2. Asked for changes, it checks the draft it read the last time again, Draft v1: the
+    newest is its own last version, which may have left a section out (PRO-972). Sent back, it checks the newest (PRO-976)."""
     first = ctx.work_dir / "draft_v1.md"
-    current = first.read_text(encoding="utf-8") if first.exists() else _draft(ctx, "Compliance check")[1]
+    base = _own(ctx, "read", "draft_v1.md") or _newest(ctx) or (first if first.exists() else _draft(ctx, "Compliance check")[0])
+    current = base.read_text(encoding="utf-8")
+    own = _own(ctx, "draft", "draft_v2.md")
+    name = own.name if own else next_draft(ctx.pursuit["id"], base)
+    title = draft_title(Path(name))
     d = draft_inputs(ctx.record)
     p = prompts.p675_compliance(company=profile(), knowledge_base=d.company_context, alignment_context=_alignment(ctx),
                                 title=d.title, agency=d.agency, opp_type=d.opp_type, due_date=d.due_date,
@@ -697,24 +749,25 @@ def compliance(ctx: StepContext) -> StepResult:
     report, corrected = reply.split(prompts.CORRECTED_DRAFT_SEPARATOR, 1) if prompts.CORRECTED_DRAFT_SEPARATOR in reply else ("", reply)
     files = [ctx.save("compliance_report.md", report.strip(), "Compliance report")] if report.strip() else []
     fixed, back = _put_back(current, corrected.strip() or current, ctx.note)
-    ctx.save("draft_v2.md", fixed, "Draft v2")
-    slop = _scan(ctx, "draft_v2.md")
-    files.append(ctx.entry("draft_v2.md", "Draft v2"))
+    ctx.save(name, fixed, title)
+    slop = _scan(ctx, name)
+    files.append(ctx.entry(name, title))
     corrections, warnings = report.count(CORRECTION), report.count(WARNING)
-    lines = [f"{corrections} {'item' if corrections == 1 else 'items'} corrected in Draft v2",
+    lines = [f"{corrections} {'item' if corrections == 1 else 'items'} corrected in {title}",
              f"{warnings} {'warning' if warnings == 1 else 'warnings'} to check"]
     if not report.strip():
-        lines = ["The check gave no report; its corrected text is Draft v2"]
+        lines = [f"The check gave no report; its corrected text is {title}"]
     if back:
         lines.append(f"Put back as {'it was' if len(back) == 1 else 'they were'}, since the check left "
                      f"{'it' if len(back) == 1 else 'them'} out: {'; '.join(back)}")
     lines.append(f"AI slop check: {slop['verdict']}")
-    notes, facts_line, unsupported = _facts_used(ctx, (ctx.work_dir / "draft_v2.md").read_text(encoding="utf-8"), "v2", "Draft v2")
+    notes, facts_line, unsupported = _facts_used(ctx, (ctx.work_dir / name).read_text(encoding="utf-8"), title.removeprefix("Draft "), title)
     files += [notes] if notes else []
     lines.append(facts_line)
     return StepResult(summary=bullets(lines), files=files,
                       content={"document": fix_dashes(report.strip()), "corrections": corrections, "warnings": warnings,
-                               "slop": slop["verdict"], "unsupported": unsupported or [], "question": QUESTIONS["compliance"]})
+                               "slop": slop["verdict"], "read": base.name, "draft": name, "unsupported": unsupported or [],
+                               "question": QUESTIONS["compliance"]})
 
 
 REVIEWERS = [   # code (step_changes.reviewer), name, the role the model takes, the skill's part, whether it rates the criteria
@@ -970,14 +1023,25 @@ def _round_report(number: int, title: str, base: str, fixes: list[dict[str, Any]
 def _round(ctx: StepContext, last: Mapping[str, Any]) -> Round:
     """Reviews came back, sent by the worker in Auto or by Ask for changes: the changes decided at the last look go into the
     draft it read, the Writer fixes what it found, and the result is the next draft, cut to the page limit when the fixes
-    run over, then scanned and checked against the facts like any other."""
-    base = ctx.work_dir / str(last.get("draft") or "draft_v2.md")
+    run over, then scanned and checked against the facts like any other. Sent back after it was approved (PRO-976), it
+    works on the newest draft, which has those changes, and on what the White glove and the last facts check found in it."""
+    base = (_newest(ctx) if ctx.sent_back else None) or ctx.work_dir / str(last.get("draft") or "draft_v2.md")
     if not base.is_file():   # a review from before the rounds does not name the draft it read
         base = next((p for p in numbered_drafts(ctx.work_dir) if p.name in ("draft_v2.md", "draft_v1.md")), base)
     if not base.is_file():
         raise llm.PhaseError("Reviews: there is no draft yet; run the First draft step first")
+    glove: list[tuple[str, str]] = []
+    if ctx.sent_back:
+        checked = lq.latest_steps(ctx.pursuit["id"]).get("final") or {}
+        found = lq.step_content(checked) if checked.get("content") and checked["id"] > ctx.previous["id"] else {}
+        glove = glove_findings(found)
+        if found:
+            last = {**last, "unsupported": found["unsupported"] if "unsupported" in found
+                    else claims_without_a_fact(ctx.earlier("facts_used_final.md"))}
     _, findings, person = gate_findings("reviews", last)
-    current, _, _ = _decided(ctx, base, ctx.previous)
+    findings += [f"White glove: {line}" for line, who in glove if not who]
+    person += [person_item(f"White glove: {line}", who) for line, who in glove if who]
+    current, _, _ = _decided(ctx, base, None if ctx.sent_back else ctx.previous)
     name, number = next_round(base)
     title, budget = draft_title(Path(name)), page_budget(ctx)
     version = title.removeprefix("Draft ")
@@ -1022,7 +1086,7 @@ def reviews(ctx: StepContext) -> StepResult:
     if isinstance(last.get("passes"), list):
         ctx.phases(5)   # the fixes, the facts check, the two evaluators and the Gold team
         fixed = _round(ctx, last)
-    path = fixed.draft if fixed else _draft(ctx, "Reviews")[0]
+    path = fixed.draft if fixed else _newest(ctx) or _draft(ctx, "Reviews")[0]
     current = path.read_text(encoding="utf-8")
     unsupported = fixed.unsupported if fixed else _claims(ctx.pursuit["id"], "compliance")
     budget = page_budget(ctx)   # reviewers' additions grew the 1 Nov rerun by about 1,300 words, past its limit
@@ -1149,20 +1213,25 @@ def _decided(ctx: StepContext, base: Path, look: Mapping[str, Any] | None) -> tu
     return current, applied, missed
 
 
-def _apply_changes(ctx: StepContext) -> tuple[str, int, int]:
+def _apply_changes(ctx: StepContext) -> tuple[Path, int, int]:
     """Draft v3: the changes decided at the last look, in the draft it read, which is Draft v2 or the last round's
-    (PRO-973). Once Draft v3 exists it stands, so a redo of Final checks never applies the changes twice."""
-    v3 = ctx.work_dir / "draft_v3.md"
-    if v3.exists():
-        return v3.read_text(encoding="utf-8"), 0, 0
-    look = lq.latest_steps(ctx.pursuit["id"]).get("reviews")
+    (PRO-973). Once made it stands, so a redo of Final checks never applies the changes twice. Sent back to Final checks,
+    the final version it kept stands instead, since it has them (PRO-976)."""
+    latest = lq.latest_steps(ctx.pursuit["id"])
+    look = latest.get("reviews")
+    own = ctx.kept if ctx.sent_back else _own(ctx, "draft", "draft_v3.md")
+    if own is None and look is None and (ctx.work_dir / "draft_v3.md").is_file():
+        own = ctx.work_dir / "draft_v3.md"
+    if own is not None:
+        return own, 0, 0
     read = ctx.work_dir / str(lq.step_content(look or {}).get("draft") or "draft_v2.md")
     base = read if read.is_file() else next(iter(numbered_drafts(ctx.work_dir)), None)
     if base is None:
         raise llm.PhaseError("Final checks: there is no draft yet; run the First draft step first")
     current, applied, missed = _decided(ctx, base, look)
-    ctx.save("draft_v3.md", current, "Draft v3")
-    return v3.read_text(encoding="utf-8"), applied, missed
+    name = next_draft(ctx.pursuit["id"], base)
+    ctx.save(name, current, draft_title(Path(name)))
+    return ctx.work_dir / name, applied, missed
 
 
 def _check(name: str, ok: bool | None, detail: str, result: str | None = None) -> dict[str, Any]:
@@ -1278,7 +1347,8 @@ def white_glove(ctx: StepContext, final_text: str) -> tuple[dict[str, Any], dict
         return _check(name, None, f"did not run: {str(exc)[:200]}", "not run"), None, None
     document, data = split_reply(reply)
     saved = ctx.save("white_glove_review.md", document or reply, name)
-    findings = [{"item": str(f.get("item") or "").strip(), "fix": str(f.get("fix") or "").strip()}
+    findings = [{"item": str(f.get("item") or "").strip(), "fix": str(f.get("fix") or "").strip(),
+                 **({"person": who} if (who := needs_person(f.get("person"))) else {})}
                 for f in data.get("findings") or [] if isinstance(f, dict) and str(f.get("item") or "").strip()]
     said = str(data.get("verdict") or "").strip().lower()
     verdict = "fixes" if findings else "ready" if said == "ready" else "unread"
@@ -1309,9 +1379,9 @@ def final(ctx: StepContext) -> StepResult:
     the final version; then the White glove's review of what the evaluator will receive, which moves the review stage
     forward to White glove (PRO-909); then the nine checks in words, the open placeholders, and the checklist
     updated."""
-    current, applied, missed = _apply_changes(ctx)
-    budget = page_budget(ctx)
-    current, tightened = _tighten(ctx, budget, current)
+    numbered, applied, missed = _apply_changes(ctx)
+    title, budget = draft_title(numbered), page_budget(ctx)
+    current, tightened = _tighten(ctx, budget, numbered.read_text(encoding="utf-8"), title)
     d, hooks = draft_inputs(ctx.record), _Quiet()
     state = _pipeline_state(ctx, current)
     state.stats = {}
@@ -1366,7 +1436,7 @@ def final(ctx: StepContext) -> StepResult:
     ]
     lines = [f"AI slop check: {verdict}", placeholder_line(counts)]
     if applied or missed:
-        lines.insert(0, f"{applied} {'change' if applied == 1 else 'changes'} applied in Draft v3"
+        lines.insert(0, f"{applied} {'change' if applied == 1 else 'changes'} applied in {title}"
                         + (f"; {missed} no longer matched the draft" if missed else ""))
     if dashes:
         lines.append(f"{dashes} {'dash' if dashes == 1 else 'dashes'} replaced")
@@ -1384,7 +1454,7 @@ def final(ctx: StepContext) -> StepResult:
                       content={"document": document, "verdict": verdict, "ready": bool(slop["ready"]), "band": slop["band"],
                                "open_placeholders": slop["placeholders"], "person_writes": person_writes, "dashes_fixed": dashes,
                                "changes_applied": applied, "changes_missed": missed, "checks": checks, "white_glove": glove,
-                               "unsupported": unsupported or [],
+                               "draft": numbered.name, "unsupported": unsupported or [],
                                "placeholders": placeholder_list(document), "question": QUESTIONS["final"]})
 
 

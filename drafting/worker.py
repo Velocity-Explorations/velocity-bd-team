@@ -483,7 +483,10 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
                           work_dir=WORK_ROOT / f"pursuit-{pursuit['id']}", ask=ask,
                           progress=lambda states: lq.set_task_states(step["id"], states), previous=_previous(step),
                           today=today, word_format=_word_format(pursuit["id"]), phases=progress.expect)
+        kept = write.keep_final(ctx) if ctx.sent_back else None   # PRO-976
         result = runner(ctx)
+        if kept is not None and ctx.kept is not None:
+            result.files, result.content = [kept, *(result.files or [])], {**(result.content or {}), "kept": ctx.kept.name}
     except llm.DraftCancelled:
         if meter.over:
             lq.block_step(step["id"], BUDGET_REACHED, meter.cost)
@@ -513,9 +516,16 @@ def _run(step: dict[str, Any], pursuit: dict[str, Any], label: str, doing: str, 
 
 
 def _rounds(step: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The attempts at this step the worker sent back itself, oldest first: a round of fixes each."""
-    return [s for s in lq.pursuit_steps(step["pursuit_id"])
-            if s["step"] == step["step"] and s["decision"] == "changes_asked" and lq.by_worker(s["decided_by"])]
+    """The attempts at this step the worker sent back itself since the owner last decided it, oldest first: a round of fixes
+    each. One the owner approved, or asked for changes to, starts the count again (PRO-976)."""
+    found: list[dict[str, Any]] = []
+    for s in reversed([s for s in lq.pursuit_steps(step["pursuit_id"]) if s["step"] == step["step"] and s["id"] < step["id"]]):
+        if s["state"] in ("failed", "blocked"):
+            continue   # tried again as the same round
+        if s["decision"] != "changes_asked" or not lq.by_worker(s["decided_by"]):
+            break
+        found.append(s)
+    return found[::-1]
 
 
 # What a round asks for at each step: one finding, several, and the words for the first round and the later ones

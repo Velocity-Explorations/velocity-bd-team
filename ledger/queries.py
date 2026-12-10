@@ -741,12 +741,14 @@ EVENT_KINDS = (
     "failed", "blocked", "stopped", "no_go", "closed", "material", "collaborators", "builds_on", "direction",
     "checklist", "budget", "submitted", "result", "result_date", "check_again", "no_news", "slack_ready", "slack_behind",
     "drive", "folder_moved", "filed", "outcome_filed", "stage", "blocker", "mode",
-    "material_off", "material_removed",
+    "material_off", "material_removed", "sent_back",
 )
 # Shaun's round (PRO-891): a draft's review stage follows the seven gates of Shaun's color team white paper, in order.
 REVIEW_STAGES = ("blue", "black_hat", "pink", "red", "green", "gold", "white_glove")
 REVIEW_STAGE_LABELS = {"blue": "Blue team", "black_hat": "Black hat", "pink": "Pink team", "red": "Red team",
                        "green": "Green team", "gold": "Gold team", "white_glove": "White glove"}
+# The step each built gate ends; sending a draft back returns its review stage to the last gate before the step (PRO-976).
+GATE_STEPS = {"blue": "alignment", "pink": "outline", "red": "reviews", "gold": "reviews", "white_glove": "final"}
 BLOCKER_MAX = 300
 FEEDBACK_KINDS = ("rank", "fit")
 FIT_FEEDBACK = ("good_fit", "not_a_fit", "unsure")
@@ -1147,6 +1149,42 @@ def retry_step(step_id: int, by: str) -> int | None:
         assert step is not None
         redo = _queue_step(conn, step["pursuit_id"], step["step"], by, step["request_note"], now)
         _event(conn, step["pursuit_id"], by, "retried", f"Retried {STEP_LABELS.get(step['step'], step['step'])}", redo, now)
+        return redo
+
+
+def send_back(pursuit_id: int, step: str, by: str, note: str, *, waiting_id: int | None = None) -> int | None:
+    """Send a draft back to a step it has passed (PRO-976): the attempt that waits is closed as sent back, the step is
+    queued again with the note, the steps after it follow as the mode has it, and the review stage returns to the last
+    gate before the step. Earlier attempts keep their decisions. None when refused: the worker has a step, the draft has
+    not passed the step, or the page was out of date (waiting_id, the attempt it showed waiting). The dashboard's sendBack
+    writes the same. Returns the new attempt's id."""
+    if step not in STEPS or step == "submit":
+        raise ValueError(f"no step to send a draft back to: {step}")
+    note = (note or "").strip()
+    if not note:
+        raise ValueError("Sending a draft back needs a note saying why")
+    now = now_iso()
+    with tx() as conn:
+        pursuit = one(q(conn, "SELECT * FROM pursuits WHERE id = ? AND state = 'working'", (pursuit_id,)))
+        if pursuit is None or STEPS.index(step) >= STEPS.index(pursuit["current_step"]):
+            return None
+        passed = one(q(conn, "SELECT id FROM pursuit_steps WHERE pursuit_id = ? AND step = ? AND state = 'approved' LIMIT 1", (pursuit_id, step)))
+        waiting = one(q(conn, "SELECT * FROM pursuit_steps WHERE pursuit_id = ? AND step = ? ORDER BY id DESC LIMIT 1",
+                        (pursuit_id, pursuit["current_step"])))
+        if passed is None or waiting is None or (waiting_id is not None and waiting["id"] != waiting_id):
+            return None
+        closed = q(conn, "UPDATE pursuit_steps SET state = CASE WHEN state = 'ready' THEN 'changes_asked' ELSE state END, decision = 'sent_back', "
+                         "decided_by = ?, decided_at = ?, decision_note = ?, updated_at = ? "
+                         "WHERE id = ? AND state IN ('ready', 'failed', 'blocked') AND decision IS NULL", (by, now, note, now, waiting["id"]))
+        if closed.rowcount != 1:
+            return None
+        redo = _queue_step(conn, pursuit_id, step, by, note, now)
+        _event(conn, pursuit_id, by, "sent_back", f"Sent back to {STEP_LABELS[step]}: {note}", redo, now)
+        before = [gate for gate in REVIEW_STAGES if gate in GATE_STEPS and STEPS.index(GATE_STEPS[gate]) < STEPS.index(step)]
+        stage, was = before[-1] if before else None, pursuit["review_stage"]
+        if was in REVIEW_STAGES and (stage is None or REVIEW_STAGES.index(was) > REVIEW_STAGES.index(stage)):
+            q(conn, "UPDATE pursuits SET review_stage = ?, updated_at = ? WHERE id = ?", (stage, now, pursuit_id))
+            _event(conn, pursuit_id, by, "stage", f"Review stage: {REVIEW_STAGE_LABELS[stage]}" if stage else "Review stage cleared", None, now)
         return redo
 
 

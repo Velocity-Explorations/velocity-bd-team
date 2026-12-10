@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  BLOCKER_MAX, GATE_PLACES, gateRowsAfter, gateSentence, gatesOfStage, gateTags, isStage, nextStage, nextStageLabel, REVIEW_STAGES, stageCounts, stageLabel,
+  BLOCKER_MAX, GATE_PLACES, gateRowsAfter, gateSentence, gatesOfStage, gateTags, isStage, nextStage, nextStageLabel, REVIEW_STAGES, stageBefore, stageCounts, stageLabel,
   stageTrack, trackGates,
 } from "./stages.ts";
 
@@ -55,6 +55,11 @@ test("the stages are the seven gates of Shaun's color team white paper, in its o
   assert.equal(isStage("pink"), true);
   assert.equal(isStage("submitted"), false);   // Submitted is the pursuit's state, set at the Submit gate
   assert.equal(BLOCKER_MAX, 300);              // as ledger/queries.py's BLOCKER_MAX
+});
+
+test("a draft sent back returns to the last built gate before the step (PRO-976), as ledger/queries.py does", () => {
+  const steps = ["discovery", "summary", "alignment", "requirements", "go_no_go", "outline", "draft", "compliance", "reviews", "final", "submit"];
+  assert.deepEqual(steps.map((s) => stageBefore(s, steps)), [null, null, null, "blue", "blue", "blue", "pink", "pink", "pink", "gold", "white_glove"]);
 });
 
 test("a draft moves one gate at a time, and Mark submitted follows the last", () => {

@@ -44,6 +44,7 @@ import {
   recordResult,
   refreshLibrary,
   retryStep,
+  sendBack,
   saveProfile,
   setCollaborators,
   setDirection,
@@ -78,7 +79,7 @@ import { BLOCKER_MAX, stageLabel } from "@/lib/stages";
 import { displayTimeZone } from "@/lib/settings";
 import { isDecision, isVote, STATUS_LABELS } from "@/lib/values";
 import { allowlist, currentViewer, team, VIEWER_COOKIE } from "@/lib/viewer";
-import { parseJson, permissions } from "@/lib/workspace";
+import { parseJson, permissions, stepInfo } from "@/lib/workspace";
 
 const MAX_NOTE_CHARS = 2000;
 const MAX_CHANGE_CHARS = 8000;
@@ -650,6 +651,15 @@ export async function askChangesAction(formData: FormData): Promise<void> {
   const { viewer, back } = await workspaceActor(formData, "decide");
   const { stepId, expected, note } = stepFields(formData);
   await workspaceWrite(back, () => askChanges({ stepId, by: viewer, expected, note }));
+}
+
+/** Send the draft back to a step it has passed (PRO-976); the page opens on that step. */
+export async function sendBackAction(formData: FormData): Promise<void> {
+  const { viewer, back, pursuit } = await workspaceActor(formData, "decide");
+  const { note } = stepFields(formData);
+  const step = String(formData.get("to") ?? "");
+  await workspaceWrite(stepInfo(step) ? workspaceHref(pursuit.call_id, step, "") : back, () =>
+    sendBack({ pursuitId: pursuit.id, step, by: viewer, note, waitingId: Number(formData.get("waiting_id")) }));
 }
 
 /** Retry a failed step (PW15). */

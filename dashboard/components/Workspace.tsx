@@ -1,6 +1,6 @@
 import { Fragment } from "react";
-import { Check, ChevronRight, CircleX, ExternalLink, FileText, History, MessageSquare, Paperclip, RefreshCw, RotateCcw, Send, Users, ArrowRight } from "lucide-react";
-import { addMaterialAction, approveStepAction, askChangesAction, checkAgainAction, markSubmittedAction, noGoAction, raiseCapAction, removeMaterialAction, retryStepAction, setCollaboratorsAction, moveStageAction, stopDraftAction } from "@/app/actions";
+import { Check, ChevronRight, CircleX, ExternalLink, FileText, History, MessageSquare, Paperclip, RefreshCw, RotateCcw, Send, Undo2, Users, ArrowRight } from "lucide-react";
+import { addMaterialAction, approveStepAction, askChangesAction, checkAgainAction, markSubmittedAction, noGoAction, raiseCapAction, removeMaterialAction, retryStepAction, sendBackAction, setCollaboratorsAction, moveStageAction, stopDraftAction } from "@/app/actions";
 import { GateReviews } from "@/components/GateReview";
 import { Diamond } from "@/components/bits";
 import { HeaderActions, type HeaderAction } from "@/components/HeaderActions";
@@ -32,7 +32,7 @@ import { nothingSent } from "@/lib/progress";
 import type { ChecklistRow, EventRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
 import { finalGate, jobState, type ScanJob, type ScanRow } from "@/lib/slop";
 import { GATE_PLACES, gateRowsAfter, gateSentence, gateStateWords, gateTags, trackGates, type GateTag, nextStage, nextStageLabel } from "@/lib/stages";
-import { actionsFor, approveLabel, changeCounts, checklistProgress, driveFolderPath, expectedDefault, factsFormat, gateResult, headerChoices, locked, materialMenu, money, openChangesReason, openChecklistItems, parseJson, shortDay, stageDate, stageFill, stageStates, STAGES, stateTone, stateWord, statusTag, stepInfo, STEPS, type ChangeRow, type GateResult, type StepRow, type Viewer, draftMoves } from "@/lib/workspace";
+import { actionsFor, approveLabel, changeCounts, checklistProgress, driveFolderPath, expectedDefault, factsFormat, gateResult, headerChoices, isAhead, latestSteps, locked, materialMenu, money, openChangesReason, openChecklistItems, parseJson, reachedSteps, runsAgain, sendBackSteps, shortDay, stageDate, stageFill, stageStates, STAGES, stateTone, stateWord, statusTag, stepInfo, STEPS, type ChangeRow, type GateResult, type StepRow, type Viewer, draftMoves } from "@/lib/workspace";
 
 type Label = (name: string) => string;
 type Can = { decide: boolean; contribute: boolean };
@@ -308,8 +308,8 @@ function StageTrack({ latest, pursuit, call, states, tags, tz, percent, open, ca
   open: string;
   can: Can;
 }) {
-  const gate = latest.get("go_no_go");
-  const go = gate?.state === "approved";
+  const reached = reachedSteps(latest, pursuit.current_step);   // a draft sent back runs its later steps again (PRO-976)
+  const go = reached.get("go_no_go")?.state === "approved";
   const current = latest.get(pursuit.current_step);
   const waiting = current?.state === "ready" ? { label: stepInfo(current.step)?.label ?? current.step, goesOn: goesOnIn(current) } : null;
   return (
@@ -323,7 +323,7 @@ function StageTrack({ latest, pursuit, call, states, tags, tz, percent, open, ca
           <li key={stage.name} className={states[stage.name]} aria-current={states[stage.name] === "now" ? "step" : undefined}>
             <span className="ws-track-name">{stage.label}</span>
             <span className="ws-track-bar" aria-hidden="true">
-              {stageFill(stage.name, latest, { pursuitState: pursuit.state, percent }).map((part, i) => (
+              {stageFill(stage.name, reached, { pursuitState: pursuit.state, percent }).map((part, i) => (
                 part.kind === "working" && part.step && part.full ? (
                   <LiveTrackFill key={i} step={part.step} full={part.full} initial={part.share} />
                 ) : (
@@ -414,18 +414,20 @@ function StepListRow({ step, row, open, pursuit, viewer, can, targets, label, tz
   tz: string;
 }) {
   const decision = step.number === null;
-  const word = step.name === "go_no_go" && row?.state === "approved" ? (row.decision === "go_with_conditions" ? "go with conditions" : "passed")
+  const again = Boolean(row) && isAhead(step.name, pursuit.current_step);   // from before the draft went back (PRO-976)
+  const word = again ? "runs again" : step.name === "go_no_go" && row?.state === "approved" ? (row.decision === "go_with_conditions" ? "go with conditions" : "passed")
     : step.name === "go_no_go" && row?.state === "stopped" && row.decision === "no_go" ? "no-go"
     : step.name === "submit" && row?.state === "approved" ? "passed"
     : stateWord(row, viewer);
   const live = row?.state === "working" || row?.state === "queued";
-  const quiet = !row || row.state === "approved" || row.state === "skipped";
+  const quiet = !row || again || row.state === "approved" || row.state === "skipped";
   const className = `ws-row${open ? " open" : ""}${live ? " live" : ""}${quiet && !open ? " dim" : ""}`;
-  const detail = stepDetail({ step: step.name, row, pursuit, viewer, can, targets, label, tz });
+  const detail = again ? `Last run ${shortDay(row?.finished_at ?? row?.updated_at, tz)}, before the draft went back to ${stepInfo(pursuit.current_step)?.label}`
+    : stepDetail({ step: step.name, row, pursuit, viewer, can, targets, label, tz });
   const inner = (
     <>
       <span className="ws-row-mark" aria-hidden="true">
-        {decision ? <Diamond gate={null} passed={row?.state === "approved"} /> : step.number}
+        {decision ? <Diamond gate={null} passed={!again && row?.state === "approved"} /> : step.number}
       </span>
       <span className="ws-row-name">{step.label}</span>
       <span className={`ws-word tone-${stateTone(word)}`}>{word}</span>
@@ -571,16 +573,64 @@ function decisionInputs({ call, pursuit, row, steps, changes, scan }: {
   return { content, mine, waiting, expected };
 }
 
+/** Send back (PRO-976), for the owner while the draft is worked: on the card of a step it has passed, to that step; on the
+ *  submission packet's card, to the step chosen, Reviews first. Disabled while the worker has a step, with the reason. */
+function sendBackChoice({ call, pursuit, row, steps, can }: {
+  call: WorkspaceCall;
+  pursuit: PursuitRow;
+  row: StepRow;
+  steps: StepRow[];
+  can: Can;
+}): HeaderAction | null {
+  const latest = latestSteps(steps);
+  const here = row.state === "approved" && isAhead(pursuit.current_step, row.step);
+  const choose = row.step === "submit" && row.state === "ready";
+  if (!can.decide || pursuit.state !== "working" || !(here || choose)) return null;
+  const offered = sendBackSteps(latest, pursuit);
+  const current = latest.get(pursuit.current_step);
+  const { labels, cost } = runsAgain(latest, row.step);
+  return {
+    kind: "toggle", key: "back", className: "btn ws-outline", label: <><Undo2 aria-hidden="true" />{here ? "Send back here" : "Send back"}</>,
+    disabled: !offered.length,
+    title: offered.length ? undefined : `The worker has ${stepInfo(pursuit.current_step)?.label ?? "a step"}. Send the draft back once that is saved.`,
+    panel: (
+      <form action={sendBackAction} className="ws-more-form">
+        <Fields callId={call.id} row={row} />
+        <input type="hidden" name="waiting_id" value={current?.id ?? ""} />
+        {here ? <input type="hidden" name="to" value={row.step} /> : (
+          <label className="field">
+            <span className="field-label">The step it goes back to</span>
+            <select name="to" defaultValue={offered.some((s) => s.name === "reviews") ? "reviews" : offered.at(-1)?.name}>
+              {offered.map((s) => <option key={s.name} value={s.name}>{s.label}</option>)}
+            </select>
+          </label>
+        )}
+        <p className="hint">
+          {here ? `Runs again: ${labels.join(", ")}.${cost ? ` They cost ${money(cost)} last time.` : ""} ` : "That step and the ones after it run again. "}
+          They go on from the newest text of the draft, so nothing fixed or filled in since is lost, and every earlier version is kept.
+          The Writer does not read edits made in the Word files: put those, and any new facts, in Add material first.
+        </p>
+        <label className="field">
+          <span className="field-label">Why it goes back, and what to change</span>
+          <textarea name="note" rows={3} required maxLength={2000} />
+        </label>
+        <button type="submit" className="btn ws-outline"><Undo2 aria-hidden="true" />Send it back</button>
+      </form>
+    ),
+  };
+}
+
 /**
  * The header's decisions (PW4, PW10, PW14; layout v2, WV12), in decisionChoices' order: the primary choice filled in the
  * approve green (Approve and continue, Go, Mark submitted), then Go with conditions and Ask for changes as outline
  * buttons that open their forms under the header, Check again where Final checks waits, and Add material or stop.
  * Mark submitted and Alignment's Approve open their fields under the header too. The forms post as before.
  */
-function headerActions({ call, pursuit, row, content, waiting, expected, tz, can, checking }: {
+function headerActions({ call, pursuit, row, steps, content, waiting, expected, tz, can, checking }: {
   call: WorkspaceCall;
   pursuit: PursuitRow;
   row: StepRow;
+  steps: StepRow[];
   content: Record<string, unknown>;
   waiting: string | null;
   expected: { date: string; note: string };
@@ -680,6 +730,8 @@ function headerActions({ call, pursuit, row, content, waiting, expected, tz, can
       });
     }
   }
+  const back = sendBackChoice({ call, pursuit, row, steps, can });
+  if (back) actions.push(back);
   if (row.step === "final" && waiting && can.contribute && pursuit.state === "working") {
     actions.push({
       kind: "node", key: "check",
@@ -942,7 +994,8 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
   tz: string;
   error?: string;
 }) {
-  const tag = statusTag(stateWord(row, { viewerIsOwner: can.decide, ownerLabel: label(pursuit.owner) }));
+  const again = isAhead(row.step, pursuit.current_step);   // from before the draft went back, and to run again (PRO-976)
+  const tag = statusTag(again ? "runs again" : stateWord(row, { viewerIsOwner: can.decide, ownerLabel: label(pursuit.owner) }));
   // Reviews is approved once every change is decided (PW12); Final checks once the final version is Ready (PW13).
   const { content, mine, waiting, expected } = decisionInputs({ call, pursuit, row, steps, changes, scan });
   const shown = row.content !== null || (row.step === "discovery" && row.task_states !== null);
@@ -958,10 +1011,12 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
           {row.attempt > 1 ? <span className="ws-attempt">attempt {row.attempt}</span> : null}
           <span className={`ws-tag tone-${tag.tone}`}>{tag.text}</span>
         </h2>
-        <HeaderActions actions={row.state === "ready" || can.contribute ? headerActions({ call, pursuit, row, content, waiting, expected, tz, can, checking }) : []} />
+        <HeaderActions actions={row.state === "ready" || can.contribute ? headerActions({ call, pursuit, row, steps, content, waiting, expected, tz, can, checking }) : []} />
         {error ? <div className="ws-head-error"><Notice key={error} tone="conflict">{error}</Notice></div> : null}
         <div className="ws-head-line">
-          <HeaderLine callId={call.id} pursuit={pursuit} row={row} content={content} waiting={waiting} can={can} worker={worker} label={label} tz={tz} />
+          {again ? <p>From before the draft went back to {stepInfo(pursuit.current_step)?.label}. This step runs again after it.</p> : (
+            <HeaderLine callId={call.id} pursuit={pursuit} row={row} content={content} waiting={waiting} can={can} worker={worker} label={label} tz={tz} />
+          )}
         </div>
       </div>
       <div className="ws-card-body">
@@ -970,7 +1025,7 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
         {row.request_note ? <p className="ws-redo">{decidedByWorker(row.requested_by) ? "Redone by the worker" : `Redone after ${label(row.requested_by)} asked`}: {row.request_note}</p> : null}
         {row.state === "ready" && row.step === "reviews" ? (
           <p className="hint">
-            Approving queues Final checks, which puts the changes you accepted or edited into Draft v3; the AI slop check then
+            Approving queues Final checks, which puts the changes you accepted or edited into the next draft; the AI slop check then
             runs on the final version on its own. Ask for changes does a round of fixes instead: the changes you decided go in, the
             Writer fixes what the Red and the Gold team found, and both score the new draft. A change still to decide is left out.
           </p>
