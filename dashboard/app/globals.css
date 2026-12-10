@@ -5175,6 +5175,99 @@ a.ws-row:hover {
   font: var(--type-small);
 }
 
+/* The Color Team Review (PRO-975): its line above the checklist, and the report itself. */
+.ws-report-link {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+  margin-top: 8px;
+  padding: 8px 0 10px;
+  font: 600 14px/1.4 var(--font-body);
+}
+
+.ws-report-link svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ws-report-meta {
+  grid-column: 2;
+  font: var(--type-small);
+  color: var(--ink-3);
+}
+
+.ws-report-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-subtle);
+  border-bottom: 1px solid var(--line-subtle);
+  font: var(--type-small);
+}
+
+.md {
+  overflow-wrap: anywhere;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md p,
+.md ul,
+.md ol {
+  margin: 8px 0;
+}
+
+.md ul,
+.md ol {
+  padding-left: 20px;
+}
+
+.md li + li {
+  margin-top: 4px;
+}
+
+.md li > ul {
+  margin: 4px 0;
+}
+
+.md-h2 {
+  margin: 32px 0 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line-subtle);
+  font: 700 18px/1.3 var(--font-body);
+  scroll-margin-top: 130px;
+}
+
+.md-h3,
+.md-h4 {
+  margin: 20px 0 6px;
+  font: 600 14px/1.4 var(--font-body);
+  color: var(--ink-2);
+}
+
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--type-small);
+}
+
+.md-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.md-table th,
+.md-table td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--line-subtle);
+  vertical-align: top;
+}
+
 /* What people added for the Writer (PRO-971): a row per note, opened for its full text. */
 .ws-material li {
   display: block;

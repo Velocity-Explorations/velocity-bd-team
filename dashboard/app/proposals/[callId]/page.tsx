@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { preloadShell, Shell } from "@/components/Shell";
+import { ReviewReport } from "@/components/ReviewReport";
 import { SlopResult } from "@/components/SlopResult";
 import { Toast } from "@/components/Toast";
 import { StepCard, StepList, WorkspaceHeader, WorkspacePanels } from "@/components/Workspace";
@@ -16,7 +17,7 @@ import { liveStepOf, stepProgress } from "@/lib/progress";
 import { firstParam } from "@/lib/text";
 import { allowlist, currentViewer, team } from "@/lib/viewer";
 import { displayPerson } from "@/lib/people";
-import { latestSteps, openStep, parseJson, permissions, STEPS } from "@/lib/workspace";
+import { latestReport, latestSteps, openStep, parseJson, permissions, STEPS } from "@/lib/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -78,18 +79,19 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
   const notice = firstParam(sp.notice, 300);
   const error = firstParam(sp.error, 300);
   const slop = Boolean(row) && firstParam(sp.view, 10) === "slop";
+  const report = firstParam(sp.view, 10) === "review" ? latestReport(found.steps) : null;   // the Color Team Review (PRO-975)
   return (
     <Shell section="proposals">
       <div className="ws-page">
         <WorkspaceHeader call={call} pursuit={pursuit} label={name} tz={tz} />
-        {row && !slop ? null : <Flash error={error} />}
+        {row && !slop && !report ? null : <Flash error={error} />}
         <WorkspacePanels call={call} pursuit={pursuit} checklist={found.checklist} events={found.events} step={open} can={can}
           people={(await team()).map((person) => ({ name: person.name, label: label(person.name) }))} label={name} tz={tz} />
         <LiveBody live={live} callId={call.id} tz={tz}>
           <div className="ws-body">
             <StepList latest={latest} open={open} call={call} pursuit={pursuit} checklist={found.checklist} events={found.events}
               steps={found.steps} viewer={viewer} can={can} label={name} tz={tz} percent={percent} />
-            {row && slop ? (
+            {report ? <ReviewReport report={report} step={open} tz={tz} /> : row && slop ? (
               <SlopResult call={call} pursuit={pursuit} row={row} scan={found.scan} job={found.job} canCheck={can.contribute}
                 hasDraft={found.steps.some((s) => s.step === "draft" && (s.state === "ready" || s.state === "approved"))}
                 linesParam={firstParam(sp.lines, 20) || undefined} tz={tz} />

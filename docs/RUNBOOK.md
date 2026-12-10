@@ -252,7 +252,9 @@ round of fixes at Reviews, with `fixes_v2.1.md` saying what became of each findi
 (the reviewers' changes the owner accepted, put in at the start of Final checks) and `draft_final.md`
 (Final checks). When the owner sends a draft back (PRO-976), the worker keeps its final version, as it stands in
 the folder, as the next number (`draft_v4.md`), and each step after that makes the number after it, so no earlier
-draft is overwritten. Edits made in the Word files on Drive are not read back. Each new draft gets the AI slop check: the worker first replaces dashes and removes
+draft is overwritten. Edits made in the Word files on Drive are not read back. `color_team_review.md`, with its Word
+file, is the Color Team Review (PRO-975): one report of what every color team checked, found and changed, replaced after
+each of their reviews. Each new draft gets the AI slop check: the worker first replaces dashes and removes
 tracking parameters from links, then runs the scanner from `AI_SLOP_SCAN`, or from the skill's default
 place in your profile, and keeps the result in the ledger (`slop_scans`); without the scanner the step
 says the check did not run. Check again on the dashboard queues a scan of the newest draft, which the
