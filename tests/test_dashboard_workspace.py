@@ -400,7 +400,7 @@ SUBMIT_CONTENT = {
                {"check": "AI slop check", "ok": True, "detail": "Ready: band light (provisional)"}],
     "files": [{"file": "White paper (PDF)", "slot": "email attachment"}], "portal_steps": ["Email the PDF to the contracting officer"],
     "deadline": "2027-01-15, time not given", "call_page": "https://example.invalid/ws-sub-gate",
-    "question": "Submit on the portal, then enter the confirmation number and the result expected by date, and choose Mark submitted."}
+    "question": "Nothing has been sent. Once you have submitted on the portal yourself, enter the confirmation number and the result expected by date, and choose Mark submitted."}
 
 
 def _scan_final(pursuit_id: int, ready: bool) -> None:
@@ -910,7 +910,7 @@ def test_a_mode_that_also_stops_at_the_waiting_step_switches_in_one_click(page: 
     log_in(page, "David Wood")
     open_workspace(page, "ws-mode-stop")                                  # Alignment, with the Blue team's review
     act(page, page.locator(".ws-mode").get_by_role("button", name="Semi-Auto"))
-    assert "Semi-Auto. Stops after each color team review, at Go or no-go and at Submit." in notice(page)
+    assert "Semi-Auto. Stops after each color team review, at Go or no-go and once the submission packet is ready." in notice(page)
     assert steps_of(site["mode-stop"])[-1] == ("alignment", 1, "ready")
     open_workspace(page, "ws-mode-stop")                                  # the last notice leaves the address: act waits for the next
     page.locator(".ws-mode").get_by_role("button", name="Auto", exact=True).click()
@@ -1514,14 +1514,16 @@ def test_final_checks_show_eight_checks_and_wait_for_a_ready_final_version(page:
     assert "cut about 350 words, checked again" in checks[1]
     assert "none left, checked again" in checks[3] and "Ready: band clean (provisional), checked again" in checks[4]
     act(page, card.get_by_role("button", name="Approve and continue"))
-    assert "Approved. Submit is queued for the worker." in notice(page)
+    assert "Approved. Submission packet is queued for the worker." in notice(page)
     assert steps_of(site["fin-gate"])[-2:] == [("final", 1, "approved"), ("submit", 1, "queued")]
 
 
 def test_the_submit_gate_lists_the_files_the_portal_and_what_was_checked(page: Any, site: dict[str, int]) -> None:
     open_workspace(page, "ws-sub-gate", "submit")
     card = page.locator(".ws-card")
-    assert (card.locator(".ws-step-head h2").text_content() or "").startswith("Submit")
+    assert (card.locator(".ws-step-head h2").text_content() or "").startswith("Submission packet")
+    assert "Not submitted yet" in page.locator(".ws-crumb").inner_text() and "Submitting" not in page.content()   # PRO-977
+    assert "It sends nothing. The owner submits on the portal" in card.locator(".ws-purpose").inner_text()
     rows = card.locator(".ws-rows").first.inner_text()
     assert "White paper (PDF): email attachment" in rows and "SAM.gov, before 2027-01-15, time not given" in rows
     assert card.get_by_role("link", name="Open the call page").get_attribute("href") == "https://example.invalid/ws-sub-gate"

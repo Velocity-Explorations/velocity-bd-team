@@ -4,6 +4,7 @@ import {
   compactLine,
   duration,
   liveStepOf,
+  nothingSent,
   phaseList,
   rowLine,
   ordinal,
@@ -82,6 +83,11 @@ test("the lines say the place, the start, the phase, the time and the spend in w
     "Working: building outline, phase 2 of 4. 2 min so far, usually about 5 min. $0.21 spent so far.");
   assert.equal(workingLine(live({ phase: null, phase_index: null, phase_count: null, spent_usd: null }), stepProgress(NOW, live(), typicalTimes([]))),
     "Working. 2 min so far, usually about 5 min.");
+});
+
+test("while the submission packet is prepared, the page says nothing is sent (PRO-977)", () => {
+  assert.equal(nothingSent("submit"), " Nothing is sent: the owner submits on the portal.");
+  assert.equal(nothingSent("final"), "");
 });
 
 test("the live step is the newest queued or working attempt of the draft (PRO-927)", () => {

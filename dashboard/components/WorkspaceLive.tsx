@@ -7,6 +7,7 @@ import {
   compactLine,
   duration,
   liveStepOf,
+  nothingSent,
   phaseList,
   placeInLine,
   queuedLine,
@@ -90,7 +91,7 @@ function useLive() {
   const name = labels[step.step] ?? step.step;
   if (step.state === "working") {
     const progress = stepProgress(now, step, live.typical);
-    return { step, name, working: true as const, percent: progress.percent, header: workingLine(step, progress), row: rowLine(step, progress), typical: live.typical };
+    return { step, name, working: true as const, percent: progress.percent, header: workingLine(step, progress) + nothingSent(step.step), row: rowLine(step, progress), typical: live.typical };
   }
   let line: string;
   if (live.worker.readiness === "not set up") line = "Queued. Drafting is not set up yet: the worker has not run.";
@@ -101,7 +102,7 @@ function useLive() {
     const wait = startsIn(now, where.running, where.ahead, live.typical);
     line = queuedLine(where.place, Boolean(where.running), wait, formatTime(new Date(now.getTime() + wait * 1000).toISOString(), tz));
   }
-  return { step, name, working: false as const, percent: null, header: line, row: line, typical: live.typical };
+  return { step, name, working: false as const, percent: null, header: line + nothingSent(step.step), row: line, typical: live.typical };
 }
 
 /** A queued or running step's line of detail in the step list (WV9), live; the server's words until the poll knows it. */

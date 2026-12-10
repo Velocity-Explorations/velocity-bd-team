@@ -35,7 +35,7 @@ export const STAGES: { name: StageName; label: string; doing: string }[] = [
   { name: "draft", label: "Draft", doing: "Drafting" },
   { name: "review", label: "Review", doing: "Reviewing" },
   { name: "finalize", label: "Finalize", doing: "Finalizing" },
-  { name: "submit", label: "Submit", doing: "Submitting" },
+  { name: "submit", label: "Submit", doing: "Not submitted yet" },   // nothing here reaches a portal (PRO-977)
 ];
 
 /** The steps in order (PW3): nine numbered steps and two gates, each with what it is for (PW4). */
@@ -60,8 +60,8 @@ export const STEPS: { name: string; label: string; number: number | null; stage:
     purpose: "The AI slop check runs on every new draft on its own. Then three reviewers read the draft in turn and suggest changes; you accept, reject or edit each, and Final checks puts the ones you keep into Draft v3." },
   { name: "final", label: "Final checks", number: 9, stage: "finalize",
     purpose: "The last checks before submitting: formatting, placeholders, the AI slop check and the checklist." },
-  { name: "submit", label: "Submit", number: null, stage: "submit",
-    purpose: "The owner submits on the portal, then records the confirmation number and when the result is expected." },
+  { name: "submit", label: "Submission packet", number: null, stage: "submit",
+    purpose: "The worker runs the last checks and writes the packet: which file goes in which portal slot, and the portal's steps. It sends nothing. The owner submits on the portal, then records it here with Mark submitted." },
 ];
 
 /** The steps whose card offers Stop here, no-go (PW4); the gate has its own No-go (PW10). */

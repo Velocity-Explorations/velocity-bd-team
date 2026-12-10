@@ -337,7 +337,7 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   the guide's workspace section describes the page with four screenshots (PRO-936). Layout v2 is built.
 - Draft modes (10 Dec 2026, PRO-969, David): each draft runs in Manual, Semi-Auto or Auto, chosen at Start the draft and
   switched by its owner at any step from the workspace's Progress panel. Manual stops after every step; Semi-Auto after
-  each color team review, at Go or no-go and at Submit; Auto at Submit, or sooner when the work says not to bid. It
+  each color team review, at Go or no-go and once the submission packet is ready; Auto once the packet is ready, or sooner when the work says not to bid. Nothing here submits (PRO-977). It
   replaces every step and key gates only (PW5), which older drafts read as Manual and Semi-Auto. The worker approves
   where the mode does not stop, carrying the Writer's angle and the brief's conditions, and retries once by itself a step
   a restart cut off. Migration 025 adds pursuits.mode. In Auto, Alignment and the Outline go back once with what the Blue

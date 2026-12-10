@@ -117,7 +117,7 @@ const STEP_NAMES: Record<string, string> = {
   compliance: "Step 7, Compliance check",
   reviews: "Step 8, Reviews",
   final: "Step 9, Final checks",
-  submit: "Submit gate",
+  submit: "Submission packet",
 };
 
 /** A workspace step as the step list numbers it (PW3). */

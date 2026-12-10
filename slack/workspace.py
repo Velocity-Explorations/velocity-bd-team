@@ -39,7 +39,7 @@ STEP_NAMES = {
     "compliance": "Step 7, Compliance check",
     "reviews": "Step 8, Reviews",
     "final": "Step 9, Final checks",
-    "submit": "The Submit gate",
+    "submit": "The submission packet",
 }
 WAITING_WORDS = {"ready": "ready for you", "failed": "failed: Retry it", "blocked": "budget reached: raise the cap"}
 
