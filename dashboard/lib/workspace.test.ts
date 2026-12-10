@@ -13,6 +13,7 @@ import {
   DISCOVERY_TASKS,
   knownAttachments,
   fitTone,
+  fixRound,
   latestSteps,
   locked,
   money,
@@ -44,6 +45,7 @@ import {
   sectionWriters,
   stageStates,
   stateTone,
+  waitingOn,
   stateWord,
   STEPS,
   stepTitle,
@@ -360,6 +362,29 @@ test("each color team gate's result reads as a word, a line and its problems, fr
   assert.equal(gateResult("black_hat", {}), null);
 });
 
+test("a gate says how many of its findings wait for a person, and which (PRO-973)", () => {
+  assert.equal(gateResult("pink", { pink_team: { verdict: "gaps", gaps: [{}, { person: "Confirm the status" }] } })?.line,
+    "2 gaps in the outline, 1 of them for a person");
+  const waiting = [{ finding: "No PI", person: "Name the PI" }];
+  const red = (ratings: unknown[]) => gateResult("red", { passes: [{ code: "evaluator_1", status: "done", ratings }] })?.line;
+  assert.equal(red([{ deficiencies: ["No baseline", "No PI"], waiting }]), "2 deficiencies, 1 of them for a person, disqualifying until fixed");
+  assert.equal(red([{ deficiencies: ["No PI"], waiting }]), "1 deficiency, for a person, disqualifying until fixed");
+  assert.equal(red([{ deficiencies: ["No PI"], waiting }, { deficiencies: ["No bio"], waiting: [{ finding: "No bio", person: "Send it" }] }]),
+    "2 deficiencies, all for a person, disqualifying until fixed");
+  assert.deepEqual([...waitingOn(waiting)], [["No PI", "Name the PI"]]);
+  assert.equal(waitingOn([{ finding: "x" }, null, "y"]).size, 0);
+  assert.equal(waitingOn(undefined).size, 0);
+});
+
+test("a round of fixes reads as its number, its draft and what became of each finding (PRO-973)", () => {
+  const fixes = [{ finding: "No schedule", fixed: true, how: "Added Table 2" }, { finding: "No price", fixed: false, how: "Give the price" },
+    { finding: "No PI", fixed: false, how: "" }, "odd"];
+  assert.deepEqual(fixRound({ round: 2, draft: "draft_v2.2.md", fixes }),
+    { number: 2, draft: "draft_v2.2.md", fixes: fixes.slice(0, 3), fixed: 1, person: 1 });
+  assert.equal(fixRound({ passes: [] }), null);
+  assert.deepEqual(fixRound({ round: 1 }), { number: 1, draft: "", fixes: [], fixed: 0, person: 0 });
+});
+
 test("the card's status tag is the state's word, capitalized, in its color (WV11, WV17)", () => {
   assert.deepEqual(statusTag("your turn"), { text: "Your turn", tone: "accent" });
   assert.deepEqual(statusTag("budget reached"), { text: "Budget reached", tone: "accent" });
@@ -402,6 +427,9 @@ test("a gate review's footer takes its time and spend from the review's own entr
   assert.deepEqual(gateSpend("red", phases), { seconds: 220, cost: 0.55 });   // the two evaluators, not leadership
   assert.deepEqual(gateSpend("gold", phases), { seconds: 30, cost: 0.05 });
   assert.equal(gateSpend("blue", phases), null);
+  const again = JSON.stringify([{ label: "fixing what the reviews found", seconds: 200, cost: 1 }, { label: "review 1 of 2: External evaluator", seconds: 60, cost: 0.2 },
+    { label: "review 2 of 2: Second independent evaluator", seconds: 40, cost: 0.1 }]);
+  assert.deepEqual(gateSpend("red", again), { seconds: 100, cost: 0.3 });   // the second look, after a round of fixes (PRO-973)
   assert.equal(gateSpend("pink", null), null);
   assert.equal(gateSpend("pink", "not json"), null);
 });

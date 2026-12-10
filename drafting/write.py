@@ -9,7 +9,8 @@ owner's direction and chosen past work, the skill's part for the step, the no-da
 owner's note. When the outline gives sections to more than one volume writer, the First draft runs each
 writer in turn on its own sections and puts Draft v1 together in the outline's order (color team plan,
 step 3; PRO-905). Reviews runs three reviewers in turn, who propose changes the owner decides one by one
-(PW12). Final checks puts the decided changes into Draft v3, then runs the reference's last phases: the
+(PW12); when it comes back, it fixes the draft it read and has the two evaluators score it again (PRO-973).
+Final checks puts the decided changes into Draft v3, then runs the reference's last phases: the
 readiness checklist, the formatting pass, the opening held for a person to write (PRO-494), the
 compliance check once more as a report only, and the AI slop check (PRO-510), with the dashes replaced
 before the scan. It reports eight checks in words and adds what is left to fill to the checklist (PW13).
@@ -17,13 +18,14 @@ The Submit gate checks what the skill asks before the owner submits and writes t
 portal slot and the portal's steps (PW14). The owner submits on the portal, then chooses Mark submitted.
 
 Drafts are numbered in the pursuit's folder: draft_v1 (First draft), draft_v2 (Compliance check),
-draft_v3 (the reviewers' decided changes) and draft_final (Final checks).
+draft_v2.1, draft_v2.2 and on (each round of fixes at Reviews), draft_v3 (the reviewers' decided changes)
+and draft_final (Final checks).
 """
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -35,10 +37,10 @@ from drafting.dates import deadline_day
 from drafting.inputs import builds_on_text, call_facts, draft_inputs, hoverslam_bid, material_lines
 from drafting.phases import Phase
 from drafting.prompts import Prompt
-from drafting.steps import (FACT_POINTER, OTHER_NOTE, PLACEHOLDER, StepContext, StepResult, bullets, count_dashes, fix_dashes, gate_checks,
-                            gate_reached, latest_draft, text_words,
-                            placeholder_counts, placeholder_line, points, skill_part, split_reply, strings, system_prompt,
-                            user_prompt)
+from drafting.steps import (FACT_POINTER, NEEDS_PERSON, OTHER_NOTE, PLACEHOLDER, StepContext, StepResult, bullets, count_dashes, draft_title, fix_dashes,
+                            gate_checks, gate_findings, gate_reached, iso_date, latest_draft, needs_person, next_round, numbered_drafts,
+                            owner_or, person_item, placeholder_counts, placeholder_line, points, previous_content, skill_part,
+                            split_reply, strings, submit_by, system_prompt, text_words, user_prompt, waiting_for)
 from ledger import queries as lq
 
 SKILL = Path(__file__).resolve().parent / "skills" / "proposal_drafting.md"
@@ -247,12 +249,38 @@ PINK_SYSTEM = prompts.role("pink-team")   # the Pink team's pass at the end of O
 PINK_TOKENS = 4000
 
 
+def _for_a_person(found: int, waits: int) -> str:
+    """How many of a review's findings wait for a person, for its line on the card; empty when none does (PRO-973)."""
+    if not waits:
+        return ""
+    return f", {waits} of them for a person" if waits < found else ", all for a person" if found > 1 else ", for a person"
+
+
+def _person_tasks(ctx: StepContext, tasks: Sequence[Mapping[str, Any]], source: str, origin: str) -> int:
+    """What only a person can do, on the submission checklist once (PRO-973): for whom the review names or the owner, due
+    when it says or by the internal submit-by date. The step done again replaces the ones still open. How many it lists."""
+    items: dict[str, dict[str, Any]] = {}
+    for task in tasks:
+        what = fix_dashes(str(task.get("task") or "").strip())
+        if what:
+            items.setdefault(what.lower(), {"part": "inputs", "text": what, "source": source, "owner": owner_or(ctx, task.get("who")),
+                                            "due_date": iso_date(task.get("by")) or submit_by(ctx)})
+    lq.save_checklist(ctx.pursuit["id"], list(items.values()), origin)
+    return len(items)
+
+
+def _checklist_lines(items: Sequence[Mapping[str, Any]]) -> str:
+    """The submission checklist as a prompt shows it."""
+    return "\n".join(f"- [{'x' if i['done'] else ' '}] {i['text']}" + (f", {i['owner']}" if i["owner"] else "")
+                     + (f", due {i['due_date']}" if i["due_date"] else "") for i in items)
+
+
 def pink_team(ctx: StepContext, outline: str) -> tuple[dict[str, str], dict[str, Any], str]:
     """Color team plan, step 2 (PRO-904): the Pink team reads the plan, not prose, before anyone writes: every
     requirement has a home, every section fits its share of the page limit, every theme sits where it is scored. Its
     review is saved beside the outline, with its verdict, its gaps and the card's summary lines. The owner still
     approves the outline (David, 2 Dec 2026); since step 4 the review also moves the draft's review stage forward to
-    Pink team (gate_reached)."""
+    Pink team (gate_reached). A gap only a person can close goes on the submission checklist (PRO-973)."""
     system = PINK_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
     requirements = ctx.earlier("requirements.md", 25_000).strip() or "(no requirements analysis was saved)"
     user = "\n".join([f"THE OUTLINE\n{outline.strip()}\n\nTHE REQUIREMENTS ANALYSIS\n{requirements}", *material_lines(ctx.record)])
@@ -261,15 +289,18 @@ def pink_team(ctx: StepContext, outline: str) -> tuple[dict[str, str], dict[str,
     saved = ctx.save("pink_team_review.md", document or reply, "Pink team review")
     found = data.get("gaps") if isinstance(data.get("gaps"), list) else []
     gaps = [{"requirement": str(g.get("requirement") or "").strip(), "section": str(g.get("section") or "").strip(),
-             "why": str(g.get("why") or "").strip()}
+             "why": str(g.get("why") or "").strip(), **({"person": who} if (who := needs_person(g.get("person"))) else {})}
             for g in found if isinstance(g, dict) and str(g.get("requirement") or "").strip()]
+    waits = [{"task": g["person"]} for g in gaps if g.get("person")]
+    _person_tasks(ctx, waits, "Pink team", "outline")
     said = str(data.get("verdict") or "").strip().lower()
     verdict = "gaps" if gaps else "pass" if said == "pass" else "unread"
     if verdict == "pass":
         lines = ["- Pink team: pass, every requirement has a home in the outline"]
     elif verdict == "gaps":
-        lines = ["- Pink team: 1 gap, with the section that should answer it" if len(gaps) == 1
-                 else f"- Pink team: {len(gaps)} gaps, each with the section that should answer it",
+        person = _for_a_person(len(gaps), len(waits))
+        lines = [f"- Pink team: 1 gap{person}, with the section that should answer it" if len(gaps) == 1
+                 else f"- Pink team: {len(gaps)} gaps{person}, each with the section that should answer it",
                  *[f"- {g['requirement']}: {g['section'] or 'no section named'}" for g in gaps[:5]]]
     else:
         lines = ["- Pink team: read its review; it gave no verdict the dashboard could read"]
@@ -321,6 +352,11 @@ def _set_aside(budget: Budget, text: str) -> tuple[str, dict[str, str]]:
     return "".join(kept), aside
 
 
+def _asked_out(title: str, note: str) -> bool:
+    """Whether a note asks to take a section out."""
+    return bool(title) and bool(re.search(rf"\b(drop|remove|delete|cut|take out|leave out)\b[^.\n]{{0,80}}{re.escape(title)}", note, re.I))
+
+
 def _put_back(before: str, after: str, note: str = "") -> tuple[str, list[str]]:
     """A rewrite of a draft with each main section it left out put back as it was, after the section it followed, and
     those sections' titles (PRO-972). A section under a new name is not a dropped one, and a section the owner's note
@@ -338,8 +374,7 @@ def _put_back(before: str, after: str, note: str = "") -> tuple[str, list[str]]:
             at[title] = same
     back = []
     for n, (title, block) in enumerate(sections):
-        asked = re.search(rf"\b(drop|remove|delete|cut|take out|leave out)\b[^.\n]{{0,80}}{re.escape(title)}", note, re.I)
-        if not title or title in at or asked:
+        if not title or title in at or _asked_out(title, note):
             continue
         blocks = _blocks(after)
         before_it = next((at[t] for t, _ in reversed(sections[:n]) if t in at), None)
@@ -351,9 +386,9 @@ def _put_back(before: str, after: str, note: str = "") -> tuple[str, list[str]]:
     return after, back
 
 
-def _tighten(ctx: StepContext, budget: Budget | None, text: str) -> tuple[str, str]:
-    """Draft v3 cut to the page budget when its own words, placeholders left out, run more than a twentieth over
-    (Final checks), in a pass of its own: the formatting pass may not change wording. A pass aims a twentieth under
+def _tighten(ctx: StepContext, budget: Budget | None, text: str, title: str = "Draft v3") -> tuple[str, str]:
+    """A draft cut to the page budget when its own words, placeholders left out, run more than a twentieth over (Final
+    checks, and a round of fixes at Reviews), in a pass of its own: the formatting pass may not change wording. A pass aims a twentieth under
     the budget, and a second follows when the first falls short. A cut that loses a placeholder or a heading, or cuts
     nothing, is thrown away; the card says which. Sections outside the limit are set aside while it cuts."""
     words = budget.count(text) if budget else 0
@@ -372,7 +407,7 @@ def _tighten(ctx: StepContext, budget: Budget | None, text: str) -> tuple[str, s
         why = _lost(current, cut)
         if why:
             if not passes:
-                return text, f"Tightening kept Draft v3: {why}"
+                return text, f"Tightening kept {title}: {why}"
             break   # the first pass's cut stands
         current, passes = cut, passes + 1
         if budget.count(current) <= budget.words * 1.05:
@@ -413,25 +448,26 @@ def _past_bids(ctx: StepContext) -> tuple[past_bids.PastBids, list[dict[str, str
 FACTS_TOKENS = 8_000
 
 
-def _facts_used(ctx: StepContext, text: str, version: str, title: str) -> tuple[dict[str, str] | None, str]:
+def _facts_used(ctx: StepContext, text: str, version: str, title: str) -> tuple[dict[str, str] | None, str, list[str] | None]:
     """A draft's Facts used notes (PRO-565): one more call lists each fact id the draft rests on and each claim about
     the company that rests on none; the notes add what needs a person's review. A failed check leaves the draft as it
-    is and says so on the card."""
+    is and says so on the card. Returns the file, the card's line, and the claims with no fact behind them, which a round
+    of fixes takes up (PRO-973), or None for those when the check did not run."""
     found = ctx.record.facts
     if found is None:
-        return None, "Facts used: no facts were read for this step"
+        return None, "Facts used: no facts were read for this step", None
     hoverslam = hoverslam_bid(ctx.record)
     try:
         reply = ctx.ask(found.trace_prompt(text), f"facts used: {title}", FACTS_TOKENS)
     except llm.PhaseError as exc:
-        return None, f"Facts used: the check did not run ({str(exc)[:150]})"
+        return None, f"Facts used: the check did not run ({str(exc)[:150]})", None
     _, data = split_reply(reply)
     used = [u for u in data.get("used") or [] if isinstance(u, dict) and str(u.get("id") or "").strip()]
     unsupported = strings(data.get("unsupported"))
     needs = placeholder_counts(text)["NEEDS FACT"]
     saved = ctx.save(f"facts_used_{version}.md", found.notes(used, unsupported, title, hoverslam, needs), f"Facts used, {title}")
     return saved, (f"Facts used: {len(used)} cited, {len(found.to_review(used))} to review, "
-                   f"{len(unsupported)} with no fact")
+                   f"{len(unsupported)} with no fact"), unsupported
 
 
 # ------------------------------------------------------------------------- Plan and Draft
@@ -634,12 +670,12 @@ def draft(ctx: StepContext) -> StepResult:
     saved = ctx.entry("draft_v1.md", "Draft v1")
     document = (ctx.work_dir / "draft_v1.md").read_text(encoding="utf-8")
     counts, words = placeholder_counts(document), len(document.split())
-    notes, facts_line = _facts_used(ctx, document, "v1", "Draft v1")
+    notes, facts_line, unsupported = _facts_used(ctx, document, "v1", "Draft v1")
     return StepResult(summary=bullets([f"{words:,} words", placeholder_line(counts), *writer_lines,
                                        f"AI slop check: {slop['verdict']}", bids.line, facts_line]),
                       files=[saved, *bid_files, *([notes] if notes else [])],
                       content={"document": document, "words": words, "placeholders": counts, "slop": slop["verdict"],
-                               "writers": writers, "question": QUESTIONS["draft"]})
+                               "writers": writers, "unsupported": unsupported or [], "question": QUESTIONS["draft"]})
 
 
 # ---------------------------------------------------------------------------------- Review
@@ -673,12 +709,12 @@ def compliance(ctx: StepContext) -> StepResult:
         lines.append(f"Put back as {'it was' if len(back) == 1 else 'they were'}, since the check left "
                      f"{'it' if len(back) == 1 else 'them'} out: {'; '.join(back)}")
     lines.append(f"AI slop check: {slop['verdict']}")
-    notes, facts_line = _facts_used(ctx, (ctx.work_dir / "draft_v2.md").read_text(encoding="utf-8"), "v2", "Draft v2")
+    notes, facts_line, unsupported = _facts_used(ctx, (ctx.work_dir / "draft_v2.md").read_text(encoding="utf-8"), "v2", "Draft v2")
     files += [notes] if notes else []
     lines.append(facts_line)
     return StepResult(summary=bullets(lines), files=files,
                       content={"document": fix_dashes(report.strip()), "corrections": corrections, "warnings": warnings,
-                               "slop": slop["verdict"], "question": QUESTIONS["compliance"]})
+                               "slop": slop["verdict"], "unsupported": unsupported or [], "question": QUESTIONS["compliance"]})
 
 
 REVIEWERS = [   # code (step_changes.reviewer), name, the role the model takes, the skill's part, whether it rates the criteria
@@ -695,12 +731,14 @@ KEY_POINTS_SPEC = """{"key_points": ["three to six short points for the step's c
 RATINGS_SPEC = """ "ratings": [{"criterion": "each evaluation criterion", "rating": "Outstanding, Good, Acceptable, Marginal or Unacceptable, or the call's own scale",
               "strengths": "the strengths an evaluator would record, each citing its page",
               "weaknesses": "the weaknesses and significant weaknesses, each named as such and citing its page",
-              "deficiencies": ["each requirement the draft fails to meet, citing its page; an empty list when there are none"],
+              "deficiencies": [{"finding": "each requirement the draft fails to meet, citing its page; an empty list when there are none",
+                                "person": "what a person must give, decide or do, in one sentence, when no change to the text can fix it; null when one can"}],
               "risks": "the risks an evaluator would record, citing its page"}],
 """
 CHANGES_SPEC = """ "changes": [{"section": "the section", "now": "the exact text in the draft to change, copied character for character",
               "suggested": "the text to put in its place", "why": "why, in a sentence"}]}
-Propose at most 25 changes, the ones that matter most. Each change's now must appear in the draft exactly as written."""
+Propose at most 25 changes, the ones that matter most. Each change's now must appear in the draft exactly as written.
+Never suggest text that says something was run, tested, signed, approved or delivered unless a source in this message says it was: write it as planned work, or leave a placeholder."""
 # What the Red team checked against and a check per factor (layout v2, assumption A1, David, 8 Dec 2026).
 RED_TEAM_SPEC = """ "rules": "the evaluation factors, subfactors and rating scale you scored against, in one line",
  "checks": [{"name": "each evaluation factor", "pass": true when it has no deficiency, "evidence": "its rating and the finding that decides it, citing its page"}],
@@ -733,28 +771,43 @@ def _changes(found: Any, draft: str) -> tuple[list[dict[str, Any]], int]:
     return kept[:MAX_CHANGES], dropped + max(0, len(kept) - MAX_CHANGES)
 
 
-def _deficiencies(value: Any) -> list[str]:
-    """A rating's deficiencies as a list, whether the model gave a list or one string, without "none"."""
-    found = [value] if isinstance(value, str) else value if isinstance(value, list) else []
-    return [str(d).strip() for d in found if str(d or "").strip() and str(d).strip().lower() not in NO_DEFICIENCY]
+def _found(value: Any, key: str = "finding") -> tuple[list[str], list[dict[str, str]]]:
+    """A review's findings as lines, without "none", and which of them wait for a person, each with what that person must
+    give, decide or do (PRO-973). The model may give an item as a plain line, or the whole list as one string."""
+    lines: list[str] = []
+    waiting: list[dict[str, str]] = []
+    for item in [value] if isinstance(value, str) else value if isinstance(value, list) else []:
+        said = (item.get(key) or item.get("finding")) if isinstance(item, Mapping) else item
+        line = str(said or "").strip()
+        if not line or line.lower() in NO_DEFICIENCY:
+            continue
+        lines.append(line)
+        who = needs_person(item.get("person")) if isinstance(item, Mapping) else ""
+        if who:
+            waiting.append({"finding": line, "person": who})
+    return lines, waiting
 
 
 def _ratings(found: Any) -> list[dict[str, Any]]:
-    return [{**{key: str(r.get(key) or "").strip() for key in ("criterion", "rating", "strengths", "weaknesses", "risks")},
-             "deficiencies": _deficiencies(r.get("deficiencies"))}
-            for r in found if isinstance(r, dict) and str(r.get("criterion") or "").strip() and str(r.get("rating") or "").strip()
-            ] if isinstance(found, list) else []
+    ratings = []
+    for r in found if isinstance(found, list) else []:
+        if isinstance(r, dict) and str(r.get("criterion") or "").strip() and str(r.get("rating") or "").strip():
+            deficiencies, waiting = _found(r.get("deficiencies"))
+            ratings.append({**{key: str(r.get(key) or "").strip() for key in ("criterion", "rating", "strengths", "weaknesses", "risks")},
+                            "deficiencies": deficiencies, **({"waiting": waiting} if waiting else {})})
+    return ratings
 
 
 def red_team_line(passes: list[dict[str, Any]]) -> str:
     """Color team gate 4 (PRO-911): the Red team's line on the Reviews card, how many deficiencies the two evaluators
-    recorded, each disqualifying until it is fixed; empty when neither evaluator ran."""
+    recorded, each disqualifying until it is fixed, and how many wait for a person; empty when neither evaluator ran."""
     scored = [p for p in passes if p.get("code") in RED_TEAM_CODES and p.get("status") == "done"]
     if not scored:
         return ""
-    n = sum(len(r.get("deficiencies") or []) for p in scored for r in p.get("ratings") or [])
+    ratings = [r for p in scored for r in p.get("ratings") or []]
+    n, waits = (sum(len(r.get(key) or []) for r in ratings) for key in ("deficiencies", "waiting"))
     return ("Red team: no deficiencies" if n == 0
-            else f"Red team: {n} {'deficiency' if n == 1 else 'deficiencies'}, disqualifying until fixed")
+            else f"Red team: {n} {'deficiency' if n == 1 else 'deficiencies'}{_for_a_person(n, waits)}, disqualifying until fixed")
 
 
 GOLD_SYSTEM = prompts.role("gold-team")   # the Gold team's recommendation at the end of Reviews (drafting/roles/)
@@ -762,69 +815,239 @@ GOLD_TOKENS = 4000
 GOLD_WORDS = {"submit": "submit", "fix_first": "fix first", "no_bid": "no-bid"}
 
 
-def gold_team(ctx: StepContext, current: str, passes: list[dict[str, Any]],
-              documents: list[str]) -> tuple[dict[str, str] | None, dict[str, Any] | None, str]:
+def gold_team(ctx: StepContext, current: str, passes: list[dict[str, Any]], documents: list[str], unsupported: Sequence[str] = (),
+              became: str = "") -> tuple[dict[str, str] | None, dict[str, Any] | None, str, list[dict[str, Any]] | None]:
     """Color team gate 6 (PRO-910): after the reviewers, the Gold team weighs what they found, their ratings, the open
     placeholders, the compliance report, the Go or no-go brief and the time left into one recommendation, submit, fix
-    first or no-bid, with cited reasons and any hard blockers. It runs no new review and gives no new score. Returns its
-    file, what it recommended, and the card's line; a pass that fails says so, and Reviews stands. The decision stays
-    with a person."""
+    first or no-bid, with cited reasons and any hard blockers. It runs no new review and gives no new score. It also reads
+    the claims no fact supports, what became of the last findings after a round of fixes, and the submission checklist, and
+    lists what only a person can do (PRO-973). Returns its file, what it recommended, the card's line and those tasks, None
+    when it gave no list; a pass that fails says so, and Reviews stands. The decision stays with a person."""
     _, time_left = _time_left(ctx)
     ratings = "\n".join(f"- {p['reviewer']}: {r['criterion']}: {r['rating']}"
                         for p in passes if p["status"] == "done" for r in p.get("ratings") or [])
-    deficient = "\n".join(f"- {p['reviewer']}: {r['criterion']}: {d}" for p in passes if p["status"] == "done"
-                          for r in p.get("ratings") or [] for d in r.get("deficiencies") or [])
+    deficient = "\n".join(f"- {p['reviewer']}: {r['criterion']}: {person_item(d, waits[d]) if d in waits else d}"
+                          for p in passes if p["status"] == "done" for r in p.get("ratings") or []
+                          for waits in [waiting_for(r.get("waiting"))] for d in r.get("deficiencies") or [])
     proposed = "\n".join(f"- {p['reviewer']}: " + (f"{p['changes']} changes proposed" if p["status"] == "done" else "failed")
                          for p in passes)
     reviewed = "\n\n".join(text[:12_000] for text in documents if text.strip())
+    budget = page_budget(ctx)
+    # its own open tasks from an earlier look are left out, since the list it gives now replaces them
+    listed = _checklist_lines([i for i in lq.checklist(ctx.pursuit["id"]) if i["done"] or i["origin"] != "reviews"])
     user = "\n\n".join([time_left, f"THE REVIEWS\n{reviewed or '(no review text)'}", f"THE RATINGS\n{ratings or '(none)'}",
                         f"THE DEFICIENCIES THE EVALUATORS RECORDED, EACH DISQUALIFYING UNTIL FIXED\n{deficient or '(none)'}",
                         f"THE CHANGES PROPOSED\n{proposed}",
+                        *([f"WHAT THE LAST REVIEW FOUND, AND WHAT BECAME OF EACH\n{became}"] if became else []),
+                        "CLAIMS WITH NO FACT BEHIND THEM\n" + ("\n".join(f"- {claim}" for claim in unsupported) or "(none)"),
                         f"OPEN PLACEHOLDERS IN THE DRAFT\n{placeholder_line(placeholder_counts(current))}",
-                        f"THE COMPLIANCE REPORT\n{ctx.earlier('compliance_report.md', 15_000).strip() or '(none saved)'}",
+                        *([f"THE DRAFT'S LENGTH AGAINST THE PAGE LIMIT\n{budget.lines(budget.count(current))}"] if budget else []),
+                        f"THE SUBMISSION CHECKLIST\n{listed or '(no checklist yet)'}",
+                        f"THE COMPLIANCE REPORT, ON DRAFT V1\n{ctx.earlier('compliance_report.md', 15_000).strip() or '(none saved)'}",
                         f"THE GO OR NO-GO BRIEF\n{ctx.earlier('go_no_go_brief.md', 10_000).strip() or '(none saved)'}",
                         call_facts(ctx.record, ctx.today)])
     system = GOLD_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
     try:
         reply = ctx.ask(Prompt(system, user), "gold team review", GOLD_TOKENS)
     except llm.PhaseError as exc:
-        return None, None, f"Gold team: did not run ({str(exc)[:150]})"
+        return None, None, f"Gold team: did not run ({str(exc)[:150]})", None
     document, data = split_reply(reply)
     saved = ctx.save("gold_team_review.md", document or reply, "Gold team review")
     said = str(data.get("recommendation") or "").strip().lower().replace(" ", "_").replace("-", "_")
     recommendation = said if said in GOLD_WORDS else None
-    reasons, blockers = strings(data.get("reasons")), strings(data.get("blockers"))
+    reasons, (blockers, waiting) = strings(data.get("reasons")), _found(data.get("blockers"), "blocker")
+    tasks = [t for t in data["tasks"] if isinstance(t, dict)] if isinstance(data.get("tasks"), list) else None
+    gold = {"recommendation": recommendation, "reasons": reasons, "blockers": blockers, **({"waiting": waiting} if waiting else {}),
+            **gate_checks(data)}
     if recommendation is None:
-        return saved, {"recommendation": None, "reasons": reasons, "blockers": blockers, **gate_checks(data)}, \
-            "Gold team: read its review; it gave no recommendation the dashboard could read"
+        return saved, gold, "Gold team: read its review; it gave no recommendation the dashboard could read", tasks
     first = ([*blockers, *reasons] if recommendation == "fix_first" else reasons) or [""]
-    line = f"Gold team: {GOLD_WORDS[recommendation]}" + (f": {first[0]}" if first[0] else "")
-    return saved, {"recommendation": recommendation, "reasons": reasons, "blockers": blockers, **gate_checks(data)}, line
+    return saved, gold, f"Gold team: {GOLD_WORDS[recommendation]}" + (f": {first[0]}" if first[0] else ""), tasks
+
+
+# ---------------------------------------------------- a round of fixes at Reviews (PRO-973, David, 10 Dec 2026)
+
+REVISER_SYSTEM = prompts.role("reviser")   # the fixing pass when Reviews comes back (drafting/roles/reviser.md)
+SECOND_LOOK = ("THIS IS A SECOND LOOK. The draft came back after a round of fixes. The message lists what the last review found and "
+               "what became of each, as the Writer tells it. Check every one against the draft's own text, never against what the "
+               "Writer says: record it again while the text still shows it, and leave it out once the text has fixed it. Record "
+               "anything new that the buyer's evaluators would. Propose a change only where it fixes a weakness or a deficiency, "
+               "never for wording alone.")
+
+
+@dataclass(frozen=True)
+class Round:
+    """A round of fixes: its number, the draft it made, what became of each finding, the claims no fact supports now, and
+    its files and lines for the card."""
+    number: int
+    draft: Path
+    fixes: list[dict[str, Any]]
+    unsupported: list[str]
+    files: list[dict[str, str]]
+    lines: list[str]
+
+    def became(self) -> str:
+        """What the last review found and what became of each, for those who read the fixed draft."""
+        return "\n".join(f"- {f['finding'].rstrip('. ')}. " + (f"The Writer says it is fixed: {f['how']}" if f["fixed"]
+                                                              else f"The Writer left it for a person: {f['how']}" if f["how"]
+                                                              else "The Writer did not fix it") for f in self.fixes)
+
+
+def _change_line(section: str | None, before: str | None, after: str | None) -> str:
+    return f"- {section or 'the draft'}: change {(before or '')[:300]!r} to {(after or '')[:300]!r}"
+
+
+def _turned_down(ctx: StepContext) -> str:
+    """The changes the owner rejected at any look, so a round neither makes them nor proposes them again."""
+    looks = [s for s in lq.pursuit_steps(ctx.pursuit["id"]) if s["step"] == "reviews"]
+    return "\n".join(_change_line(c["section"], c["before_text"], c["after_text"])
+                     for look in looks for c in lq.step_changes(look["id"]) if c["state"] == "rejected")
+
+
+def _spoiled(before: str, after: str, budget: Budget | None, note: str) -> str:
+    """Why a round's fixes cannot stand: a place held for a person to write is gone, or text is (a reply cut short, or a
+    rewrite) beyond what the draft ran over its page limit. A section the note asks to take out does not count as lost.
+    Empty when they can."""
+    kept = "".join(block for title, block in _blocks(before) if not _asked_out(title, note))
+    if placeholder_counts(after)["PERSON WRITES"] < placeholder_counts(kept)["PERSON WRITES"]:
+        return "it dropped a place held for a person to write"
+    over = max(0, budget.count(kept) - budget.words) if budget else 0
+    return "it lost text" if text_words(after) < (text_words(kept) - over) * 0.9 else ""
+
+
+def _fix(ctx: StepContext, current: str, findings: list[str], person: list[str],
+         budget: Budget | None) -> tuple[str, list[dict[str, Any]], list[str], str]:
+    """The fixing pass: the Writer works through what the reviews found and gives back the whole draft, with what it did
+    about each finding. One that waited for a person is on the list too, since what people added may now hold it. Returns
+    the draft, those outcomes, the sections put back because the pass left them out, and why its draft was not used, empty
+    when it was."""
+    listed = [*findings, *person]
+    user = user_prompt(ctx, ("REQUIREMENTS ANALYSIS, FROM STEP 4", ctx.earlier("requirements.md")), ("THE DRAFT TO FIX", current),
+                       ("ITS LENGTH AGAINST THE PAGE LIMIT", budget.lines(budget.count(current)) if budget else ""),
+                       ("THE FINDINGS, BY NUMBER",
+                        "\n".join(f"{n}. {line}" for n, line in enumerate(listed, start=1)) or "(none; do what was asked for)"),
+                       ("CHANGES THE OWNER TURNED DOWN; DO NOT MAKE THEM", _turned_down(ctx)),
+                       ("WHAT WAS ASKED FOR WHEN IT CAME BACK", ctx.note), redo=False)
+    system = REVISER_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
+    said: dict[int, Mapping[str, Any]] = {}
+    back: list[str] = []
+    revised = current
+    try:
+        reply = ctx.ask(Prompt(system, user + "\n\n" + PLACEHOLDER_RULE), "fixing what the reviews found",
+                        pipeline.rewrite_room("6.75", current))
+    except llm.PhaseError as exc:
+        why = f"it did not run ({str(exc)[:150]})"
+    else:
+        head, _, draft = reply.partition(prompts.CORRECTED_DRAFT_SEPARATOR)
+        if draft.strip():
+            revised, back = _put_back(current, draft.strip(), ctx.note)
+            why = _spoiled(current, revised, budget, ctx.note)
+        else:
+            why = "it gave no draft"
+        _, data = split_reply(head)
+        said = {int(f["number"]): f for f in data.get("findings") or [] if isinstance(f, dict) and str(f.get("number") or "").isdigit()}
+    if why:
+        revised, back, said = current, [], {}
+    fixes = []
+    for n, line in enumerate(listed, start=1):
+        finding, _, task = line.partition(NEEDS_PERSON)   # what a person must do stands when the Writer says nothing of it
+        fixes.append({"finding": finding, "fixed": said.get(n, {}).get("fixed") is True, "how": str(said.get(n, {}).get("how") or "").strip() or task})
+    return revised, fixes, back, why
+
+
+def _round_report(number: int, title: str, base: str, fixes: list[dict[str, Any]], why: str) -> str:
+    """What a round did about each finding, for the pursuit's folder."""
+    def part(heading: str, found: list[dict[str, Any]], without: str = "") -> list[str]:
+        return ["", f"## {heading}", "", *(f"- {f['finding'].rstrip('. ')}. {f['how'] or without}" for f in found)] if found else []
+
+    opening = (f"{title}, made from {base} with the changes decided so far." if not why
+               else f"The fixes were not used, since {why}. {title} is {base} with the changes decided so far.")
+    return "\n".join([f"# What round {number} fixed", "", opening, *part("Fixed in the text", [f for f in fixes if f["fixed"]], "Fixed."),
+                      *part("Left for a person", [f for f in fixes if not f["fixed"] and f["how"]]),
+                      *part("Not fixed", [f for f in fixes if not f["fixed"] and not f["how"]], "The Writer did not say why.")])
+
+
+def _round(ctx: StepContext, last: Mapping[str, Any]) -> Round:
+    """Reviews came back, sent by the worker in Auto or by Ask for changes: the changes decided at the last look go into the
+    draft it read, the Writer fixes what it found, and the result is the next draft, cut to the page limit when the fixes
+    run over, then scanned and checked against the facts like any other."""
+    base = ctx.work_dir / str(last.get("draft") or "draft_v2.md")
+    if not base.is_file():   # a review from before the rounds does not name the draft it read
+        base = next((p for p in numbered_drafts(ctx.work_dir) if p.name in ("draft_v2.md", "draft_v1.md")), base)
+    if not base.is_file():
+        raise llm.PhaseError("Reviews: there is no draft yet; run the First draft step first")
+    _, findings, person = gate_findings("reviews", last)
+    current, _, _ = _decided(ctx, base, ctx.previous)
+    name, number = next_round(base)
+    title, budget = draft_title(Path(name)), page_budget(ctx)
+    version = title.removeprefix("Draft ")
+    revised, fixes, back, why = _fix(ctx, current, findings, person, budget)
+    revised, tightened = _tighten(ctx, budget, revised, title)
+    ctx.save(name, revised, title)
+    slop = _scan(ctx, name)
+    files = [ctx.entry(name, title),
+             ctx.save(f"fixes_{version}.md", _round_report(number, title, draft_title(base), fixes, why), f"What round {number} fixed")]
+    notes, facts_line, unsupported = _facts_used(ctx, (ctx.work_dir / name).read_text(encoding="utf-8"), version, title)
+    files += [notes] if notes else []
+    left = sum(1 for f in fixes if not f["fixed"] and f["how"])
+    done = (f"{sum(f['fixed'] for f in fixes)} of {len(fixes)} {'finding' if len(fixes) == 1 else 'findings'} fixed" if fixes
+            else "what was asked for is done")
+    rest = f", {left} left for a person" if left else ""
+    lines = [f"Round {number}: {done} in {title}{rest}" if not why
+             else f"Round {number}: the fixes were not used, since {why}; {title} has the decided changes"]
+    if back:
+        lines.append(f"Put back as {'it was' if len(back) == 1 else 'they were'}, since the fixes left "
+                     f"{'it' if len(back) == 1 else 'them'} out: {'; '.join(back)}")
+    lines += [*([tightened] if tightened else []), f"AI slop check on {title}: {slop['verdict']}", facts_line]
+    lq.add_event(ctx.pursuit["id"], lq.WORKER, "step_saved", f"{title} saved: {done}{rest}" if not why else
+                 f"{title} saved with the decided changes; the fixes were not used, since {why}", ctx.step["id"])
+    return Round(number, ctx.work_dir / name, fixes, strings(last.get("unsupported")) if unsupported is None else unsupported,
+                 files, lines)
+
+
+def _claims(pursuit_id: int, step: str) -> list[str]:
+    """The claims the facts check found no fact for in a step's draft."""
+    return strings(lq.step_content(lq.latest_steps(pursuit_id).get(step) or {}).get("unsupported"))
 
 
 def reviews(ctx: StepContext) -> StepResult:
     """Step 8 (PW12, PW25): three reviewers in turn (two evaluators who rate each criterion in words, then Velocity's
     leadership) read the newest draft and propose changes, one per row, for the owner to accept, reject or edit.
     The draft changes once the owner has decided; Final checks applies the accepted changes as Draft v3. A
-    reviewer sees what the earlier ones proposed, so it does not repeat them."""
-    _, current = _draft(ctx, "Reviews")
+    reviewer sees what the earlier ones proposed, so it does not repeat them. When Reviews comes back, a round of fixes
+    makes the next draft first, and the two evaluators and the Gold team read that one (PRO-973). What only a person can
+    do goes on the submission checklist."""
+    last = previous_content(ctx.previous) if ctx.note else {}
+    fixed = None
+    if isinstance(last.get("passes"), list):
+        ctx.phases(5)   # the fixes, the facts check, the two evaluators and the Gold team
+        fixed = _round(ctx, last)
+    path = fixed.draft if fixed else _draft(ctx, "Reviews")[0]
+    current = path.read_text(encoding="utf-8")
+    unsupported = fixed.unsupported if fixed else _claims(ctx.pursuit["id"], "compliance")
     budget = page_budget(ctx)   # reviewers' additions grew the 1 Nov rerun by about 1,300 words, past its limit
     words_now, added = budget.count(current) if budget else 0, 0   # what the changes proposed so far add, for the next reviewer
     counted = budget.inside(current) if budget else current
     passes: list[dict[str, Any]] = []
-    files: list[dict[str, str]] = []
+    files: list[dict[str, str]] = list(fixed.files) if fixed else []
     documents: list[str] = []
     proposed: list[str] = []
-    for n, (code, name, role, heading, rates) in enumerate(REVIEWERS, start=1):
+    came_back = [("WHAT THE LAST REVIEW FOUND, AND WHAT BECAME OF EACH", fixed.became()),
+                 ("CHANGES THE OWNER TURNED DOWN; DO NOT PROPOSE THEM", _turned_down(ctx)),
+                 ("WHAT WAS ASKED FOR WHEN IT CAME BACK", ctx.note)] if fixed else []
+    reviewers = [r for r in REVIEWERS if r[4]] if fixed else REVIEWERS   # leadership's changes were decided at the first look
+    for n, (code, name, role, heading, rates) in enumerate(reviewers, start=1):
         system = system_prompt(role, "Reviews", "proposal-drafting", _review_part(heading), RATED_SPEC if rates else UNRATED_SPEC)
         if rates:   # the two evaluators score as the Red team (color team gate 4, PRO-911)
             system += "\n\n" + RED_TEAM_ROLE
+        if fixed:
+            system += "\n\n" + SECOND_LOOK
         length = budget.lines(words_now, words_now + added) if budget else ""
         user = user_prompt(ctx, ("REQUIREMENTS ANALYSIS, FROM STEP 4", ctx.earlier("requirements.md")),
-                           ("THE DRAFT TO REVIEW", current), ("ITS LENGTH AGAINST THE PAGE LIMIT", length),
-                           ("CHANGES EARLIER REVIEWERS PROPOSED; DO NOT PROPOSE THEM AGAIN", "\n".join(proposed)))
+                           ("THE DRAFT TO REVIEW", current), ("ITS LENGTH AGAINST THE PAGE LIMIT", length), *came_back,
+                           ("CHANGES EARLIER REVIEWERS PROPOSED; DO NOT PROPOSE THEM AGAIN", "\n".join(proposed)), redo=not fixed)
         try:
-            reply = ctx.ask(Prompt(system, user + "\n\n" + PLACEHOLDER_RULE), f"review {n} of 3: {name}", REVIEW_TOKENS)
+            reply = ctx.ask(Prompt(system, user + "\n\n" + PLACEHOLDER_RULE), f"review {n} of {len(reviewers)}: {name}", REVIEW_TOKENS)
         except llm.PhaseError as exc:
             passes.append({"pass": n, "code": code, "reviewer": name, "status": "failed", "error": str(exc)[:300]})
             continue
@@ -836,7 +1059,7 @@ def reviews(ctx: StepContext) -> StepResult:
         changes, dropped = _changes(data.get("changes"), current)
         lq.add_step_changes(ctx.step["id"], code, changes)
         added += sum(text_words(c["after"]) - text_words(c["before"]) for c in changes if c["before"] in counted)
-        proposed += [f"- {c['section'] or 'the draft'}: change {c['before'][:300]!r} to {c['after'][:300]!r}" for c in changes]
+        proposed += [_change_line(c["section"], c["before"], c["after"]) for c in changes]
         files.append(ctx.save(f"review_{n}.md", document or reply, f"Review {n}, {name}"))
         documents.append(document)
         passes.append({"pass": n, "code": code, "reviewer": name, "status": "done", "ratings": _ratings(data.get("ratings")) if rates else [],
@@ -846,16 +1069,24 @@ def reviews(ctx: StepContext) -> StepResult:
         raise llm.PhaseError("Reviews: every review pass failed")
     red_line = red_team_line(passes)   # color team gate 4 (PRO-911)
     red_stage = gate_reached(ctx.pursuit["id"], "red") if red_line else ""
-    gold_file, gold, gold_line = gold_team(ctx, current, passes, documents)   # color team gate 6 (PRO-910)
+    gold_file, gold, gold_line, tasks = gold_team(ctx, current, passes, documents, unsupported, fixed.became() if fixed else "")   # gate 6 (PRO-910)
     files += [gold_file] if gold_file else []
     stage_line = (gate_reached(ctx.pursuit["id"], "gold") if gold else "") or red_stage
+    if tasks is None:   # no list from the Gold team: what the evaluators say waits for a person
+        waits = [w for p in passes for r in p.get("ratings") or [] for w in r.get("waiting") or []]
+        listed = _person_tasks(ctx, [{"task": w["person"]} for w in waits], "Red team", "reviews")
+    else:
+        listed = _person_tasks(ctx, tasks, "Gold team", "reviews")
     total = sum(p.get("changes", 0) for p in passes)
     lines = [f"{p['reviewer']}: " + (f"{p['changes']} {'change' if p['changes'] == 1 else 'changes'} proposed" if p["status"] == "done"
                                      else "failed") for p in passes]
-    lines += [*([red_line] if red_line else []), gold_line, *([stage_line.removeprefix("- ")] if stage_line else [])]
-    return StepResult(summary=bullets(lines, limit=8), files=files,
+    lines += [*([red_line] if red_line else []), gold_line,
+              *([f"{listed} {'task' if listed == 1 else 'tasks'} for a person, on the submission checklist"] if listed else []),
+              *([stage_line.removeprefix("- ")] if stage_line else [])]
+    return StepResult(summary=bullets([*(fixed.lines if fixed else []), *lines], limit=12), files=files,
                       content={"document": "\n\n".join(documents), "passes": passes, "changes": total, "gold_team": gold,
-                               "question": QUESTIONS["reviews"]})
+                               "draft": path.name, "unsupported": unsupported,
+                               **({"round": fixed.number, "fixes": fixed.fixes} if fixed else {}), "question": QUESTIONS["reviews"]})
 
 
 # ------------------------------------------------------------------------------- Finalize
@@ -897,23 +1128,16 @@ def _undash(path: Path) -> int:
     return found
 
 
-def _apply_changes(ctx: StepContext) -> tuple[str, int, int]:
-    """Draft v3: the reviewers' changes the owner accepted or edited (PW12), applied to the draft they reviewed.
-    A change whose text no longer matches is counted, not forced. Once Draft v3 exists it stands, so a redo of
-    Final checks never applies the changes twice."""
-    v3 = ctx.work_dir / "draft_v3.md"
-    if v3.exists():
-        return v3.read_text(encoding="utf-8"), 0, 0
-    base = next((ctx.work_dir / name for name in ("draft_v2.md", "draft_v1.md") if (ctx.work_dir / name).exists()), None)
-    if base is None:
-        raise llm.PhaseError("Final checks: there is no draft yet; run the First draft step first")
-    current = base.read_text(encoding="utf-8")
-    first, checked = ctx.work_dir / "draft_v1.md", lq.latest_steps(ctx.pursuit["id"]).get("compliance") or {}
-    if first.exists() and base != first:   # a Compliance check from before PRO-972 could leave a section out of Draft v2
+def _decided(ctx: StepContext, base: Path, look: Mapping[str, Any] | None) -> tuple[str, int, int]:
+    """A draft with the changes decided at the look that read it: those the owner accepted or edited (PW12), how many went
+    in, and how many no longer matched the text, which are counted, not forced. Draft v2 first gets back a section that a
+    Compliance check from before PRO-972 left out of it; a round's draft was made from one that has them all."""
+    current, first = base.read_text(encoding="utf-8"), ctx.work_dir / "draft_v1.md"
+    if base.name == "draft_v2.md" and first.exists():
+        checked = lq.latest_steps(ctx.pursuit["id"]).get("compliance") or {}
         current, _ = _put_back(first.read_text(encoding="utf-8"), current, str(checked.get("request_note") or ""))
     applied = missed = 0
-    found = lq.latest_steps(ctx.pursuit["id"]).get("reviews")
-    for change in lq.step_changes(found["id"]) if found else []:
+    for change in lq.step_changes(look["id"]) if look else []:
         if change["state"] not in ("accepted", "edited"):
             continue
         before = change["before_text"] or ""
@@ -922,8 +1146,23 @@ def _apply_changes(ctx: StepContext) -> tuple[str, int, int]:
             applied += 1
         else:
             missed += 1
+    return current, applied, missed
+
+
+def _apply_changes(ctx: StepContext) -> tuple[str, int, int]:
+    """Draft v3: the changes decided at the last look, in the draft it read, which is Draft v2 or the last round's
+    (PRO-973). Once Draft v3 exists it stands, so a redo of Final checks never applies the changes twice."""
+    v3 = ctx.work_dir / "draft_v3.md"
+    if v3.exists():
+        return v3.read_text(encoding="utf-8"), 0, 0
+    look = lq.latest_steps(ctx.pursuit["id"]).get("reviews")
+    read = ctx.work_dir / str(lq.step_content(look or {}).get("draft") or "draft_v2.md")
+    base = read if read.is_file() else next(iter(numbered_drafts(ctx.work_dir)), None)
+    if base is None:
+        raise llm.PhaseError("Final checks: there is no draft yet; run the First draft step first")
+    current, applied, missed = _decided(ctx, base, look)
     ctx.save("draft_v3.md", current, "Draft v3")
-    return (ctx.work_dir / "draft_v3.md").read_text(encoding="utf-8"), applied, missed
+    return v3.read_text(encoding="utf-8"), applied, missed
 
 
 def _check(name: str, ok: bool | None, detail: str, result: str | None = None) -> dict[str, Any]:
@@ -1014,15 +1253,11 @@ WHITE_GLOVE_TOKENS = 6000
 def _time_left(ctx: StepContext) -> tuple[int | None, str]:
     """Days from today to the deadline, and the line the White glove reads, with the internal submit-by date."""
     deadline = deadline_day(ctx.record.call.get("due_date"))
-    days = (deadline - ctx.today).days if deadline else None
-    try:
-        submit_by = json.loads(ctx.pursuit.get("target_dates") or "{}").get("submit_by")
-    except ValueError:
-        submit_by = None
+    days, due = (deadline - ctx.today).days if deadline else None, submit_by(ctx)
     head = ("the deadline is not a date" if deadline is None or days is None
             else f"the deadline, {deadline.isoformat()}, has passed" if days < 0
             else f"{days} {'day' if days == 1 else 'days'} to the deadline, {deadline.isoformat()}")
-    return days, f"TIME LEFT: {head}" + (f"; the internal submit-by date is {submit_by}" if submit_by else "") + "."
+    return days, f"TIME LEFT: {head}" + (f"; the internal submit-by date is {due}" if due else "") + "."
 
 
 def white_glove(ctx: StepContext, final_text: str) -> tuple[dict[str, Any], dict[str, str] | None, dict[str, Any] | None]:
@@ -1032,8 +1267,7 @@ def white_glove(ctx: StepContext, final_text: str) -> tuple[dict[str, Any], dict
     a pass that fails reports that it did not run, and Final checks stands. The submission stays with a person."""
     name = "White glove review"
     days, time_left = _time_left(ctx)
-    checklist = "\n".join(f"- [{'x' if i['done'] else ' '}] {i['text']}" + (f", {i['owner']}" if i["owner"] else "")
-                          + (f", due {i['due_date']}" if i["due_date"] else "") for i in lq.checklist(ctx.pursuit["id"]))
+    checklist = _checklist_lines(lq.checklist(ctx.pursuit["id"]))
     system = WHITE_GLOVE_SYSTEM.replace("{company_name}", profile().get("company_name", "Velocity Explorations"))
     user = "\n\n".join([time_left, f"THE FINAL VERSION\n{final_text.strip()}",
                         f"THE REQUIREMENTS ANALYSIS\n{ctx.earlier('requirements.md', 25_000).strip() or '(none saved)'}",
@@ -1064,12 +1298,8 @@ def white_glove(ctx: StepContext, final_text: str) -> tuple[dict[str, Any], dict
 
 def _final_checklist(ctx: StepContext, counts: dict[str, int]) -> None:
     """What is left to fill joins the checklist for the owner, due by the internal submit-by date (PW13)."""
-    try:
-        due = json.loads(ctx.pursuit.get("target_dates") or "{}").get("submit_by")
-    except ValueError:
-        due = None
     items = [{"part": "inputs", "text": (one if n == 1 else many.format(n=n)), "source": "Final checks", "owner": ctx.pursuit["owner"],
-              "due_date": due} for kind, (one, many) in KIND_TASKS.items() if (n := counts.get(kind, 0))]
+              "due_date": submit_by(ctx)} for kind, (one, many) in KIND_TASKS.items() if (n := counts.get(kind, 0))]
     lq.save_checklist(ctx.pursuit["id"], items, "final")
 
 
@@ -1113,7 +1343,7 @@ def final(ctx: StepContext) -> StepResult:
     _final_checklist(ctx, counts)
     glove_check, glove_file, glove = white_glove(ctx, document)   # color team gate 7 (PRO-909)
     files += [glove_file] if glove_file else []
-    notes, facts_line = _facts_used(ctx, document, "final", "final version")
+    notes, facts_line, unsupported = _facts_used(ctx, document, "final", "final version")
     files += [notes] if notes else []
     stage_line = gate_reached(ctx.pursuit["id"], "white_glove") if glove else ""
     left = sum(counts.values())
@@ -1154,6 +1384,7 @@ def final(ctx: StepContext) -> StepResult:
                       content={"document": document, "verdict": verdict, "ready": bool(slop["ready"]), "band": slop["band"],
                                "open_placeholders": slop["placeholders"], "person_writes": person_writes, "dashes_fixed": dashes,
                                "changes_applied": applied, "changes_missed": missed, "checks": checks, "white_glove": glove,
+                               "unsupported": unsupported or [],
                                "placeholders": placeholder_list(document), "question": QUESTIONS["final"]})
 
 
@@ -1175,13 +1406,9 @@ def _gate_checks(ctx: StepContext, final_text: str) -> list[dict[str, Any]]:
     else:
         slop = _check("AI slop check", None, "not run")
     dashes = count_dashes(final_text)
-    try:
-        submit_by = json.loads(ctx.pursuit.get("target_dates") or "{}").get("submit_by")
-    except ValueError:
-        submit_by = None
-    if submit_by:
-        passed = ctx.today.isoformat() > submit_by
-        deadline = _check("Internal submit-by date", not passed, f"{submit_by} has passed" if passed else f"by {submit_by}")
+    if due := submit_by(ctx):
+        passed = ctx.today.isoformat() > due
+        deadline = _check("Internal submit-by date", not passed, f"{due} has passed" if passed else f"by {due}")
     else:
         deadline = _check("Internal submit-by date", None, "not set")
     return [checklist, _check("Placeholders", not any(counts.values()), placeholder_line(counts)),

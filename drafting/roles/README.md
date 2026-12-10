@@ -5,8 +5,8 @@ docs/plans/color-team.md). `drafting/prompts.py` reads each file with `role("<na
 ending in one newline that the reader drops; `{company_name}` and the other braces are filled in when a prompt is built.
 
 Eleven texts came over unchanged from the reference pipeline's prompts, apart from the dashes: every file below except
-`editor.md`, `pink-team.md`, `blue-team.md`, `red-team.md`, `gold-team.md`, `white-glove.md` and the three volume
-writers, which are Velocity's own. Do not edit the reference wording
+`editor.md`, `pink-team.md`, `blue-team.md`, `red-team.md`, `gold-team.md`, `white-glove.md`, `reviser.md` and the three
+volume writers, which are Velocity's own. Do not edit the reference wording
 here: propose prompt changes in docs/WRITER_FINDINGS.md (W4). A volume writer's file is added after the reference
 proposal writer's text, so each writer keeps the reference's drafting rules and adds its own part. `tests/test_drafting_prompts.py` compares those eleven with the reference, and
 `tests/test_drafting_roles.py` checks that each file is here and read.
@@ -29,6 +29,7 @@ proposal writer's text, so each writer keeps the reference's drafting rules and 
 | `pink-team.md` | the Pink team's review of the plan: every requirement has a home, every section fits its pages, every theme sits where it is scored | the end of Outline (`drafting/write.py` pink_team; PRO-904) | Pink team |
 | `red-team.md` | how the two workspace evaluators score, as the Red team: the buyer's own factors and scale; strengths, weaknesses and significant weaknesses, deficiencies and risks, each citing its page | Reviews, added to the two evaluators' prompts (`drafting/write.py` REVIEWERS; PRO-911) | Red team |
 | `gold-team.md` | the Gold team's recommendation: submit, fix first or no-bid, weighed from the reviews, with cited reasons; no new review or score | the end of Reviews (`drafting/write.py` gold_team; PRO-910) | Gold team |
+| `reviser.md` | the Writer fixing what the Red and the Gold team found: each finding in turn, from what the sources hold, or left as a placeholder or a plan for a person to settle | Reviews, when it comes back for a round of fixes (`drafting/write.py` _fix; PRO-973) | Red team, Gold team |
 | `white-glove.md` | the White glove's review of delivery: the volumes, forms, markings, format and portal steps the evaluator will receive, with the days left | the end of Final checks (`drafting/write.py` white_glove; PRO-909) | White glove |
 | `technical-writer.md` | the technical volume writer: the approach, and any section no other writer owns | First draft, when the outline gives sections to more than one writer (`drafting/write.py` volume writers; PRO-905) | Red team |
 | `management-writer.md` | the management volume writer: management, staffing, schedule, facilities | First draft, as above | Red team |
@@ -38,6 +39,10 @@ Each gate's json block also names the rules it checked against and one check per
 its evidence (layout v2, assumption A1, David, 8 Dec 2026); the two evaluators give theirs through `RATED_SPEC` in
 `drafting/write.py`, one check per evaluation factor. `drafting/steps.py` gate_checks keeps what parses and drops the
 rest, and the workspace's review rows show them (docs/design/workspace-v2, WV15).
+
+The Pink team's gaps, the evaluators' deficiencies and the Gold team's blockers each carry `person`: null when a change to
+the text can fix the finding, otherwise what only a person can give, decide or do. Only the first kind goes back to the
+Writer; the rest become checklist tasks (PRO-973).
 
 The workspace's other steps (Discovery, Opportunity summary, Alignment, Go or no-go, Reviews and the Submit gate) build
 their system text in `drafting/steps.py` system_prompt from the proposal skills in `drafting/skills/`; they move to role

@@ -970,7 +970,8 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
         {row.state === "ready" && row.step === "reviews" ? (
           <p className="hint">
             Approving queues Final checks, which puts the changes you accepted or edited into Draft v3; the AI slop check then
-            runs on the final version on its own.
+            runs on the final version on its own. Ask for changes does a round of fixes instead: the changes you decided go in, the
+            Writer fixes what the Red and the Gold team found, and both score the new draft. A change still to decide is left out.
           </p>
         ) : null}
         {row.state === "ready" && row.step === "final" && waiting ? (

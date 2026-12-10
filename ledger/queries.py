@@ -1128,7 +1128,7 @@ def ask_changes(step_id: int, by: str, note: str, *, expected_updated_at: str | 
         if step is None or not _decide(conn, step_id, "changes_asked", "changes_asked", by, note, expected_updated_at, now):
             return None
         redo = _queue_step(conn, step["pursuit_id"], step["step"], by, note, now)
-        said = f"{_label(step)} sent back once" if by_worker(by) else f"Asked for changes to {_label(step)}"   # PRO-970
+        said = f"{_label(step)} sent back" if by_worker(by) else f"Asked for changes to {_label(step)}"   # a round of fixes (PRO-973)
         _event(conn, step["pursuit_id"], by, "changes_asked", f"{said}: {note}", step_id, now)
         return redo
 
@@ -1280,7 +1280,9 @@ def pursuit_events(pursuit_id: int) -> list[dict[str, Any]]:
 
 WORKER_STATES = ("idle", "working", "stopped")
 CHECKLIST_PARTS = ("registrations", "documents", "inputs", "formatting", "reviews", "submission")
-CHECKLIST_ORIGINS = ("requirements", "condition", "final")
+# Who put an item on the checklist: Requirements and checklist, a condition of Go, what the Pink team says only a person can
+# close, what the Gold team says only a person can do (PRO-973), and what Final checks finds still to fill.
+CHECKLIST_ORIGINS = ("requirements", "condition", "outline", "reviews", "final")
 # A pursuit's result as the Proposal Register records it: the Register has no "cancelled by the agency", so that
 # result is written as no_award (docs/design/handoff/docs/decisions.md).
 REGISTER_OUTCOMES = {"won": "won", "lost": "lost", "withdrawn": "withdrawn", "cancelled_by_agency": "no_award"}
@@ -1582,7 +1584,7 @@ def decide_change(change_id: int, by: str, decision: str, edited_text: str | Non
 
 
 def accept_open_changes(step_id: int, by: str) -> int:
-    """In Auto, the worker accepts every change still proposed before it goes on from Reviews (PRO-969)."""
+    """In Auto, the worker accepts every change still proposed before it sends Reviews back or goes on from it (PRO-969)."""
     with tx() as conn:
         cur = q(conn, "UPDATE step_changes SET state = 'accepted', decided_by = ?, decided_at = ? WHERE step_id = ? AND state = 'proposed'",
                 (by, now_iso(), step_id))

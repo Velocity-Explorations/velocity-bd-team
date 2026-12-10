@@ -57,7 +57,7 @@ export const STEPS: { name: string; label: string; number: number | null; stage:
   { name: "compliance", label: "Compliance check", number: 7, stage: "draft",
     purpose: "A mechanical check of the draft against the call's own words: keywords, functions, thresholds, phase scope and references." },
   { name: "reviews", label: "Reviews", number: 8, stage: "review",
-    purpose: "The AI slop check runs on every new draft on its own. Then three reviewers read the draft in turn and suggest changes; you accept, reject or edit each, and Final checks puts the ones you keep into Draft v3." },
+    purpose: "The AI slop check runs on every new draft on its own. Then three reviewers read the draft in turn and suggest changes; you accept, reject or edit each, and Final checks puts the ones you keep into Draft v3. What the Red and the Gold team find goes back to the Writer when you ask for changes, and by itself in Auto, up to three times." },
   { name: "final", label: "Final checks", number: 9, stage: "finalize",
     purpose: "The last checks before submitting: formatting, placeholders, the AI slop check and the checklist." },
   { name: "submit", label: "Submission packet", number: null, stage: "submit",
@@ -391,6 +391,40 @@ export function deficiencyList(value: unknown): string[] {
   return found.filter((d): d is string => typeof d === "string").map((d) => d.trim()).filter(Boolean);
 }
 
+/** What a review says a person must give, decide or do about each finding no change to the text can fix (PRO-973), by the
+ *  finding; empty for a review from before that. */
+export function waitingOn(value: unknown): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const item of Array.isArray(value) ? value : []) {
+    if (!item || typeof item !== "object") continue;
+    const { finding, person } = item as { finding?: unknown; person?: unknown };
+    if (typeof finding === "string" && typeof person === "string" && finding.trim() && person.trim()) found.set(finding.trim(), person.trim());
+  }
+  return found;
+}
+
+/** How many of a review's findings wait for a person, for its line; the worker's card says the same. */
+function forAPerson(found: number, waits: number): string {
+  if (!waits) return "";
+  return waits < found ? `, ${waits} of them for a person` : found > 1 ? ", all for a person" : ", for a person";
+}
+
+export type Fix = { finding: string; fixed: boolean; how: string };
+export type FixRound = { number: number; draft: string; fixes: Fix[]; fixed: number; person: number };
+
+/** The round of fixes a Reviews attempt made before it looked again (PRO-973): its number, the draft it read, and what
+ *  became of each finding. Null for a first look. */
+export function fixRound(content: Record<string, unknown>): FixRound | null {
+  if (typeof content.round !== "number") return null;
+  const fixes = (Array.isArray(content.fixes) ? content.fixes : []).flatMap((f): Fix[] => {
+    if (!f || typeof f !== "object" || typeof (f as Fix).finding !== "string") return [];
+    const { finding, fixed, how } = f as Partial<Fix>;
+    return [{ finding: finding ?? "", fixed: fixed === true, how: typeof how === "string" ? how : "" }];
+  });
+  return { number: content.round, draft: typeof content.draft === "string" ? content.draft : "", fixes,
+    fixed: fixes.filter((f) => f.fixed).length, person: fixes.filter((f) => !f.fixed && f.how).length };
+}
+
 /** What a color team gate found (WV8, WV15): its word for the step list and the review row, a one-line result, how many
  *  problems it raised (gaps, cut themes, deficiencies, blockers, findings), and whether its verdict could not be read. */
 export type GateResult = { word: string; line: string; problems: number; unread: boolean };
@@ -433,8 +467,9 @@ export function gateResult(gate: string, content: Record<string, unknown>): Gate
       const review = block("pink_team");
       if (!review) return null;
       const gaps = listOf(review.gaps).length;
+      const waits = listOf(review.gaps).filter((g) => g && typeof g === "object" && (g as { person?: unknown }).person).length;
       if (review.verdict === "gaps" || gaps) {
-        return { word: count(gaps, "gap", "gaps"), line: `${count(gaps, "gap", "gaps")} in the outline`, problems: gaps, unread: false };
+        return { word: count(gaps, "gap", "gaps"), line: `${count(gaps, "gap", "gaps")} in the outline${forAPerson(gaps, waits)}`, problems: gaps, unread: false };
       }
       if (review.verdict === "pass") {
         return { word: "passed", line: "Passed: every requirement has a home in the outline", problems: 0, unread: false };
@@ -445,10 +480,12 @@ export function gateResult(gate: string, content: Record<string, unknown>): Gate
       const scored = listOf(content.passes).filter((p): p is Record<string, unknown> =>
         Boolean(p) && typeof p === "object" && (p as Record<string, unknown>).status === "done" && listOf((p as Record<string, unknown>).ratings).length > 0);
       if (!scored.length) return null;
-      const found = scored.flatMap((p) => listOf(p.ratings)).reduce<number>((sum, r) =>
-        sum + (r && typeof r === "object" ? deficiencyList((r as Record<string, unknown>).deficiencies).length : 0), 0);
+      const ratings = scored.flatMap((p) => listOf(p.ratings)).filter((r): r is Record<string, unknown> => Boolean(r) && typeof r === "object");
+      const found = ratings.reduce<number>((sum, r) => sum + deficiencyList(r.deficiencies).length, 0);
+      const waits = ratings.reduce<number>((sum, r) => sum + waitingOn(r.waiting).size, 0);
       return found
-        ? { word: count(found, "deficiency", "deficiencies"), line: `${count(found, "deficiency", "deficiencies")}, disqualifying until fixed`, problems: found, unread: false }
+        ? { word: count(found, "deficiency", "deficiencies"),
+            line: `${count(found, "deficiency", "deficiencies")}${forAPerson(found, waits)}, disqualifying until fixed`, problems: found, unread: false }
         : { word: "passed", line: "No deficiencies recorded", problems: 0, unread: false };
     }
     case "gold": {
@@ -484,7 +521,7 @@ export function gateResult(gate: string, content: Record<string, unknown>): Gate
 const GATE_CALLS: Record<string, (label: string) => boolean> = {
   blue: (label) => label === "blue team review",
   pink: (label) => label === "pink team review",
-  red: (label) => label.startsWith("review 1 of 3") || label.startsWith("review 2 of 3"),
+  red: (label) => /^review [12] of \d/.test(label),   // of 3 at the first look, of 2 after a round of fixes (PRO-973)
   gold: (label) => label === "gold team review",
   white_glove: (label) => label === "white glove review",
 };

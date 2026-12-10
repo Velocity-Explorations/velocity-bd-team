@@ -162,6 +162,7 @@ def seed() -> dict[str, int]:
     _call("ws-undrafted", "Workspace with no draft")
     for key in ("rev-view", "rev-decide", "rev-stale", "rev-check"):   # before seed_screens, which leaves a step queued
         found[key] = _reviews(key)
+    found["rev-round"] = _round_of_fixes()
     seed_end(found)
     seed_library(found)
     seed_screens(found)
@@ -379,6 +380,32 @@ def _reviews(key: str) -> int:
                         {"label": "review 3 of 3: Velocity leadership", "seconds": 90, "cost": 0.2},
                         {"label": "gold team review", "seconds": 30, "cost": 0.05}])
     lq.save_slop_scan(pursuit_id, None, "draft_v2.md", SCAN_REPORT, verdict=VERDICT, ready=False, fixed_count=7, text=SCAN_TEXT)
+    return pursuit_id
+
+
+def _round_of_fixes() -> int:
+    """Reviews after a round of fixes (PRO-973): the draft it made, what became of each finding, and a second look."""
+    pursuit_id = _reviews("rev-round")
+    first = lq.pursuit_steps(pursuit_id)[-1]
+    lq.accept_open_changes(first["id"], "worker (Auto)")
+    lq.ask_changes(first["id"], "worker (Auto)", "Fix the 3 problems the reviews found (round 1 of 3).")
+    row = lq.claim_next_step()
+    assert row is not None and (row["step"], row["attempt"]) == ("reviews", 2), row
+    ratings = [{"criterion": "Key people", "rating": "Acceptable", "strengths": "", "weaknesses": "", "risks": "",
+                "deficiencies": ["No letter of commitment (page 9)", "No schedule (page 4)"],
+                "waiting": [{"finding": "No letter of commitment (page 9)", "person": "Ask the partner to sign the letter"}]}]
+    assert lq.finish_step(row["id"], summary="- Round 1: 2 of 3 findings fixed in Draft v2.1, 1 left for a person", cost_usd=0.4, files=[], content={
+        "document": "# Review 1", "changes": 0, "round": 1, "draft": "draft_v2.1.md", "unsupported": ["The team has run the test"],
+        "fixes": [{"finding": "No resume for the PI (page 9)", "fixed": True, "how": "Added the resume from the past bids"},
+                  {"finding": "The plan repeats itself", "fixed": True, "how": "Merged the two paragraphs"},
+                  {"finding": "No letter of commitment", "fixed": False, "how": "Ask the partner to sign the letter"}],
+        "passes": [{"pass": 1, "code": "evaluator_1", "reviewer": "External evaluator", "status": "done", "changes": 0, "dropped": 0, "points": [],
+                    "ratings": ratings},
+                   {"pass": 2, "code": "evaluator_2", "reviewer": "Second independent evaluator", "status": "done", "changes": 0, "dropped": 0,
+                    "points": [], "ratings": []}],
+        "gold_team": {"recommendation": "fix_first", "reasons": [], "blockers": ["No signed letter"],
+                      "waiting": [{"finding": "No signed letter", "person": "Ask the partner to sign the letter"}]},
+        "question": "Accept, reject or edit each change, then approve the draft."})
     return pursuit_id
 
 
@@ -1337,6 +1364,28 @@ def test_reviews_lists_the_check_the_reviewers_their_ratings_and_each_change(pag
     # Approval waits until every change is decided (PW12).
     assert card.get_by_role("button", name="Approve and continue").is_disabled()
     assert "Decide every change first: 4 still to decide." in card.locator(".ws-step-head").inner_text()   # in words too
+
+
+def test_a_round_of_fixes_shows_what_became_of_each_finding(page: Any, site: dict[str, int]) -> None:
+    """PRO-973: what the Writer fixed, what waits for a person and what that person must do, and who read the new draft."""
+    log_in(page, "David Wood")
+    open_workspace(page, "ws-rev-round", "reviews")
+    card = page.locator(".ws-card")
+    assert "Redone by the worker: Fix the 3 problems the reviews found (round 1 of 3)." in card.inner_text()
+    done = card.locator("#round")
+    assert "ROUND 1 OF FIXES, DRAFT V2.1: 2 OF 3 FINDINGS FIXED, 1 FOR A PERSON" in done.locator("h3").inner_text().upper()
+    rows = [row.split("\n") for row in done.locator("li").all_inner_texts()]
+    assert [(r[0].lower(), r[1], r[2]) for r in rows] == [
+        ("fixed", "No resume for the PI (page 9)", "Added the resume from the past bids"),
+        ("fixed", "The plan repeats itself", "Merged the two paragraphs"),
+        ("for a person", "No letter of commitment", "Ask the partner to sign the letter")]
+    red = card.locator("#review-red").inner_text()
+    assert "2 deficiencies, 1 of them for a person, disqualifying until fixed" in red
+    assert "for a person ask the partner to sign the letter" in " ".join(red.split()).lower()
+    assert "for a person ask the partner to sign the letter" in " ".join(card.locator("#review-gold").inner_text().split()).lower()
+    assert "Claims with no fact behind them, 1" in card.inner_text() and "The team has run the test" in card.inner_text()
+    leadership = card.locator(".ws-reviewers > li").nth(3).inner_text()
+    assert "Read the draft before the fixes" in leadership and "first look" in leadership.lower()
 
 
 def test_people_working_with_the_owner_see_the_changes_but_do_not_decide_them(page: Any, site: dict[str, int]) -> None:

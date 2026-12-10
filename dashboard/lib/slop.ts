@@ -114,10 +114,10 @@ export function sectionAt(lines: string[], line: number): string {
   return "";
 }
 
-/** "draft_v2.md" reads "Draft v2"; the final version is the final version. */
+/** "draft_v2.md" reads "Draft v2", and "draft_v2.1.md", its first round of fixes, "Draft v2.1"; the final version is the final version. */
 export function draftLabel(name: string | null): string {
   if (!name) return "the draft";
-  const version = /^draft_v(\d+)/.exec(name);
+  const version = /^draft_v(\d+(?:\.\d+)?)/.exec(name);
   if (version) return `Draft v${version[1]}`;
   return name.startsWith("draft_final") ? "Final version" : name.replace(/\.md$/, "");
 }

@@ -12,7 +12,7 @@ import {
 import { formatDue, formatTime } from "@/lib/format";
 import { decidedByWorker } from "@/lib/modes";
 import type { ChecklistRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
-import { finalChecks, slopHref, type FinalCheck, type ScanRow } from "@/lib/slop";
+import { draftLabel, finalChecks, slopHref, type FinalCheck, type ScanRow } from "@/lib/slop";
 import {
   changeCounts,
   changeTone,
@@ -21,6 +21,7 @@ import {
   DISCOVERY_TASKS,
   knownAttachments,
   fitTone,
+  fixRound,
   parseJson,
   ratingTone,
   RECOMMENDATIONS,
@@ -589,8 +590,29 @@ export function ReviewsView({ callId, row, content, changes, scan, decidable, la
   tz: string;
 }) {
   const passes = Array.isArray(content.passes) ? (content.passes as Pass[]) : [];
+  const round = fixRound(content);
+  const claims = list(content.unsupported);
   return (
     <section className="ws-screen" aria-label="Reviews">
+      {round ? (
+        <div className="ws-subsection" id="round">
+          <h3 className="ws-heading">
+            Round {round.number} of fixes, {draftLabel(round.draft)}{round.fixes.length ? `: ${round.fixed} of ${round.fixes.length} findings fixed` : ""}
+            {round.person ? `, ${round.person} for a person` : ""}
+          </h3>
+          {round.fixes.length ? (
+            <ul className="gate-checks fixes">
+              {round.fixes.map((fix, i) => (
+                <li key={i}>
+                  <span className={`ws-word${fix.fixed || fix.how ? "" : " tone-conflict"}`}>{fix.fixed ? "fixed" : fix.how ? "for a person" : "not fixed"}</span>
+                  <span>{fix.finding}</span>
+                  <span className="gate-check-evidence">{fix.how}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
       <ol className="ws-reviewers">
         <li>
           <span className="ws-step-num">1</span>
@@ -608,7 +630,7 @@ export function ReviewsView({ callId, row, content, changes, scan, decidable, la
           const counts = changeCounts(mine);
           const ratings = Array.isArray(pass?.ratings) ? pass.ratings.filter((r) => r && r.criterion && r.rating) : [];
           const failed = pass?.status === "failed";
-          const [word, tone] = failed ? ["failed", "conflict"] : !pass ? ["not run", "grey"] : counts.proposed ? ["to decide", "accent"]
+          const [word, tone] = failed ? ["failed", "conflict"] : !pass ? [round ? "first look" : "not run", "grey"] : counts.proposed ? ["to decide", "accent"]
             : counts.total ? ["decided", "grey"] : ["no changes", "grey"];
           return (
             <li key={reviewer.code}>
@@ -641,13 +663,19 @@ export function ReviewsView({ callId, row, content, changes, scan, decidable, la
                   </details>
                 ) : null}
               </span>
-              <span className="ws-reviewer-count">{failed ? `Failed: ${pass?.error ?? "no reason was recorded"}` : pass ? reviewLine(counts) : ""}</span>
+              <span className="ws-reviewer-count">{failed ? `Failed: ${pass?.error ?? "no reason was recorded"}` : pass ? reviewLine(counts) : round ? "Read the draft before the fixes" : ""}</span>
               {mine.length ? <a className="ws-reviewer-link" href={`#changes-${reviewer.code}`}>See the changes</a> : <span />}
               <span className={`badge tone-${tone}`}>{word}</span>
             </li>
           );
         })}
       </ol>
+      {claims.length ? (
+        <div className="ws-subsection">
+          <h3 className="ws-heading">Claims with no fact behind them, {claims.length}</h3>
+          <ul>{claims.map((claim, i) => <li key={i}>{claim}</li>)}</ul>
+        </div>
+      ) : null}
       {REVIEWERS.map((reviewer) => {
         const mine = changes.filter((c) => c.reviewer === reviewer.code);
         if (!mine.length) return null;
