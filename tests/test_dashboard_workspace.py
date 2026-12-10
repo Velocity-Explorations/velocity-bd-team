@@ -686,7 +686,7 @@ def test_the_track_and_the_step_list_show_where_each_color_team_gate_sits(page: 
         "Qualify": ["Discovery", "Opportunity summary", "Alignment", "Blue team review", "Requirements and checklist", "Go or no-go"],
         "Plan": ["Outline", "Pink team review"], "Draft": ["First draft", "Compliance check"],
         "Review": ["Reviews", "Red team scoring", "Gold team decision"], "Finalize": ["Final checks", "White glove review"],
-        "Submit": ["Mark submitted"],
+        "Submit": ["Submission packet"],   # the step prepares it; the owner submits, then marks it (PRO-977)
     }
     opened = [(g.locator("summary .ws-group-name").text_content() or "").strip() for g in page.locator("details.ws-group[open]").all()]
     assert opened == ["Plan"]   # the current step's stage (WV7)
@@ -1572,6 +1572,7 @@ def test_the_submit_gate_lists_the_files_the_portal_and_what_was_checked(page: A
     card = page.locator(".ws-card")
     assert (card.locator(".ws-step-head h2").text_content() or "").startswith("Submission packet")
     assert "Not submitted yet" in page.locator(".ws-crumb").inner_text() and "Submitting" not in page.content()   # PRO-977
+    assert "Nothing is sent: David Wood submits on the portal" in step_list_row(page, "Submission packet").inner_text()
     assert "It sends nothing. The owner submits on the portal" in card.locator(".ws-purpose").inner_text()
     rows = card.locator(".ws-rows").first.inner_text()
     assert "White paper (PDF): email attachment" in rows and "SAM.gov, before 2027-01-15, time not given" in rows
