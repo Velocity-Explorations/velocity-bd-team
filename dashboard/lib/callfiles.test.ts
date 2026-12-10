@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { type CallFile, callFiles, fileLine, fileRows, filesCount, type FolderFile, newSinceRequirements, sizeWords, wasRead } from "./callfiles.ts";
 
 const file = (over: Partial<CallFile>): CallFile => ({
-  id: "d1", name: "BAA.pdf", link: "https://drive.example/d1", size: 805_447, how: "PDF, 50 pages", why: "", transcript: "", characters: 1_000, sent: 1_000, ...over,
+  id: "d1", name: "BAA.pdf", link: "https://drive.example/d1", size: 805_447, origin: "", how: "PDF, 50 pages", why: "", transcript: "", characters: 1_000, sent: 1_000, ...over,
 });
 const step = (id: number, name: string, files: Partial<CallFile>[] | null, over = {}) => ({
   id, step: name, started_at: `2026-12-10T1${id}:00:00Z`,
@@ -25,11 +25,24 @@ test("a file's line says how it was read and its size, or why it was not", () =>
   assert.equal(fileLine(file({})), "PDF, 50 pages, 805 KB");
   assert.equal(fileLine(file({ how: "scanned PDF, read from its transcript", size: 1_972_377 })), "Scanned PDF, read from its transcript, 2.0 MB");
   assert.equal(fileLine(file({ how: "Google Doc", size: 0 })), "Google Doc");
+  assert.equal(fileLine(file({ origin: "SAM.gov" })), "PDF, 50 pages, 805 KB, from SAM.gov");
   assert.equal(fileLine(file({ sent: 400 })), "PDF, 50 pages, 805 KB, the first 40% of it read");
   assert.equal(fileLine(file({ how: "", why: "a zip file. Unpack it into the folder", sent: 0, characters: 0 })), "Not read: a zip file. Unpack it into the folder");
   const twice = file({ how: "text", size: 24, why: "the same as Topic.txt", sent: 0 });
   assert.ok(wasRead(twice));
   assert.equal(fileLine(twice), "Text, 1 KB");
+});
+
+test("what the worker could not fetch is listed with its reason; a step from before PRO-958 has none", () => {
+  const left = { name: "Attachment 2", url: "https://sam.example/b", why: "SAM.gov does not give it without a login" };
+  const content = JSON.stringify({ call_files: { folder: "f", note: "", files: [], to_fetch: [left, { url: "no name" }, null] } });
+  const found = callFiles([{ id: 1, step: "discovery", content, started_at: "2026-12-10T10:00:00Z" }]);
+  assert.deepEqual(found?.toFetch, [left]);
+  const yours = { id: "to-fetch-0", name: "Attachment 2", link: "https://sam.example/b", line: "Yours to fetch: SAM.gov does not give it without a login.", state: "left", transcript: "" };
+  assert.deepEqual(fileRows(found, []), [yours]);
+  assert.deepEqual(fileRows(found, [inFolder("d1")]).map((r) => r.name), ["d1.pdf", "Attachment 2"]);   // after what stands in the folder
+  assert.equal(filesCount(fileRows(found, [inFolder("d1")])), "2 files, none read yet");
+  assert.deepEqual(callFiles([step(1, "discovery", [])])?.toFetch, []);
 });
 
 test("sizes in words", () => {

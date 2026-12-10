@@ -1,13 +1,14 @@
 """The call's own files for the Writer (PRO-959): what a draft's 00_solicitation folder on Drive holds, read at the start
 of every step and sent whole in every call.
 
-    files = read(found, folder_id, work_dir, transcribe)   # each new or changed file, once
+    files = read(found, folder_id, work_dir, transcribe, origins)   # each new or changed file, once
     files.block()                                          # goes after Velocity's facts in every call: each file, whole
     files.where()                                          # what a prompt says of them, and which files were not read
     files.listed()                                         # what the step keeps and the workspace lists
     files = saved(work_dir)                                # as last read, without Drive
 
-People put files in the folder by hand. Each one's text is kept in the draft's source/ folder on this PC, by its Drive id
+People put files in the folder by hand, and the worker fetches the ones a portal gives without a login
+(drafting/attachments.py, PRO-958). Each one's text is kept in the draft's source/ folder on this PC, by its Drive id
 and the time it last changed, so a step reads only what is new. PDFs are read page by page, Word files with their tables,
 then Google Docs, slides and text. A PDF page that is only a picture has no text to read, so `transcribe` asks Claude to
 copy it, once. A scan's transcript goes beside it on Drive as "<name> (transcribed text).md": people can check and correct
@@ -24,7 +25,7 @@ import io
 import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -97,6 +98,7 @@ class CallFile:
     why: str = ""          # why the Writer does not have it; empty when it does
     transcript: str = ""   # the link to a scan's transcript
     source: str = ""       # the Drive id its text is kept under: its own, or its transcript's
+    origin: str = ""       # the portal the worker fetched it from; empty for one a person put there
     text: str = ""
     sent: int = 0          # how many of its characters each call holds
 
@@ -107,6 +109,7 @@ class CallFiles:
     files: list[CallFile] = field(default_factory=list)
     folder: str = ""       # the link to 00_solicitation
     note: str = ""         # why they stand as last read
+    to_fetch: list[dict[str, str]] = field(default_factory=list)   # what the worker could not fetch: name, url, why (PRO-958)
 
     def _sent(self) -> list[CallFile]:
         return sorted((f for f in self.files if f.sent), key=_shortest_first)
@@ -127,6 +130,7 @@ class CallFiles:
 
     def where(self) -> str:
         """What a prompt says of the files, and each one the Writer does not have, for the owner to act on."""
+        wanted = [f"{f['name']} ({f['why']}{'; ' + f['url'] if f['url'] else ''})" for f in self.to_fetch]
         found, missing = self._sent(), [f for f in self.files if not f.sent and not f.why.startswith(SAME)]
         if found:
             said = (f"{'The file' if len(found) == 1 else f'The {len(found)} files'} in the draft's 00_solicitation folder "
@@ -134,7 +138,8 @@ class CallFiles:
                     f"{'; '.join(f.name for f in found)}.")
         else:
             said = "(none: nobody has put a file the Writer can read in the draft's 00_solicitation folder yet)"
-        return fix_dashes(said + (f" In the folder but not read: {'; '.join(f'{f.name} ({f.why})' for f in missing)}." if missing else ""))
+        return fix_dashes(said + (f" In the folder but not read: {'; '.join(f'{f.name} ({f.why})' for f in missing)}." if missing else "")
+                          + (f" Still for the owner to fetch: {'; '.join(wanted)}." if wanted else ""))
 
     def attachments(self) -> list[dict[str, str]]:
         """The files as the AI slop check takes them, so the call's own words never count against a draft."""
@@ -142,8 +147,8 @@ class CallFiles:
 
     def listed(self) -> dict[str, Any]:
         """What the step's content keeps and the workspace lists: each file without its text."""
-        return {"folder": self.folder, "note": self.note, "characters": sum(f.sent for f in self.files),
-                "files": [{"id": f.id, "name": f.name, "link": f.link, "size": f.size, "how": f.how, "why": f.why,
+        return {"folder": self.folder, "note": self.note, "characters": sum(f.sent for f in self.files), "to_fetch": self.to_fetch,
+                "files": [{"id": f.id, "name": f.name, "link": f.link, "size": f.size, "origin": f.origin, "how": f.how, "why": f.why,
                            "transcript": f.transcript, "characters": len(f.text), "sent": f.sent} for f in self.files]}
 
 
@@ -427,7 +432,7 @@ def _transcripts(items: list[dict[str, Any]], made: dict[str, dict[str, str]]) -
     return found
 
 
-def read(found: drive.Drive, folder_id: str, work_dir: Path, transcribe: Transcribe) -> CallFiles:
+def read(found: drive.Drive, folder_id: str, work_dir: Path, transcribe: Transcribe, origins: Mapping[str, str] | None = None) -> CallFiles:
     """The files in a draft's 00_solicitation folder, each new or changed one read now and the rest as they were kept. A file
     that cannot be read says why and the step goes on; when Drive cannot be read at all, the files stand as last read."""
     kept = _Kept(work_dir)
@@ -445,6 +450,8 @@ def read(found: drive.Drive, folder_id: str, work_dir: Path, transcribe: Transcr
     transcripts = _transcripts(items, kept.made)
     beside = {t["id"] for t in transcripts.values()}
     files = [_one(found, folder["id"], i, transcripts.get(i["id"]), kept, transcribe) for i in items if i["id"] not in beside]
+    for f in files:
+        f.origin = (origins or {}).get(f.id, "")
     link = str(folder.get("webViewLink") or f"https://drive.google.com/drive/folders/{folder['id']}")
     kept.close(files, link)   # before _fit, which works out afresh each time what a call has room for
     return CallFiles(_fit(files), link)

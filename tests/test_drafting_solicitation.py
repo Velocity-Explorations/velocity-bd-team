@@ -398,10 +398,11 @@ def test_what_the_page_lists(folder: Folder) -> None:
     listed = folder.read().listed()
     assert listed["folder"] == folder.drive.items[folder.id]["webViewLink"] and listed["characters"] == len("The topic")
     assert listed["files"] == [
-        {"id": listed["files"][0]["id"], "name": "Pricing.xlsx", "link": listed["files"][0]["link"], "size": 0, "how": "",
+        {"id": listed["files"][0]["id"], "name": "Pricing.xlsx", "link": listed["files"][0]["link"], "size": 0, "origin": "", "how": "",
          "why": "a spreadsheet. Save it as a PDF in the folder and the next step reads it", "transcript": "", "characters": 0, "sent": 0},
-        {"id": item["id"], "name": "Topic.txt", "link": item["webViewLink"], "size": 2048, "how": "text", "why": "", "transcript": "",
-         "characters": 9, "sent": 9}]
+        {"id": item["id"], "name": "Topic.txt", "link": item["webViewLink"], "size": 2048, "origin": "", "how": "text", "why": "",
+         "transcript": "", "characters": 9, "sent": 9}]
+    assert listed["to_fetch"] == []
 
 
 # ------------------------------------------------------------------------------ when Drive fails

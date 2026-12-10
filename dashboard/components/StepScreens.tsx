@@ -9,6 +9,7 @@ import {
   tickChecklistAction,
   undoChangeAction,
 } from "@/app/actions";
+import { callFiles } from "@/lib/callfiles";
 import { formatDue, formatTime } from "@/lib/format";
 import { decidedByWorker } from "@/lib/modes";
 import type { ChecklistRow, PursuitRow, WorkspaceCall } from "@/lib/queries";
@@ -124,7 +125,8 @@ const TASK_TONES: Record<string, string> = { done: "grey", working: "working", "
 
 /** Step 1 (PW6): the eight tasks with their states, what is left for the owner, and when the result is expected. */
 export function DiscoveryView({ row, content, call }: { row: StepRow; content: Content; call?: WorkspaceCall }) {
-  const attachments = knownAttachments(call?.extra ?? null);
+  // Once the worker looks for the files itself, the block under the step list has each one, and what is yours to fetch (PRO-958)
+  const attachments = callFiles([row])?.folder ? [] : knownAttachments(call?.extra ?? null);
   const tasks = parseJson<Record<string, string>>(row.task_states, {}) ?? {};
   const fetch = list(content.owner_fetch);
   const expected = (content.result_expected ?? {}) as { date?: string | null; source?: string | null };
