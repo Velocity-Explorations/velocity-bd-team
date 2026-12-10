@@ -41,7 +41,7 @@ export const STAGES: { name: StageName; label: string; doing: string }[] = [
 /** The steps in order (PW3): nine numbered steps and two gates, each with what it is for (PW4). */
 export const STEPS: { name: string; label: string; number: number | null; stage: StageName; purpose: string }[] = [
   { name: "discovery", label: "Discovery", number: 1, stage: "qualify",
-    purpose: "The Writer reads what the scan saved about the call (its page text and details), our past work and the team's record, and lists the pages and attachments for you to fetch: it cannot open the portal or download files yet." },
+    purpose: "The Writer reads the call's saved page, the files in the draft's Drive folder, our past work and the team's record, and lists the pages and files still to fetch. It cannot open the portal." },
   { name: "summary", label: "Opportunity summary", number: 2, stage: "qualify",
     purpose: "A two-minute read so you can decide whether the call is worth an alignment check." },
   { name: "alignment", label: "Alignment", number: 3, stage: "qualify",
@@ -362,8 +362,8 @@ export function money(n: number): string {
 /** Discovery's eight tasks (PW6), as the opportunity-assessment skill lists them. */
 export const DISCOVERY_TASKS: { id: string; label: string; detail: string }[] = [
   { id: "call_page", label: "Read the call's saved page", detail: "The page text the scan saved: still open, the deadline, and the amendments and questions it mentions. Checking the live page is yours." },
-  { id: "attachments", label: "List the attachments to fetch", detail: "The solicitation or BAA, the statement of work, templates, forms and amendments the call names, for you to fetch; none is downloaded yet." },
-  { id: "parent_instructions", label: "Name the parent instructions", detail: "The BAA or the agency's own instructions the call points to, which hold page limits and format rules, named for you to fetch." },
+  { id: "attachments", label: "Read the call's files", detail: "The solicitation or BAA, the statement of work, templates, forms and amendments in the draft's Drive folder, whole; the ones the call names that are not there are yours to fetch." },
+  { id: "parent_instructions", label: "Find the parent instructions", detail: "The BAA or the agency's own instructions the call points to, which hold page limits and format rules: in the folder, or yours to fetch." },
   { id: "key_facts", label: "Pull out the key facts", detail: "Number, agency, point of contact, dates in our time zone, phase, funding, eligibility, the portal, and when results are announced." },
   { id: "past_work", label: "Compare with our past work", detail: "Starting from the past work chosen at Start the draft: similar topics, the same agency, wins, losses and debriefs." },
   { id: "clashes", label: "Check for clashes", detail: "An earlier submission to this call, the same call on another portal, and other pursued calls closing near the same date." },
@@ -741,7 +741,7 @@ export function expectedDefault(input: {
 }
 
 /** A call's attachments as its scan kept them (PRO-957): SAM.gov's links (unnamed, so numbered), Vulcan SOF's document names
- *  and Space Florida's names with their links. None is downloaded; the Discovery screen lists them for the owner. */
+ *  and Space Florida's names with their links. The Discovery screen lists them for the owner to put in the draft's folder. */
 export function knownAttachments(extra: unknown): { name: string; url: string | null }[] {
   let data: unknown = extra;
   if (typeof extra === "string") {

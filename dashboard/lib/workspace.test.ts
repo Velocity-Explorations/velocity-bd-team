@@ -507,8 +507,9 @@ test("the owner moves a draft past a gate and stops it from the workspace's menu
 
 test("Discovery's tasks name what it reads and what it leaves to you (PRO-957)", () => {
   assert.deepEqual(DISCOVERY_TASKS.slice(0, 3).map((t) => t.label),
-    ["Read the call's saved page", "List the attachments to fetch", "Name the parent instructions"]);
-  assert.match(STEPS[0].purpose, /cannot open the portal or download files yet/);
+    ["Read the call's saved page", "Read the call's files", "Find the parent instructions"]);
+  assert.match(STEPS[0].purpose, /the files in the draft's Drive folder/);
+  assert.match(STEPS[0].purpose, /cannot open the portal/);
 });
 
 test("a call's attachments as the scan kept them: SAM.gov's links, Vulcan SOF's names, Space Florida's names and links (PRO-957)", () => {

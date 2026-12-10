@@ -5353,6 +5353,34 @@ a.ws-row:hover {
   vertical-align: top;
 }
 
+/* The call's own files (PRO-959): a row per file, its name then how it was read, in orange when it was not. */
+.ws-call-files li {
+  display: block;
+}
+
+.ws-call-file {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-check-block li > .ws-call-file-meta:last-child {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ws-check-block li > .ws-call-file-meta.left {
+  color: var(--caution);
+}
+
+.ws-call-files .hint {
+  margin: 8px 0;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
 /* What people added for the Writer (PRO-971): a row per note, opened for its full text. */
 .ws-material li {
   display: block;

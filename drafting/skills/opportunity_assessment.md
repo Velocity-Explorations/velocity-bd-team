@@ -38,8 +38,8 @@ The submission folder already exists. The worker created it when the owner chose
 Work through these tasks in order, and report each one's state as you go:
 
 1. **Re-check the call page.** Visit the URL. Confirm the call is still open and the deadline is unchanged. Note any amendments and posted questions and answers. Save the page as a PDF to `00_solicitation/`.
-2. **Download every attachment** into `00_solicitation/`: BAA documents, topic description PDFs, proposal templates, forms, amendments and supplementary instructions. These often hold critical formatting requirements and evaluation criteria that are not on the main page. Starting the draft is the owner's approval to download them.
-3. **Find the parent instructions** the call points to, for example the DoD SBIR/STTR Program BAA or the service-specific instructions, which hold page limits and format rules.
+2. **Read every file** in `00_solicitation/`, whole: BAA documents, topic descriptions, proposal templates, forms, amendments and supplementary instructions. These often hold critical formatting requirements and evaluation criteria that are not on the main page. Say what each one adds, quoting its words with the file and the page. List every document the call names that is not there, for the owner to fetch.
+3. **Find the parent instructions** the call points to, for example the DoD SBIR/STTR Program BAA or the service-specific instructions, which hold page limits and format rules: in the folder, or on the owner's list.
 4. **Pull out the key facts:**
    - the topic or opportunity number, the agency and the point of contact;
    - every date, converted to the owner's time zone;

@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type CallFile, callFiles, fileLine, newSinceRequirements, sizeWords, wasRead } from "./callfiles.ts";
+
+const file = (over: Partial<CallFile>): CallFile => ({
+  id: "d1", name: "BAA.pdf", link: "https://drive.example/d1", size: 805_447, how: "PDF, 50 pages", why: "", transcript: "", characters: 1_000, sent: 1_000, ...over,
+});
+const step = (id: number, name: string, files: Partial<CallFile>[] | null, over = {}) => ({
+  id, step: name, started_at: `2026-12-10T1${id}:00:00Z`,
+  content: JSON.stringify(files ? { call_files: { folder: "https://drive.example/f", note: "", characters: 1, files: files.map(file) } } : { document: "x" }), ...over,
+});
+
+test("the list is the newest step's that looked in the folder; steps from before it are passed over (PRO-959)", () => {
+  const steps = [step(3, "alignment", null), step(1, "discovery", [{ name: "Topic.txt" }]), step(2, "summary", [{ name: "Topic.txt" }, { id: "d2" }])];
+  const found = callFiles(steps);
+  assert.equal(found?.step, "summary");
+  assert.equal(found?.at, "2026-12-10T12:00:00Z");
+  assert.equal(found?.folder, "https://drive.example/f");
+  assert.deepEqual(found?.files.map((f) => f.name), ["Topic.txt", "BAA.pdf"]);
+  assert.equal(callFiles([step(3, "alignment", null), { id: 4, step: "requirements", content: "not json" }, { id: 5, step: "outline", content: null }]), null);
+  assert.deepEqual(callFiles([step(1, "discovery", [])])?.files, []);   // an empty folder was still looked in
+});
+
+test("a file's line says how it was read and its size, or why it was not", () => {
+  assert.equal(fileLine(file({})), "PDF, 50 pages, 805 KB");
+  assert.equal(fileLine(file({ how: "scanned PDF, read from its transcript", size: 1_972_377 })), "Scanned PDF, read from its transcript, 2.0 MB");
+  assert.equal(fileLine(file({ how: "Google Doc", size: 0 })), "Google Doc");
+  assert.equal(fileLine(file({ sent: 400 })), "PDF, 50 pages, 805 KB, the first 40% of it read");
+  assert.equal(fileLine(file({ how: "", why: "a zip file. Unpack it into the folder", sent: 0, characters: 0 })), "Not read: a zip file. Unpack it into the folder");
+  const twice = file({ how: "text", size: 24, why: "the same as Topic.txt", sent: 0 });
+  assert.ok(wasRead(twice));
+  assert.equal(fileLine(twice), "Text, 1 KB");
+});
+
+test("sizes in words", () => {
+  assert.deepEqual([0, 24, 17_569, 999_600, 1_000_000, 60_000_000].map(sizeWords), ["", "1 KB", "18 KB", "1.0 MB", "1.0 MB", "60.0 MB"]);
+});
+
+test("the files that came after Requirements and checklist are counted, and nothing before it has run", () => {
+  const now = [{ id: "d1" }, { id: "d2" }, { id: "d3", sent: 0, why: "a spreadsheet" }];
+  const outline = step(5, "outline", now);
+  const found = callFiles([outline])!;
+  assert.equal(newSinceRequirements([outline], found), 0);
+  assert.equal(newSinceRequirements([step(4, "requirements", null), outline], found), 2);               // written before any step read files
+  assert.equal(newSinceRequirements([step(4, "requirements", [{ id: "d1" }]), outline], found), 1);
+  assert.equal(newSinceRequirements([step(4, "requirements", now), outline], found), 0);
+  assert.equal(newSinceRequirements([step(3, "requirements", null), step(4, "requirements", now), outline], found), 0);   // it ran again with them
+});

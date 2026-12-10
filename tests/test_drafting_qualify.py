@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from drafting import inputs, qualify, steps
+from drafting.solicitation import CallFile, CallFiles
 from drafting.prompts import Prompt
 from ledger import queries as lq
 
@@ -369,7 +370,27 @@ def test_alignment_reads_what_earlier_results_taught(ledger_db: str, tmp_path: P
 
 
 def test_discoverys_tasks_name_what_it_does_with_what_it_has() -> None:
-    """PRO-957 (9 Dec 2026): the worker cannot open the portal or download files; the tasks no longer read as if it does."""
+    """PRO-957 (9 Dec 2026): the worker cannot open the portal, so no task reads as if it does; it reads the files in the
+    draft's folder (PRO-959)."""
     assert qualify.TASKS["call_page"] == "Read the call's saved page"
-    assert qualify.TASKS["attachments"] == "List the attachments to fetch"
-    assert qualify.TASKS["parent_instructions"] == "Name the parent instructions"
+    assert qualify.TASKS["attachments"] == "Read the call's files"
+    assert qualify.TASKS["parent_instructions"] == "Find the parent instructions"
+
+
+def test_the_qualify_prompts_say_which_files_come_first_and_which_to_fetch(ledger_db: str, tmp_path: Path) -> None:
+    """PRO-959: the files' text is in the request's cached start; each prompt names them, and says so when there are none."""
+    model = Model()
+    ctx, _ = _context(tmp_path, model)
+    qualify.discovery(ctx)
+    system, user = model.prompt("discovery")
+    assert "THE CALL'S OWN FILES\n(none: nobody has put a file in the draft's 00_solicitation folder yet)" in user
+    assert "come first under THE CALL'S FILES" in system and "**Read every file**" in system and "Download every attachment" not in system
+    ctx.record.files = CallFiles([CallFile("d1", "BAA.pdf", how="PDF, 50 pages", text="Ten pages at most", sent=17),
+                                  CallFile("d2", "Rates.xlsx", why="a spreadsheet")])
+    qualify.discovery(ctx)
+    again = [p for label, p, _ in model.asked if label == "discovery"][-1].user
+    assert "The file in the draft's 00_solicitation folder comes first in this request, under THE CALL'S FILES: BAA.pdf." in again
+    assert "In the folder but not read: Rates.xlsx (a spreadsheet)." in again and "Ten pages at most" not in again
+    qualify.requirements(ctx)
+    analysis = model.prompt("analyzing requirements").user
+    assert "under THE CALL'S FILES: BAA.pdf" in analysis and "(no solicitation documents available)" not in analysis

@@ -6,11 +6,12 @@
 
 The ledger holds what the scanner saved (the call's text and details), both judges' reasons, the
 team's votes and notes, the owner's choices at Start the draft, and the Proposal Library's
-Register. The worker cannot open portal pages or download attachments yet, so the call's text is
-what the scanner saved. Login-gated text goes to the model and the local files, never to logs.
-Velocity's own facts come from 01 Company Reference on Drive, read again for every step
-(drafting/facts.py). The worker sends them first in every call, as the only source for claims about
-the company, and the prompts say where they are.
+Register. The worker cannot open portal pages, so the call's text is what the scanner saved, and the
+call's own files are the ones in the draft's 00_solicitation folder on Drive, which the worker reads for
+every step (drafting/solicitation.py, PRO-959). Login-gated text goes to the model and the local files,
+never to logs. Velocity's own facts come from 01 Company Reference on Drive, read again for every step
+(drafting/facts.py). The worker sends the facts and then the files first in every call, and the prompts
+say where they are.
 """
 from __future__ import annotations
 
@@ -18,13 +19,16 @@ import json
 import re
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from drafting.dates import deadline_day
 from drafting.facts import Facts
 from drafting.facts import load as load_facts
 from drafting.pipeline import DraftInputs
 from ledger import queries as lq
+
+if TYPE_CHECKING:
+    from drafting.solicitation import CallFiles
 
 PAST_WORK_LIMIT = 8
 DETAILS_CHARS = 20_000
@@ -45,6 +49,7 @@ class CallRecord:
     clashes: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     material: list[dict[str, Any]] = field(default_factory=list)   # what people added on the workspace (PW4)
     facts: Facts | None = None   # Velocity's facts, read from Drive for this step
+    files: CallFiles | None = None   # the call's own files, read from the draft's Drive folder for this step (PRO-959)
 
 
 def _json_list(value: Any) -> list[Any]:
@@ -131,6 +136,11 @@ def details_text(record: CallRecord) -> str:
     return "\n".join(lines).strip()[:DETAILS_CHARS]
 
 
+def files_text(record: CallRecord) -> str:
+    """Which of the call's own files come first in the request, and which the Writer does not have."""
+    return record.files.where() if record.files else "(none: nobody has put a file in the draft's 00_solicitation folder yet)"
+
+
 def judges_text(record: CallRecord) -> str:
     claude = record.judges.get("claude") or {"verdict": record.call.get("ai_verdict"), "reasoning": record.call.get("ai_reasoning")}
     lines = []
@@ -197,6 +207,9 @@ def call_facts(record: CallRecord, today: date) -> str:
         "THE CALL'S TEXT, AS THE SCANNER SAVED IT",
         details_text(record) or "(no text saved)",
         "",
+        "THE CALL'S OWN FILES",
+        files_text(record),
+        "",
         "THE JUDGES' VERDICTS",
         judges_text(record),
         "",
@@ -260,5 +273,6 @@ def draft_inputs(record: CallRecord) -> DraftInputs:
         "listing_text": details_text(record),
         "past_experience": past_work_text(record),
         "company_context": record.facts.where() if record.facts else "",
+        "attachments": record.files.attachments() if record.files else [],   # for the AI slop check; the steps send them first
         "team_notes": notes,
     })

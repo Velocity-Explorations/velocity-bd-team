@@ -26,6 +26,7 @@ import {
   SubmitView,
   SummaryView,
 } from "@/components/StepScreens";
+import { callFiles, fileLine, newSinceRequirements, wasRead } from "@/lib/callfiles";
 import { formatDue, formatTime, isoNow, localDay, localInput } from "@/lib/format";
 import { firstLine, materialNotes, mayRemove, readLine, withLinks } from "@/lib/material";
 import { decidedByWorker, draftMode, goesOnIn } from "@/lib/modes";
@@ -291,6 +292,7 @@ export function StepList({ latest, open, call, pursuit, checklist, events, steps
       })}
       <ReportBlock steps={steps} open={open} tz={tz} />
       <ChecklistBlock checklist={checklist} label={label} tz={tz} today={today} />
+      <FilesBlock pursuit={pursuit} steps={steps} />
       <MaterialBlock call={call} pursuit={pursuit} events={events} steps={steps} open={open} can={can} viewer={viewerName} label={label} tz={tz} />
     </nav>
   );
@@ -516,6 +518,52 @@ function ReportBlock({ steps, open, tz }: { steps: StepRow[]; open: string; tz: 
         <span>Read the full report</span>
         <span className="ws-report-meta">{report.at ? `Brought up to date ${clock(report.at, tz)}` : ""}</span>
       </a>
+    </section>
+  );
+}
+
+/** The call's own files, above what people added (PRO-959): each file in the draft's 00_solicitation folder as the newest step
+ *  found it, how the Writer read it or why it did not, and where to put one. */
+function FilesBlock({ pursuit, steps }: { pursuit: PursuitRow; steps: StepRow[] }) {
+  const found = callFiles(steps);
+  const files = found?.files ?? [];
+  const folder = found?.folder || (pursuit.drive_folder_id ? `https://drive.google.com/drive/folders/${encodeURIComponent(pursuit.drive_folder_id)}` : "");
+  if (!files.length && !folder) return null;
+  const read = files.filter(wasRead).length;
+  const late = found && pursuit.state === "working" ? newSinceRequirements(steps, found) : 0;
+  return (
+    <section className="ws-check-block ws-call-files" aria-label="The call's files">
+      <div className="ws-progress-head">
+        <span className="ws-label">The call&apos;s files</span>
+        <span>{files.length ? `${read} of ${files.length} read` : "none read yet"}</span>
+      </div>
+      {files.length ? (
+        <ul>
+          {files.map((f) => (
+            <li key={f.id}>
+              <a className="ws-call-file" href={f.link} target="_blank" rel="noreferrer" title={f.name}>{f.name}</a>
+              <span className={wasRead(f) ? "ws-call-file-meta" : "ws-call-file-meta left"}>
+                {fileLine(f)}.
+                {f.transcript ? <> <a href={f.transcript} target="_blank" rel="noreferrer">Check the transcript</a></> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {found?.note ? <p className="hint">{found.note}</p> : null}
+      {late ? (
+        <p className="hint">
+          Requirements and checklist was written without {late === read ? "these files" : `${late} of these files`}. To bring
+          them in, send the draft back to that step.
+        </p>
+      ) : null}
+      {pursuit.state === "working" && folder ? (
+        <p className="hint">
+          Put the solicitation, instructions, forms and amendments in{" "}
+          <a href={folder} target="_blank" rel="noreferrer">{found?.folder ? "00_solicitation on Drive" : "the draft's folder on Drive, under 00_solicitation"}</a>.
+          The next step reads them.
+        </p>
+      ) : null}
     </section>
   );
 }
