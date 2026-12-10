@@ -93,22 +93,63 @@ class StepContext:
         return found
 
     def redo_block(self) -> str:
-        """For Ask for changes: the owner's note and the version it is about, to go after a prompt."""
+        """For a step that came back, by Ask for changes or by the worker in Auto (PRO-970): the note, what its color team
+        found in the last version, and that version, to go after a prompt."""
         if not self.note:
             return ""
         before = previous_document(self.previous)
-        return ("\n\n---\n\nTHE OWNER ASKED FOR CHANGES TO YOUR LAST VERSION\n" + self.note
-                + ("\n\nYOUR LAST VERSION\n" + before if before else ""))
+        team, found = gate_findings(self.step["step"], previous_content(self.previous))
+        parts = ["\n\n---\n\nYOUR LAST VERSION CAME BACK FOR CHANGES\n" + self.note]
+        if found and self.step["step"] in SENT_BACK_STEPS:
+            parts.append(f"WHAT THE {team.upper()} FOUND IN IT. Fix each one; where a fix needs a fact nobody has given, leave a "
+                         "[NEEDS FACT: ...] placeholder.\n" + "\n".join(f"- {line}" for line in found))
+        if before:
+            parts.append("YOUR LAST VERSION\n" + before)
+        return "\n\n".join(parts)
 
 
-def previous_document(previous: Mapping[str, Any] | None) -> str:
+def previous_content(previous: Mapping[str, Any] | None) -> dict[str, Any]:
     if not previous or not previous.get("content"):
-        return ""
+        return {}
     try:
         content = json.loads(previous["content"]) if isinstance(previous["content"], str) else previous["content"]
     except ValueError:
-        return ""
-    return str(content.get("document") or "")[:EARLIER_CHARS] if isinstance(content, dict) else ""
+        return {}
+    return content if isinstance(content, dict) else {}
+
+
+def previous_document(previous: Mapping[str, Any] | None) -> str:
+    return str(previous_content(previous).get("document") or "")[:EARLIER_CHARS]
+
+
+# The steps whose color team reads the step's own work, so doing the step again fixes what it found (PRO-970). Reviews
+# fixes by the changes its reviewers propose, and what the White glove finds is for the person who submits.
+SENT_BACK_STEPS = ("alignment", "outline")
+
+
+def gate_findings(step: str, content: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """The color team at the end of a step and what it found wrong, a line each: the themes the Blue team cut, the Pink
+    team's gaps, the Gold team's blockers, what the White glove would fix. Nothing for a step without one, or a review
+    nobody could read."""
+    def block(key: str) -> Mapping[str, Any]:
+        return content[key] if isinstance(content.get(key), Mapping) else {}
+
+    def items(found: Any, line: Callable[[Mapping[str, Any]], str]) -> list[str]:
+        return [text for i in found if isinstance(i, Mapping) and (text := line(i).strip())] if isinstance(found, list) else []
+
+    def said(i: Mapping[str, Any], key: str) -> str:
+        return str(i.get(key) or "").strip()
+
+    if step == "alignment":
+        return "Blue team", items(block("blue_team").get("cut"), lambda i: f"{said(i, 'theme')}: {said(i, 'why') or 'no reason given'}")
+    if step == "outline":
+        return "Pink team", items(block("pink_team").get("gaps"), lambda i: (
+            f"{said(i, 'requirement')} ({said(i, 'section') or 'no section named'}): {said(i, 'why') or 'no reason given'}"))
+    if step == "reviews":
+        return "Gold team", strings(block("gold_team").get("blockers"))
+    if step == "final":
+        return "White glove", items(block("white_glove").get("findings"), lambda i: f"{said(i, 'item')}: {said(i, 'fix')}".strip(": "))
+    return "", []
 
 
 # ------------------------------------------------------------------------------ prompts

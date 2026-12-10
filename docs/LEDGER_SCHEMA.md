@@ -449,7 +449,8 @@ Lifecycle of a row:
   takes a step, the worker approves each `ready` row its draft's `mode` does not stop at
   (`steps_to_go_on`), as `worker (Semi-Auto)` or `worker (Auto)`, recording what the owner's click
   would: the Writer's angle as the direction when there is none, the brief's recommendation and
-  conditions, and the reviewers' changes accepted.
+  conditions, and the reviewers' changes accepted. In `auto` it first sends Alignment or the Outline
+  back once (`changes_asked`, decided by `worker (Auto)`) when its color team found something.
 - **Retry.** A `failed` or `blocked` row is retried once: its `decision` becomes `retried`
   (guarded on `decision IS NULL`) and a new attempt is queued, with the note when it was a redo. In
   Semi-Auto and Auto the worker retries a step its own restart cut off, once.

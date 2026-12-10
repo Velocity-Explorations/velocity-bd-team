@@ -908,7 +908,7 @@ export function StepCard({ call, pursuit, row, steps, checklist, changes, scan, 
       <div className="ws-card-body">
         <p className="ws-purpose">{stepInfo(row.step)?.purpose}</p>
         {row.state === "working" ? <LivePhases step={row.step} /> : null}
-        {row.request_note ? <p className="ws-redo">Redone after {label(row.requested_by)} asked: {row.request_note}</p> : null}
+        {row.request_note ? <p className="ws-redo">{decidedByWorker(row.requested_by) ? "Redone by the worker" : `Redone after ${label(row.requested_by)} asked`}: {row.request_note}</p> : null}
         {row.state === "ready" && row.step === "reviews" ? (
           <p className="hint">
             Approving queues Final checks, which puts the changes you accepted or edited into Draft v3; the AI slop check then
