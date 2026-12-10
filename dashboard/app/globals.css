@@ -5465,6 +5465,24 @@ a.ws-row:hover {
   overflow-wrap: anywhere;
 }
 
+.ws-material .hint {
+  margin: 0 0 8px 22px;
+}
+
+.ws-material .ws-word-changes {
+  margin: 0 0 10px 22px;
+}
+
+.ws-material .ws-word-changes li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+}
+
+.ws-word-changes .ws-change-text > div {
+  grid-template-columns: 3.6rem minmax(0, 1fr);
+}
+
 .ws-material form {
   display: flex;
   flex-wrap: wrap;

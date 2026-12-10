@@ -15,7 +15,7 @@ yellow, as the proposal-drafting skill asks.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -40,6 +40,11 @@ LINK = re.compile(r"^\[([^\]]+)\]\(([^)\s]+)\)$")
 def clean(text: str) -> str:
     """Text with a space for each character a Word file cannot hold, so words on either side stay apart."""
     return UNWRITABLE.sub(" ", text)
+
+
+def split(markdown: str) -> list[str]:
+    """A document's lines as its Word file is made from them."""
+    return clean(markdown).replace("\r\n", "\n").split("\n")
 
 
 @dataclass(frozen=True)
@@ -77,32 +82,105 @@ def _font(style: Any, fmt: Format, size: float | None = None) -> None:
         style.font.size = Pt(size)
 
 
-def _runs(paragraph: Any, text: str) -> None:
-    """Text with its bold, italics, inline code, links and highlighted placeholders, as runs."""
+def parts(text: str) -> Iterator[tuple[str, str, int]]:
+    """A line of Markdown as the Word file has it: each run of words, what it is (bold, italic, code, placeholder, link or
+    plain), and where its first character stands in the line."""
+    at = 0
     for part in INLINE.split(text):
+        start, at = at, at + len(part)
         if not part:
             continue
         if part.startswith(("**", "__")) and part.endswith(part[:2]) and len(part) > 4:
-            paragraph.add_run(part[2:-2]).bold = True
+            yield part[2:-2], "bold", start + 2
         elif PLACEHOLDER.match(part):
-            paragraph.add_run(part).font.highlight_color = WD_COLOR_INDEX.YELLOW
+            yield part, "placeholder", start
         elif part.startswith("`") and part.endswith("`") and len(part) > 2:
-            paragraph.add_run(part[1:-1]).font.name = "Consolas"
-        elif LINK.match(part):
-            label, url = LINK.match(part).groups()
-            paragraph.add_run(label if label == url else f"{label} ({url})")
+            yield part[1:-1], "code", start + 1
+        elif link := LINK.match(part):
+            label, url = link.groups()
+            yield label if label == url else f"{label} ({url})", "link", start + 1
         elif part.startswith("*") and part.endswith("*") and len(part) > 2:
-            paragraph.add_run(part[1:-1]).italic = True
+            yield part[1:-1], "italic", start + 1
         else:
-            paragraph.add_run(part)
+            yield part, "plain", start
 
 
-def _cells(line: str) -> list[str]:
+def _runs(paragraph: Any, text: str) -> None:
+    """Text with its bold, italics, inline code, links and highlighted placeholders, as runs."""
+    for words, kind, _ in parts(text):
+        run = paragraph.add_run(words)
+        if kind == "bold":
+            run.bold = True
+        elif kind == "italic":
+            run.italic = True
+        elif kind == "code":
+            run.font.name = "Consolas"
+        elif kind == "placeholder":
+            run.font.highlight_color = WD_COLOR_INDEX.YELLOW
+
+
+def cells(line: str) -> list[str]:
+    """A table row's cells."""
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
+@dataclass(frozen=True)
+class Block:
+    """A piece of a Markdown document as its Word file has it: what it is, its lines, from the first to before the last, and
+    its words without the line's own mark. A table is one block, its text left out."""
+    kind: str        # heading, paragraph, bullet, numbered, quote, code, table or rule
+    first: int
+    last: int
+    text: str = ""
+    level: int = 0   # a heading's, from 1; a list item's, 1 when it is indented
+    at: int = 0      # where its words start in its first line, after the mark
+
+
+def blocks(lines: list[str]) -> Iterator[Block]:
+    """A document's pieces in order. The lines of a paragraph are one piece, joined by spaces."""
+    i, prose = 0, 0   # prose: how many lines before this one are a paragraph's
+
+    def paragraph() -> Iterator[Block]:
+        if prose:
+            yield Block("paragraph", i - prose, i, " ".join(line.strip() for line in lines[i - prose:i]))
+
+    while i < len(lines):
+        line, found, last = lines[i], None, i + 1
+        if line.strip().startswith("```"):
+            yield from paragraph()
+            prose, i = 0, i + 1
+            while i < len(lines) and not lines[i].strip().startswith("```"):
+                yield Block("code", i, i + 1, lines[i])
+                i += 1
+            i += 1
+            continue
+        if heading := HEADING.match(line):
+            found = Block("heading", i, last, heading.group(2), len(heading.group(1)), heading.start(2))
+        elif RULE.match(line):
+            found = Block("rule", i, last)
+        elif line.lstrip().startswith("|"):
+            while last < len(lines) and lines[last].lstrip().startswith("|"):
+                last += 1
+            found = Block("table", i, last)
+        elif item := BULLET.match(line) or NUMBERED.match(line):
+            deeper = len(item.group(1).replace("\t", "    ")) >= 2
+            found = Block("bullet" if BULLET.match(line) else "numbered", i, last, item.group(2), int(deeper), item.start(2))
+        elif line.lstrip().startswith(">"):
+            words = line[line.index(">") + 1:].strip()
+            found = Block("quote", i, last, words, at=line.index(words, line.index(">") + 1))
+        if found or not line.strip():
+            yield from paragraph()
+            prose = 0
+            if found:
+                yield found
+        else:
+            prose += 1
+        i = last
+    yield from paragraph()
+
+
 def _table(doc: Any, lines: list[str]) -> None:
-    rows = [_cells(line) for line in lines if not TABLE_DIVIDER.match(line)]
+    rows = [cells(line) for line in lines if not TABLE_DIVIDER.match(line)]
     if not rows:
         return
     width = max(len(row) for row in rows)
@@ -127,54 +205,21 @@ def to_docx(markdown: str, path: Path, fmt: Format = DEFAULT, page_breaks: bool 
     normal.paragraph_format.line_spacing = fmt.spacing
     for level in range(1, 7):
         _font(doc.styles[f"Heading {level}"], fmt)
-    lines = clean(markdown).replace("\r\n", "\n").split("\n")
-    i, prose = 0, []
-
-    def flush() -> None:
-        if prose:
-            _runs(doc.add_paragraph(), " ".join(prose))
-            prose.clear()
-
-    while i < len(lines):
-        line = lines[i]
-        if line.strip().startswith("```"):
-            flush()
-            i += 1
-            while i < len(lines) and not lines[i].strip().startswith("```"):
-                doc.add_paragraph().add_run(lines[i]).font.name = "Consolas"
-                i += 1
-        elif not line.strip():
-            flush()
-        elif HEADING.match(line):
-            flush()
-            hashes, text = HEADING.match(line).groups()
-            _runs(doc.add_heading(level=len(hashes)), text)
-        elif RULE.match(line):
-            flush()
+    lines = split(markdown)
+    styles = {"bullet": "List Bullet", "numbered": "List Number", "quote": "Quote"}
+    for block in blocks(lines):
+        if block.kind == "heading":
+            _runs(doc.add_heading(level=block.level), block.text)
+        elif block.kind == "rule":
             if page_breaks:
                 doc.add_page_break()
-        elif line.lstrip().startswith("|"):
-            flush()
-            block = []
-            while i < len(lines) and lines[i].lstrip().startswith("|"):
-                block.append(lines[i])
-                i += 1
-            _table(doc, block)
-            continue
-        elif BULLET.match(line) or NUMBERED.match(line):
-            flush()
-            bullet = BULLET.match(line)
-            indent, text = (bullet or NUMBERED.match(line)).groups()
-            style = "List Bullet" if bullet else "List Number"
-            deeper = " 2" if len(indent.replace("\t", "    ")) >= 2 else ""
-            _runs(doc.add_paragraph(style=style + deeper), text)
-        elif line.lstrip().startswith(">"):
-            flush()
-            _runs(doc.add_paragraph(style="Quote"), line.lstrip()[1:].strip())
+        elif block.kind == "table":
+            _table(doc, lines[block.first:block.last])
+        elif block.kind == "code":
+            doc.add_paragraph().add_run(block.text).font.name = "Consolas"
         else:
-            prose.append(line.strip())
-        i += 1
-    flush()
+            style = styles.get(block.kind)
+            _runs(doc.add_paragraph(style=style + " 2" * block.level if style else None), block.text)
     path.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(path))
     return path

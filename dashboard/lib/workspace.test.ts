@@ -411,6 +411,9 @@ test("what is still open comes from the last look, the newest facts check and th
   const done = stillOpen([...steps, saved(7, "final", { unsupported: [], placeholders: [{ kind: "NEEDS INPUT" }, { kind: "NEEDS INPUT" }, { kind: "PERSON WRITES" }] })]);
   assert.deepEqual([done.claims, done.placeholders], [[], { "NEEDS INPUT": 2, "PERSON WRITES": 1 }]);
   assert.deepEqual(stillOpen([]), { findings: [], claims: [], placeholders: {} });
+  const final = [saved(7, "final", { unsupported: [], placeholders: [{ kind: "NEEDS INPUT" }, { kind: "NEEDS INPUT" }] })];
+  assert.deepEqual(stillOpen(final, [{ kind: "NEEDS INPUT" }]).placeholders, { "NEEDS INPUT": 1 });   // one was filled in since (PRO-983)
+  assert.deepEqual(stillOpen(final, []).placeholders, {});
 });
 
 test("a gate says how many of its findings wait for a person, and which (PRO-973)", () => {

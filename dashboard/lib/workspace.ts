@@ -459,8 +459,8 @@ export type StillOpen = { findings: string[]; claims: string[]; placeholders: Re
 
 /** What is still open, from what the draft's steps saved, as drafting/review_report.py's still_open reads it: the last Red
  *  and Gold team look, the newest facts check, and the final version's placeholders, or the first draft's before there is
- *  one. */
-export function stillOpen(steps: { id: number; step: string; content: string | null }[]): StillOpen {
+ *  one. `left` is the final version's as a newer check of it found them, once people have filled some in (PRO-983). */
+export function stillOpen(steps: { id: number; step: string; content: string | null }[], left: { kind: string }[] | null = null): StillOpen {
   const saved = steps.filter((s) => s.content).sort((a, b) => b.id - a.id)
     .map((s) => ({ step: s.step, content: parseJson<Record<string, unknown>>(s.content, {}) }));
   const of = (step: string) => saved.find((s) => s.step === step)?.content ?? {};
@@ -473,7 +473,7 @@ export function stillOpen(steps: { id: number; step: string; content: string | n
   const written = saved.find((s) => (s.step === "final" && Array.isArray(s.content.placeholders)) || (s.step === "draft" && s.content.placeholders));
   const placeholders: Record<string, number> = {};
   if (Array.isArray(written?.content.placeholders)) {
-    for (const p of objects(written.content.placeholders)) placeholders[String(p.kind)] = (placeholders[String(p.kind)] ?? 0) + 1;
+    for (const p of left ?? objects(written.content.placeholders)) placeholders[String(p.kind)] = (placeholders[String(p.kind)] ?? 0) + 1;
   } else if (written) Object.assign(placeholders, written.content.placeholders);
   return {
     findings: [...ratings.flatMap((r) => kept(r.deficiencies, r.waiting).map((d) => `${r.criterion}: ${d}`)), ...kept(gold.blockers, gold.waiting)],

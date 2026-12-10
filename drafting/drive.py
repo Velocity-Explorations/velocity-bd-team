@@ -20,6 +20,7 @@ outcome note goes to 03_outcome/ and the outcome onto that row, cancelled by the
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -76,7 +77,7 @@ class Sheets(Protocol):
     def update(self, sheet_id: str, tab: str, row_number: int, cells: dict[int, str]) -> None: ...
 
 
-FIELDS = "id, name, mimeType, parents, webViewLink, modifiedTime, size"
+FIELDS = "id, name, mimeType, parents, webViewLink, modifiedTime, size, md5Checksum, lastModifyingUser(displayName, me)"
 
 
 class GoogleDrive:
@@ -250,11 +251,27 @@ def pursuit_folder(found: Drive, library: str, name: str, taken: set[str]) -> di
     raise DriveError("too many folders with that name")
 
 
+def saver(item: dict[str, Any]) -> str:
+    """Who last saved a file, or empty when it was the worker itself."""
+    user = item.get("lastModifyingUser") or {}
+    return "" if user.get("me") else str(user.get("displayName") or "someone")
+
+
+def saved_at(item: dict[str, Any]) -> datetime:
+    """When a file was last saved, on this PC's clock."""
+    return datetime.fromisoformat(str(item["modifiedTime"]).replace("Z", "+00:00")).astimezone()
+
+
 def upload(found: Drive, folder_id: str, path: Path) -> dict[str, str]:
-    """A file into the pursuit's 02_working/, replacing an earlier version of the same name."""
+    """A file into the pursuit's 02_working/, in place of the version the worker last put there. One someone has saved since
+    is never written over (PRO-983): it stays beside the new one, under the name in `aside`, which says whose it is."""
     working = _folder(found, folder_id, WORKING)
+    there, aside = found.find(working["id"], path.name, folder=False), {}
+    if there and saver(there):
+        aside = {"aside": f"{path.stem} ({saver(there)}, {saved_at(there):%Y-%m-%d %H%M}){path.suffix}"}
+        found.rename(there["id"], aside["aside"])
     saved = found.upload(working["id"], path, path.name, MIME_TYPES.get(path.suffix.lower(), "application/octet-stream"))
-    return {"id": saved["id"], "link": saved.get("webViewLink") or f"https://drive.google.com/file/d/{saved['id']}/view"}
+    return {"id": saved["id"], "link": saved.get("webViewLink") or f"https://drive.google.com/file/d/{saved['id']}/view", **aside}
 
 
 def move_to_no_go(found: Drive, library: str, folder_id: str) -> None:

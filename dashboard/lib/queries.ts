@@ -1818,7 +1818,11 @@ export type Workspace = {
   scan: ScanRow | null;
   job: ScanJob | null;
   folder: FolderFile[];   // the call's files in the draft's 00_solicitation, as the idle worker last saw them (PRO-959)
+  edits: EditsRow[];      // what people changed in its drafts' Word files, as the worker read them (PRO-983)
 };
+
+/** The changes a check read from a draft's Word file (slop_scans.result_json.edits). */
+export type EditsRow = { id: number; scanned_at: string; edits: unknown };
 
 /**
  * A call, its pursuit, every attempt at every step, the history newest first, the checklist (PW1), the reviewers'
@@ -1831,12 +1835,12 @@ export async function workspace(callId: string): Promise<Workspace | null> {
            extra
     FROM calls WHERE id = ${callId}`;
   if (!call) return null;
-  const empty: Workspace = { call, pursuit: null, steps: [], events: [], checklist: [], changes: [], scan: null, job: null, folder: [] };
+  const empty: Workspace = { call, pursuit: null, steps: [], events: [], checklist: [], changes: [], scan: null, job: null, folder: [], edits: [] };
   if (!(await hasTable(db, "pursuits"))) return empty;
   const [pursuit] = await db<PursuitRow[]>`SELECT * FROM pursuits WHERE call_id = ${callId}`;
   if (!pursuit) return empty;
   const indexed = Boolean(pursuit.drive_folder_name) && (await hasTable(db, "drive_items"));
-  const [steps, events, checklist, changes, scans, jobs, folder] = await Promise.all([
+  const [steps, events, checklist, changes, scans, jobs, folder, edits] = await Promise.all([
     db<StepRow[]>`SELECT * FROM pursuit_steps WHERE pursuit_id = ${pursuit.id} ORDER BY id`,
     db<EventRow[]>`SELECT id, step_id, at, who, kind, text FROM pursuit_events WHERE pursuit_id = ${pursuit.id} ORDER BY id DESC`,
     db<ChecklistRow[]>`SELECT * FROM checklist_items WHERE pursuit_id = ${pursuit.id} ORDER BY position, id`,
@@ -1850,10 +1854,13 @@ export async function workspace(callId: string): Promise<Workspace | null> {
     indexed ? db<FolderFile[]>`
       SELECT id, name, web_link, modified_at, indexed_at FROM drive_items
       WHERE starts_with(path, ${`${pursuit.drive_folder_name}/00_solicitation/`}) ORDER BY name` : [],
+    db<EditsRow[]>`
+      SELECT id, scanned_at, result_json::jsonb -> 'edits' AS edits FROM slop_scans
+      WHERE pursuit_id = ${pursuit.id} AND result_json LIKE ${'%"edits":%'} ORDER BY id DESC`,
   ]);
   return {
     call, pursuit, steps: [...steps], events: [...events], checklist: [...checklist], changes: [...changes],
-    scan: scans[0] ?? null, job: jobs[0] ?? null, folder: [...folder],
+    scan: scans[0] ?? null, job: jobs[0] ?? null, folder: [...folder], edits: [...edits],
   };
 }
 

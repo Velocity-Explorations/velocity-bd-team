@@ -354,6 +354,10 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
   changed, what is still open and with whom, and each team's final analysis, put together after every color team review
   from what they saved. It opens from the step list at any step and from the submission packet, with its Word file in the
   draft's Drive folder.
+- Edits in Word reach the draft (10 Dec 2026, PRO-983, David): what people change in the newest draft's Word file on Drive
+  is read before every step, at Check again, and by itself a few minutes after they stop, and goes into the draft piece by
+  piece. The workspace lists each change with who saved it. A file someone has saved is never written over, the later steps
+  are told to keep people's words, and the Word file as they left it is the one filed when the proposal goes in.
 - The AI slop check rewrites what it marks (10 Dec 2026, PRO-954, David): after a new draft's scan, the paragraphs, list
   items and table rows with a finding a rewrite can fix go to the Writer in one call, under the skill's own revision rules,
   and the draft is scanned again. New text is used only when it keeps every figure, link, name and placeholder, adds none

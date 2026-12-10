@@ -6,8 +6,7 @@ After a new draft's scan (drafting/scan.py), every passage with a finding a rewr
 call: what was marked in it, how each kind of mark is fixed, and the skill's own revision rules, read where the skill is
 installed. A passage is a paragraph, a list item or a table row; a run of bold labels is the whole list. New text takes a
 passage's place only when it keeps every figure, link, name and placeholder, adds none, fits the page budget and scans
-better than the old text. Words people set themselves are left alone: the owner's version of a change, and what someone
-typed into a draft. The scan of the result keeps, for the result page, both texts of each passage with the findings behind
+better than the old text. Words people set themselves are left alone (drafting/people.py). The scan of the result keeps, for the result page, both texts of each passage with the findings behind
 it, and the verdict from before. A passage the Writer leaves with a reason is not asked about again while the facts, the
 call's files and the team's material stay as they are. All of it is about the text alone (PW23).
 """
@@ -22,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from drafting import llm, prompts, scan, slop_gate
+from drafting import llm, people, prompts, scan, slop_gate
 from drafting.company import profile
 from drafting.inputs import facts_block, material_lines
 from drafting.prompts import Prompt
@@ -326,39 +325,6 @@ def _kept(pursuit_id: int) -> tuple[str, dict[str, Any]]:
     return str(last["draft_name"]) if last else "", found if isinstance(found, dict) else {}
 
 
-def _plain(text: str) -> str:
-    """A text's words alone, in lower case, so a mark or a dash the worker changed hides nothing."""
-    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
-
-
-def _sentences(text: str) -> set[str]:
-    """A text's sentences of three words or more, each as its words alone; a table row counts as one."""
-    parts = [part for u in _units(text) if u.kind != "heading" for part in re.split(r"(?<=[.!?])\s+", text[u.body:u.end])]
-    return {plain for part in parts if len((plain := _plain(part)).split()) > 2}
-
-
-def _by_people(ctx: StepContext) -> set[str]:
-    """The sentences people set in this pursuit's drafts: the owner's own version of a reviewer's change, and what someone
-    typed into a draft after the worker saved it, as Check again scanned it or as it was kept when the draft went back."""
-    steps, scans = lq.pursuit_steps(ctx.pursuit["id"]), lq.scanned_texts(ctx.pursuit["id"])
-    saved = [(row["id"], row["step_id"], _sentences(row["text_lines"] or "")) for row in scans if row["step_id"] is not None]
-    found: set[str] = set()
-    for row in scans:
-        if row["step_id"] is None:
-            found |= _sentences(row["text_lines"] or "").difference(*(text for scan_id, _, text in saved if scan_id < row["id"]))
-    kept = {s["id"]: str(name) for s in steps if (name := lq.step_content(s).get("kept"))}
-    if ctx.kept:
-        kept[ctx.step["id"]] = ctx.kept.name
-    for step_id, name in kept.items():
-        if (ctx.work_dir / name).is_file():
-            text = (ctx.work_dir / name).read_text(encoding="utf-8")
-            found |= _sentences(text).difference(*(before for _, by, before in saved if by < step_id))
-    for look in steps:
-        if look["step"] == "reviews":
-            found |= {s for c in lq.step_changes(look["id"]) if c["state"] == "edited" for s in _sentences(c["edited_text"] or "")}
-    return found
-
-
 def carried(pursuit_id: int, draft_name: str) -> dict[str, Any]:
     """What was rewritten in a draft, for Check again to keep beside its new scan of it."""
     name, rewrites = _kept(pursuit_id)
@@ -377,8 +343,8 @@ def check(ctx: StepContext, name: str, solicitation: str, budget: Limit | None) 
     text, sources = draft.read_text(encoding="utf-8"), _sources(ctx)
     flagged, (_, last) = passages(text, report), _kept(ctx.pursuit["id"])
     reasons = {p["before"]: p["why"] for p in last.get("passages") or [] if p["state"] == "kept"} if last.get("sources") == sources else {}
-    theirs = _by_people(ctx) if flagged else set()
-    reasons |= {p.text: SET_BY_PEOPLE for p in flagged if any(f" {sentence} " in f" {_plain(p.text)} " for sentence in theirs)}
+    theirs = people.set_by(ctx) if flagged else {}
+    reasons |= {p.text: SET_BY_PEOPLE for p in flagged if any(people.has(people.plain(p.text), sentence) for sentence in theirs)}
     entries = {p: _entry(p, "kept", reasons[p.text]) for p in flagged if p.text in reasons}
     asked = [p for p in flagged if p not in entries]
     if not asked:
