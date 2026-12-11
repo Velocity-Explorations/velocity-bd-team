@@ -74,6 +74,14 @@ test("Portals scanned counts the portals whose newest scan completed within the 
   assert.deepEqual(portalsScanned([], NOW), { clean: 0, total: 0 });
 });
 
+test("a scan that read no calls where the one before read some says so, in red (PRO-984)", () => {
+  const error = "read no calls, where the scan of 16 Nov read 60. The portal may have changed its page, ask for something new at sign-in, or have nothing open";
+  const empty = { ...scan("error", "2026-10-26T05:00:00Z", '{"fetched": 0, "filtered": 0, "reviewed": 0, "new": 0}'), error };
+  assert.deepEqual([portalScan(empty, NOW).flag, portalScan(empty, NOW).tone], ["read no calls, where the scan of 16 Nov read 60", "bad"]);
+  assert.equal(isProblem(empty, NOW), true);
+  assert.equal(portalScan({ ...empty, error: "RuntimeError: the listing. did not load" }, NOW).flag, "failed");
+});
+
 test("a paused portal says so, whatever its last scan was, and is not counted as one to scan (PRO-960)", () => {
   assert.deepEqual(Object.keys(PAUSED), ["Vulcan SOF"]);
   const old = { ...scan("error", "2026-09-01T05:00:00Z", '{"fetched": 0}'), portal: "Vulcan SOF" };

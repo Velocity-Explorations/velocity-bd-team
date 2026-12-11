@@ -36,7 +36,7 @@ const FLAG_TONES = { bad: "conflict", warn: "caution", grey: "ink-3" } as const;
 /** How each measure is counted, behind the heading's ⓘ (AV3, C2, C3; SV7). */
 const HOW_MEASURED = [
   "Portals scanned: portals whose newest scan completed within the last 8 days, of every portal with a scan. The scan runs weekly, Sunday night; dry runs, calls added by hand and paused portals are left out.",
-  "Scan problems: runs that failed, timed out or never recorded a finish, started in the last 7 days. A run still saying running two hours after it started counts as a problem.",
+  "Scan problems: runs that failed, timed out, read no calls from a portal that had some, or never recorded a finish, started in the last 7 days. A run still saying running two hours after it started counts as a problem.",
   "Claude matches the team: of the decided calls Claude judged, how many it called as the team decided. Pursue and submitted count as yes, not relevant and dismissed as no.",
   "A verdict counts only if the judge gave it before anyone decided the call, because decided calls become examples in the judges' prompt.",
   "Claude and Grok agree: of the calls both judged, how many got the same verdict.",

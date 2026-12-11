@@ -328,7 +328,10 @@ Try any tool from the command line, for example `python -m assistant explain <ca
 `python -m assistant deadlines`; `python -m assistant tools` lists them all. Three scheduled
 jobs run from run.py: deadline reminders daily at 08:00 (`--remind`), the weekly summary on
 Mondays at 09:00 (`--post-summary`), and approved change requests daily at 12:07 and 17:07
-(`--apply-requests`). Every scan also alerts when it reads too many pages badly, and a portal can add a check of its own
+(`--apply-requests`). Every scan also alerts when it reads too many pages badly, and when it reads no calls from a portal whose last
+good scan read some: that run is recorded as failed, with both counts (PRO-984). Open the portal's site and sign in as the
+scan does: it may ask for something new, or its page may have changed. A portal that read fewer than five calls last time
+can really have nothing open, so it alerts at its first empty scan only. A portal can also add a check of its own
 (PORTAL `watch`): DSIP alerts on any open AFWERX or SpaceWERX cycle with no topics, for a person to
 drop the release's DSIP files in data/dsip/inbox (portals/dsip/NOTES.md). Details in docs/ASSISTANT.md.
 

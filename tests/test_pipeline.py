@@ -119,6 +119,47 @@ def test_fetch_error_is_recorded_and_alerted(isolated, monkeypatch: pytest.Monke
     assert isolated and "portal exploded" in isolated[0]
 
 
+def _scan_reading(monkeypatch: pytest.MonkeyPatch, *counts: int) -> list[str]:
+    """One scan of the fake portal for each count of calls read; each run's status."""
+    for read in counts:
+        def fetch(page, run_id, limit=None, read=read):
+            for n in range(read):
+                lq.upsert_call({"id": f"fake-{n}", "portal": "Fake", "title": f"Call {n}", "description": "software",
+                                "due_date": "2099-01-01"}, run_id)
+            return {"found": read, "scraped": read, "new": 0, "failed": 0}
+
+        monkeypatch.setattr(registry, "discover", lambda fetch=fetch: [dataclasses.replace(fake_portal(), fetch=fetch)])
+        pipeline.main(["--no-review"])
+    return [r["status"] for r in reversed(lq.recent_runs())]
+
+
+def test_a_scan_that_reads_nothing_where_the_last_read_some_failed_and_is_alerted(isolated, monkeypatch: pytest.MonkeyPatch) -> None:
+    """PRO-984: Vulcan SOF's scans of 22 Nov to 6 Dec 2026 stopped at a page asking for new terms to be accepted, read 0
+    calls where the one before read 60, and were recorded as completed."""
+    assert _scan_reading(monkeypatch, 12, 0, 0) == ["completed", "error", "error"]   # until it reads calls again
+    run, today = lq.recent_runs()[0], f"{datetime.now():%d %b}".lstrip("0")
+    assert run["error"].startswith(f"read no calls, where the scan of {today} read 12. ") and '"fetched": 0' in run["stage_counts"]
+    assert len(isolated) == 2 and isolated[0].startswith("velocity-bd-team: Fake read no calls, where the scan of ")
+    assert _scan_reading(monkeypatch, 12)[-1] == "completed" and len(isolated) == 2
+
+
+def test_a_portal_with_a_few_calls_is_flagged_at_its_first_empty_scan_only(isolated, monkeypatch: pytest.MonkeyPatch) -> None:
+    """AFWERX and SpaceWERX list one to four cycles, and between cycles really have none."""
+    assert _scan_reading(monkeypatch, 2, 0, 0, 0) == ["completed", "error", "completed", "completed"]
+    assert len(isolated) == 1
+    assert _scan_reading(monkeypatch, 1, 0)[-2:] == ["completed", "error"] and len(isolated) == 2   # and again once it had some
+
+
+def test_a_portal_that_never_had_a_call_reads_none_without_a_word(isolated, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _scan_reading(monkeypatch, 0, 0) == ["completed", "completed"] and isolated == []
+
+
+def test_a_run_that_fetches_nothing_on_purpose_is_not_an_empty_scan(isolated, monkeypatch: pytest.MonkeyPatch) -> None:
+    _scan_reading(monkeypatch, 12)
+    assert pipeline.main(["--skip-fetch", "--no-review"]) == 0 and isolated == []
+    assert lq.recent_runs()[0]["status"] == "completed"
+
+
 def test_skip_fetch_reviews_pending_rows(isolated, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(registry, "discover", lambda: [fake_portal()])
     seed = lq.start_run("Fake")
