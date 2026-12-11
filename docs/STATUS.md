@@ -373,6 +373,8 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
 - The call's files (10 Dec 2026, PRO-959, David): every step of a draft reads the files in its 00_solicitation folder on
   Drive, whole, scanned PDFs included: Claude copies a scan into text once and saves the copy beside it. The workspace lists
   each file with how it was read, or why not (docs/RUNBOOK.md, The call's files in drafts).
+- Empty scans (11 Dec 2026, PRO-984, David): a scan that reads no calls from a portal whose last good scan read some is
+  recorded as failed, alerted in Slack and shown on Health. Vulcan SOF's had read none for three weeks as completed.
 - More portals' files (11 Dec 2026, PRO-960, David): a draft fetches the files an NSTXL post links, and lists for its owner
   the ones no robot may have, each with where it is: DSIP's three for a topic or an AFWERX or SpaceWERX cycle, Vulcan SOF's
   by name, NSTXL's Key Documents. One leaves the list once it is in the folder.

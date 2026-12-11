@@ -60,6 +60,7 @@ from ledger.queries import (
     list_requests,
     new_calls,
     note_request,
+    recent_runs,
     set_review,
     start_run,
 )
@@ -76,6 +77,8 @@ NO_REVIEW_REASON = "LLM review disabled"
 VERDICT_ORDER = {"yes": 0, "maybe": 1}
 BAD_PAGES_MIN = 3          # alert when at least this many pages read badly...
 BAD_PAGES_SHARE = 0.10     # ...and at least this share of the scan
+EMPTY = "read no calls"    # how an empty scan's error starts; Health looks for it (dashboard/lib/runs.ts)
+EMPTY_FEW = 5              # a portal that read fewer than this last time can really have nothing open
 LOCK_POLL_S = 15
 REMIND_DAYS = 14
 APPLY_KINDS = ("keyword_change", "rereview", "scan", "fault_report")
@@ -216,6 +219,25 @@ def run_fetch(portal: Portal, run_id: int, timeout_s: int, limit: int | None) ->
         log.debug("%s", result.get("trace", ""))
         return "error", empty, message
     return "completed", dict(result["counts"]), None
+
+
+def empty_scan(portal: Portal) -> str | None:
+    """Why a scan that read no calls is a failure, or None when the portal may really have none (PRO-984). It is one when
+    the portal's last scan that read any read some: a page asking for new terms to be accepted once read as 0 calls for
+    three weeks. A portal with only a few calls can lose them all, so it is flagged at its first empty scan only."""
+    flagged = False
+    for run in recent_runs(component=portal.slug, limit=200):   # newest first; the one under way has no counts yet
+        if run["dry_run"]:
+            continue
+        flagged = flagged or str(run["error"] or "").startswith(EMPTY)
+        read = int(json.loads(run["stage_counts"] or "{}").get("fetched") or 0)
+        if read:
+            if flagged and read < EMPTY_FEW:
+                return None
+            day = datetime.fromisoformat(run["started_at"].replace("Z", "+00:00")).astimezone()
+            return (f"{EMPTY}, where the scan of {day.day} {day:%b} read {read}. The portal may have changed its page, ask for "
+                    "something new at sign-in, or have nothing open")
+    return None
 
 
 def watch_quality(portal: Portal, run_id: int, log_path: Path) -> None:
@@ -981,6 +1003,9 @@ def run_portal(portal: Portal, args: argparse.Namespace, log_path: Path) -> dict
             log.info("FETCH: %d rows (%.1fs) status=%s", counts["fetched"], time.time() - t0, status)
             if status != "completed":
                 alert(f"velocity-bd-team: {portal.name} fetch {status}. {error}. Log: {log_path}")
+            elif not counts["fetched"] and (empty := empty_scan(portal)):
+                status, error = "error", empty
+                alert(f"velocity-bd-team: {portal.name} {empty}. Log: {log_path}")
             elif not args.dry_run:
                 watch_quality(portal, run_id, log_path)
                 watch_portal(portal, run_id, log_path)

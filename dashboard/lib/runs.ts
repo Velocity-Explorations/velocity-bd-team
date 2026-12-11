@@ -48,12 +48,16 @@ export function pickRunsSort(raw: string | string[] | undefined): "asc" | "desc"
 /** A week and a day: the scan runs every Sunday night, so a portal not scanned for longer has missed one. */
 const SCAN_GAP_DAYS = 8;
 
-type PortalRun = RunTimes & { portal: string; stage_counts: string | null };
+type PortalRun = RunTimes & { portal: string; stage_counts: string | null; error?: string | null };
+
+/** How the error of a scan that read no calls starts, where the one before read some (PRO-984): EMPTY in run.py. */
+const EMPTY = "read no calls";
 
 /**
  * A portal's newest scan in one line (Task 6, 18 Nov 2026): its counts, and what to look at. A failure, a timeout or a
  * run with no finish is bad; a scan running now, one that found nothing, or no scan for over a week is worth a look.
- * Nothing found is not always wrong (APFIT and Space Florida often have nothing open), so it is a look, not a failure.
+ * Nothing found is not always wrong (APFIT and Space Florida often have nothing open), so it is a look, not a failure; the
+ * pipeline records one as failed when the portal's last scan that read calls says otherwise (PRO-984).
  */
 export function portalScan(run: PortalRun, now: Date): {
   fetched: number | null; filtered: number | null; reviewed: number | null; added: number | null; flag: string; tone: "grey" | "warn" | "bad";
@@ -69,7 +73,7 @@ export function portalScan(run: PortalRun, now: Date): {
   const base = { fetched: num("fetched"), filtered: num("filtered"), reviewed: num("reviewed"), added: num("new") };
   const days = Math.floor((now.getTime() - new Date(run.started_at).getTime()) / (24 * 3600 * 1000));
   if (PAUSED[run.portal]) return { ...base, flag: `paused ${PAUSED[run.portal]}`, tone: "grey" };
-  if (run.status === "error") return { ...base, flag: "failed", tone: "bad" };
+  if (run.status === "error") return { ...base, flag: run.error?.startsWith(EMPTY) ? run.error.split(". ")[0] : "failed", tone: "bad" };
   if (run.status === "skipped_timeout") return { ...base, flag: "timed out", tone: "bad" };
   if (isStale(run, now)) return { ...base, flag: "no finish recorded", tone: "bad" };
   if (run.status === "running") return { ...base, flag: "running now", tone: "grey" };   // working is grey (SV1)
