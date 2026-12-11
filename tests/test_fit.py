@@ -326,6 +326,27 @@ def test_rejudging_covers_open_undecided_calls_and_a_rerun_skips_those_already_d
     assert lq.main_work_by_call() == {call_id: {"claude": "Software", "grok": "Software"} for call_id in ("no-deadline", "open-1")}
 
 
+def test_rejudging_can_take_the_calls_last_judged_before_a_time_whose_text_is_long(
+        ledger_db: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """PRO-961: the judges read the first 1,500 characters of each call until 11 Dec 2026."""
+    for call_id, length in (("long", 6_000), ("short", 900), ("long-done", 6_000)):
+        open_seed(call_id)
+        lq.upsert_call({"id": call_id, "description": "x" * length}, lq.start_run("Vulcan SOF"))
+        lq.add_judgment(call_id, "claude", "claude-haiku-5-5", "maybe", "Read in part.", rated_at="2026-12-01T00:00:00Z")
+        lq.set_main_work(call_id, "claude", "Software")   # so the plain command would skip them all
+    lq.add_judgment("long-done", "claude", "claude-haiku-5-5", "no", "Read whole.", rated_at="2026-12-12T00:00:00Z")
+    claude = FakeModel([ANSWER])
+    monkeypatch.setattr(run, "review_model", lambda: claude)
+    monkeypatch.setattr(run, "grok_enabled", lambda: False)
+    monkeypatch.setattr(run.sys, "argv", ["run.py"])
+
+    assert run.main(["--rejudge-open", "--judged-before", "2026-12-05T00:00:00Z", "--longer-than", "1500", "--dry-run"]) == 0
+    assert "1 open calls for Claude, 0 for Grok" in capsys.readouterr().out and claude.prompts == []
+    assert run.main(["--rejudge-open", "--judged-before", "2026-12-05T00:00:00Z", "--longer-than", "1500"]) == 0
+    assert "Claude judged 1 of 1 call(s)" in capsys.readouterr().out and "x" * 6_000 in claude.prompts[0]
+    assert lq.get_call("long")["ai_verdict"] == "yes" and lq.get_call("long-done")["ai_verdict"] == "maybe"
+
+
 def test_the_fit_ratings_page_states_the_scores_rules_as_the_scoring_uses_them() -> None:
     """The page's "How the fit score works" box (18 Nov 2026) reads its numbers from dashboard/lib/fitratings.ts; they must
     be the weights, values, cutoffs and caps review/fit.py scores with, so the page never explains a score it does not give."""

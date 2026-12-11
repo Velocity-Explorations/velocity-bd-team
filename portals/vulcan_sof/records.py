@@ -14,6 +14,8 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from portals.shared.text import whole
+
 PORTAL = "Vulcan SOF"
 DEPARTMENT = "USSOCOM / SOF Enterprise"
 DEFAULT_TYPE = "Open Call"
@@ -22,8 +24,6 @@ ID_PREFIX = "vulcan-"
 # rows and every due_date reader expect that form.
 SHOWN_ZONE = ZoneInfo("America/Denver")
 DESC_MIN_CHARS = 40
-DESC_MAX_CHARS = 1500
-INSTRUCTIONS_MAX_CHARS = 1200
 # The feed's objective codes, as Vulcan's own filter names them (and as review/tags.py TYPE_BY_KIND reads them).
 OBJECTIVES = {
     "OTA_PROTOTYPE": "OTA Prototype",
@@ -101,7 +101,7 @@ def build_record(feed: dict[str, Any], url: str, now: datetime, known_type: str 
     """The `calls` row for one call feed item. `url` is the call's link on the listing; `now` decides closed;
     `known_type` is the type the ledger already holds for the call, if any."""
     objectives = list(dict.fromkeys(objective_name(code) for code in feed.get("engagementObjectives") or []))
-    description = _text(feed.get("description"))[:DESC_MAX_CHARS]
+    description = whole(_text(feed.get("description")))
     deadline = _when(feed.get("submissionEnd"))
     return {
         "id": f"{ID_PREFIX}{feed['uuid']}",
@@ -123,6 +123,6 @@ def build_record(feed: dict[str, Any], url: str, now: datetime, known_type: str 
             "vulcan_documents": _names(feed.get("documents"), "description", "filename"),
             "vulcan_files_required": _names(feed.get("customRequirements"), "name", "title", "description"),
             "vulcan_tags": _names(feed.get("tags"), "name", "label"),
-            "vulcan_instructions": _text(feed.get("instruction"))[:INSTRUCTIONS_MAX_CHARS],
+            "vulcan_instructions": whole(_text(feed.get("instruction"))),
         },
     }

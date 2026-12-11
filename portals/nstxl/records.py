@@ -18,13 +18,12 @@ from __future__ import annotations
 import html
 import re
 from datetime import date, datetime, timedelta, timezone
-from pathlib import PurePosixPath
 from typing import Any
-from urllib.parse import unquote, urlsplit
+
+from portals.shared.text import documents, whole
 
 PORTAL = "NSTXL"
 ID_PREFIX = "nstxl-"
-DESCRIPTION_CHARS = 3000
 MEMBERS_MARK = "member only page"
 MEMBERS_NOTE = "Member-only page on NSTXL: sign in as a member to read it."
 STALE_AFTER = timedelta(days=365)
@@ -47,30 +46,12 @@ DEADLINE_WORD = re.compile(r"\b(due|deadline|until|no later than|close[sd]?|subm
 POSTED = re.compile(r"\b(posted|updated|released|revised|issued)(\s+on)?\s*:?\s*$", re.I)
 BREAKS = re.compile(r"(?i)<br\s*/?>|</(?:p|div|li|h[1-6]|tr)>")
 TAGS = re.compile(r"<[^>]+>")
-LINK = re.compile(r"""(?is)<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["']""")
-DOCUMENTS = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".zip")
 
 
 def plain_text(markup: str) -> str:
     """HTML to text: one line per paragraph or list item, entities decoded, spaces collapsed."""
     text = html.unescape(TAGS.sub(" ", BREAKS.sub("\n", markup or ""))).replace("\xa0", " ").replace("​", "")
     return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
-
-
-def documents(markup: str) -> list[dict[str, str]]:
-    """The files a post links on nstxl.org, each once, in order: its name there and its address."""
-    found: dict[str, str] = {}
-    for href in LINK.findall(markup or ""):
-        url = html.unescape(href).strip()
-        try:
-            parts = urlsplit(url)
-            host = (parts.hostname or "").lower()
-        except ValueError:
-            continue
-        name = " ".join(unquote(parts.path.rsplit("/", 1)[-1]).split())
-        if parts.scheme == "https" and (host == "nstxl.org" or host.endswith(".nstxl.org")) and PurePosixPath(name).suffix.lower() in DOCUMENTS:
-            found.setdefault(url, name)
-    return [{"name": name, "url": url} for url, name in found.items()]
 
 
 def _title(item: dict[str, Any]) -> str:
@@ -206,7 +187,7 @@ def build_record(item: dict[str, Any], statuses: dict[int, str], otas: dict[int,
         "nstxl_modified": item.get("modified"),
         "nstxl_deadline_text": found[1] if found else None,
         "nstxl_members_only": members_only,
-        "nstxl_documents": ([] if members_only else documents(markup)) or None,
+        "nstxl_documents": ([] if members_only else documents(markup, "nstxl.org")) or None,
         # Many posts keep the deadline in the attached RPP or RFS, coming-soon notices have none yet,
         # and member-only text cannot be read: none of that is a page read badly.
         "nstxl_no_deadline": not due,
@@ -222,7 +203,7 @@ def build_record(item: dict[str, Any], statuses: dict[int, str], otas: dict[int,
         "set_aside": "",
         "posted_date": posted.isoformat(),
         "due_date": due,
-        "description": MEMBERS_NOTE if members_only else text[:DESCRIPTION_CHARS],
+        "description": MEMBERS_NOTE if members_only else whole(text),
         "url": item.get("link") or "",
         "source_type": "api",
         "extra": extra,

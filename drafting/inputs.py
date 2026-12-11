@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from drafting.solicitation import CallFiles
 
 PAST_WORK_LIMIT = 8
-DETAILS_CHARS = 20_000
+DETAILS_CHARS = 20_000   # of the portal's details; the call's text goes whole, as its scanner keeps it (portals/shared/text.py)
 CLOSING_NEAR_DAYS = 7
 # The template each format calls for, as an opportunity type the reference's TEMPLATE_MAP knows.
 FORMAT_TYPES = {"RFI response": "RFI", "SBIR or STTR technical volume": "SBIR", "White paper": "OTA",
@@ -129,12 +129,11 @@ def gather(pursuit_id: int) -> CallRecord:
 def details_text(record: CallRecord) -> str:
     """The call's text as the scanner saved it, then the portal's details."""
     call = record.call
-    lines = [(call.get("description") or "").strip()]
+    text = (call.get("description") or "").strip()
     details = [f"- {key}: {value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"
                for key, value in _extra(call).items() if value not in (None, "", [], {})]
-    if details:
-        lines += ["", "Details the portal gives:", *details]
-    return "\n".join(lines).strip()[:DETAILS_CHARS]
+    said = "\n".join(["Details the portal gives:", *details])[:DETAILS_CHARS] if details else ""
+    return "\n\n".join(part for part in (text, said) if part)
 
 
 def files_text(record: CallRecord) -> str:

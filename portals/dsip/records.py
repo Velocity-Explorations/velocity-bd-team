@@ -20,10 +20,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from portals.dsip.topics import Key, call_id, component_name, parse_topic_number
+from portals.shared.text import whole
 
 PORTAL = "DSIP"
 TOPICS_URL = "https://www.dodsbirsttr.mil/topics-app/"   # DSIP's topic search: linked for people, never fetched
-DESCRIPTION_CHARS = 4000
 EASTERN = ZoneInfo("America/New_York")
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september",
           "october", "november", "december")
@@ -146,7 +146,7 @@ def _record(topic: str, title: str, program: str, phase: str | None, department:
         "set_aside": "",
         "posted_date": pre_release.isoformat() if pre_release else "",
         "due_date": close.isoformat() if close else "",
-        "description": (f"{summary}\n\n{body}" if body else summary)[:DESCRIPTION_CHARS],
+        "description": whole(f"{summary}\n\n{body}" if body else summary),
         "url": url,
         "source_type": "html",
         "extra": {

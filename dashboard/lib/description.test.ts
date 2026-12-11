@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { descriptionCell, detailSources, splitDetails } from "./description.ts";
+import { descriptionCell, detailSources, splitDetails, textLine } from "./description.ts";
 
 const LONG = "A".repeat(250) + " " + "B".repeat(100);
 
@@ -53,6 +53,12 @@ test("the reasons panel lists where each detail comes from, and the deadline's s
     ],
   );
   assert.deepEqual(detailSources([{ text: "x" }], null), []);
+});
+
+test("a call's whole text says how long it is (PRO-961)", () => {
+  assert.equal(textLine("word ".repeat(1_150).trim()), "5,749 characters, about 5 minutes to read");
+  assert.equal(textLine("word ".repeat(230).trim()), "1,149 characters, about 1 minute to read");
+  assert.equal(textLine("A short notice."), "15 characters");
 });
 
 test("Claude's executive summary takes the cell unlabelled, the column being Summary description (phase 9c)", () => {

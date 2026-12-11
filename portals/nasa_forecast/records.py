@@ -11,10 +11,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from portals.shared.text import whole
+
 PORTAL = "NASA Forecast"
 ID_PREFIX = "nasa-"
 PAGE_URL = "https://www.hq.nasa.gov/office/procurement/forecast/NAF.html"   # the forecast, viewable by people
-DESCRIPTION_CHARS = 4000
 DONE = {"awarded", "withdrawn", "cancelled", "canceled"}
 
 
@@ -63,7 +64,7 @@ def describe(row: dict[str, Any], solicitation: str, award: str) -> str:
     if code:
         sentences.append(f"NAICS {code}" + (f" ({naics})." if naics else "."))
     body = [" ".join(sentences)] + [text for text in (_get(row, "Summary"), _get(row, "Description")) if text]
-    return "\n\n".join(body)[:DESCRIPTION_CHARS]
+    return whole("\n\n".join(body))
 
 
 def build_record(row: dict[str, Any], now: datetime) -> dict[str, Any]:

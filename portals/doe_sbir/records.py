@@ -4,8 +4,9 @@
 
 An item's text starts with its title, its category, "Submission Deadline: September 10, 2026 at
 2 PM ET" and a contact line, then Information, Topics, Process Details, How to Apply and a table
-of files. The description is a summary line, then the Information and Topics; the deadline is
-read in Eastern time, or as a bare date from the excerpt ("Submission Deadline: 09/10/2026").
+of files. The description is a summary line, then the whole page (PRO-961), and the files it links
+on the hub are kept in `extra` as `doe_documents` so a draft can fetch them. The deadline is read
+in Eastern time, or as a bare date from the excerpt ("Submission Deadline: 09/10/2026").
 """
 from __future__ import annotations
 
@@ -15,16 +16,16 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from portals.shared.text import documents, whole
+
 PORTAL = "DOE SBIR"
 ID_PREFIX = "doe-"
 DEPARTMENT = "DOE Office of Technology Commercialization"
 HUB = "DOE's SBIR/STTR Application Hub"
 HUB_URL = "https://sbir-sttr.connectwerx.org/opportunities/"
-DESCRIPTION_CHARS = 4000
 EASTERN = ZoneInfo("America/New_York")
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september",
           "october", "november", "december")
-STOPS = ("process details", "how to participate", "how to apply", "timeline", "future considerations", "file title")
 SUMMARY = {"Active": "An active", "Upcoming": "An upcoming", "Closed": "A closed", "": "A"}
 
 HIDDEN = re.compile(r"(?is)<(script|style)\b[^>]*>.*?</\1\s*>")
@@ -98,20 +99,6 @@ def _shown(due: datetime | date) -> str:
     return f"{day} at {clock} {'AM' if due.hour < 12 else 'PM'} ET"
 
 
-def body_text(lines: list[str]) -> str:
-    """The Information section and the topics: from "Information" up to the process, timeline and files."""
-    lowered = [line.lower() for line in lines]
-    start = next((i + 1 for i, line in enumerate(lowered) if line == "information"), None)
-    if start is None:
-        start = next((i + 1 for i, line in enumerate(lowered) if line.startswith("questions?")), 0)
-    kept: list[str] = []
-    for line in lines[start:]:
-        if line.lower().rstrip(":").strip() in STOPS:
-            break
-        kept.append(line)
-    return "\n".join(kept)
-
-
 def derive_type(title: str) -> str:
     found = PHASE.search(title)
     return f"SBIR/STTR Phase {found.group(1).upper()}" if found else "SBIR/STTR solicitation"
@@ -136,7 +123,8 @@ def build_record(item: dict[str, Any], now: datetime) -> dict[str, Any]:
         summary += " No submission deadline yet."
     else:
         summary += " Its deadline could not be read; see its page."
-    body = body_text(lines_of(_rendered(item, "content")))
+    page = _rendered(item, "content")
+    body = "\n".join(lines_of(page))
     return {
         "id": f"{ID_PREFIX}{post_id}",
         "portal": PORTAL,
@@ -147,7 +135,7 @@ def build_record(item: dict[str, Any], now: datetime) -> dict[str, Any]:
         "set_aside": "",
         "posted_date": str(item.get("date") or "")[:10],
         "due_date": due.isoformat() if due is not None else "",
-        "description": (f"{summary}\n\n{body}" if body else summary)[:DESCRIPTION_CHARS],
+        "description": whole(f"{summary}\n\n{body}" if body else summary),
         "url": str(item.get("link") or HUB_URL),
         "source_type": "api",
         "extra": {
@@ -158,6 +146,7 @@ def build_record(item: dict[str, Any], now: datetime) -> dict[str, Any]:
             # Upcoming with no date yet, TBD or rolling: no deadline by design. A deadline that
             # cannot be read is not, so the scan quality alert still counts it.
             "doe_no_deadline": no_deadline,
+            "doe_documents": documents(page, "connectwerx.org") or None,
             "doe_closed": status == "Closed" or passed,
         },
     }

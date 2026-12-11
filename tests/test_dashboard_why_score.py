@@ -90,6 +90,9 @@ def _kill(process: subprocess.Popen[bytes]) -> None:
     process.wait(timeout=30)
 
 
+LONG_TEXT = "\n".join(f"Paragraph {n} of the statement of work, kept as the portal gives it." for n in range(120)) + "\nTHE LAST LINE OF THE CALL"
+
+
 def _scored(call_id: str, title: str, score: int, band: str, parts: list[str], due_in_days: int) -> None:
     run_id = lq.start_run("sam_gov")
     lq.upsert_call({"id": call_id, "portal": "SAM.gov", "title": title, "type": "Sources Sought", "department": "DEPT OF THE AIR FORCE",
@@ -106,6 +109,7 @@ def _scored(call_id: str, title: str, score: int, band: str, parts: list[str], d
 
 def seed() -> None:
     _scored(TOP, "Why top call", 89, "strong", PARTS, 20)
+    _sql("UPDATE calls SET description = %s WHERE id = %s", (LONG_TEXT, TOP))
     _scored(OTHER, "Why other call", 55, "possible", ["Primary focus Software: Core", "Customer Navy: Neutral"], 120)
     lq.save_brief("2026-11-16", None, {"top": [{"id": TOP, "title": "Why top call", "portal": "SAM.gov"}], "watch": [],
                                        "ranked_by": "seeded"}, "tests")
@@ -198,6 +202,29 @@ def test_the_briefs_top_10_shows_grok_reason_beside_claudes(page: Any) -> None:
                           "return b.right <= c.right && b.left >= c.left; }")
     _sql("UPDATE calls SET fit_score = 89, fit_band = 'strong' WHERE id = %s", (TOP,))
     assert inside, "the fit badge runs out of its column"
+
+
+def test_the_reasons_panel_opens_the_calls_whole_text(page: Any) -> None:
+    """PRO-961: read when it is opened, so a page of calls does not carry each one's."""
+    from playwright.sync_api import expect
+
+    asked: list[str] = []
+    page.on("request", lambda r: asked.append(r.url) if "/api/calltext" in r.url else None)
+    page.goto(f"{WEB}/calls", wait_until="load", timeout=120_000)
+    page.wait_for_timeout(1500)
+    assert "THE LAST LINE OF THE CALL" not in page.content() and asked == []
+    page.locator(f"tr[data-call-id='{TOP}'] [data-panel]").first.click()
+    panel = page.locator(f"tr.panel-row[data-for='{TOP}']")
+    panel.locator("details.call-text > summary").click()
+    body = panel.locator(".call-text-body")
+    expect(body).to_contain_text("THE LAST LINE OF THE CALL", timeout=15_000)
+    assert "characters, about" in panel.locator(".call-text-line").inner_text()
+    assert body.evaluate("e => e.scrollHeight > e.clientHeight && e.clientHeight < 500")   # it scrolls in its own box
+    panel.locator("details.call-text > summary").click()
+    panel.locator("details.call-text > summary").click()
+    assert len(asked) == 1   # read once
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
 def test_a_call_outside_the_top_10_shows_why_it_scored_without_a_rank(page: Any) -> None:

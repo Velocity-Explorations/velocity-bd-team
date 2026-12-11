@@ -453,24 +453,31 @@ def score_fit(rows: list[dict[str, Any]], write: bool = True) -> dict[str, int] 
 
 
 # Rough answer sizes for the price of a re-judgment: thinking and the answer for Claude, reasoning and the answer for Grok.
-REJUDGE_TOKENS_OUT = {"claude": 700, "grok": 1500}
+REJUDGE_TOKENS_OUT = {"claude": 1_100, "grok": 2_800}   # thinking included, as 40 calls averaged on 11 Dec 2026
 
 
-def rejudge_open(dry_run: bool = False) -> int:
+def rejudge_open(dry_run: bool = False, judged_before: str = "", longer_than: int = 0) -> int:
     """`--rejudge-open`: both judges rate every open, undecided call again with today's profile and name its main work,
     then the calls are scored. A dry run counts the calls and prices the run. Safe to rerun: a call a judge has already
-    named the main work of is not asked again. Takes no lock, like the backfills."""
+    named the main work of is not asked again; with --judged-before, one it has rated since then. --longer-than keeps to
+    calls whose text runs past that many characters. Takes no lock, like the backfills."""
     from assistant.tools import open_undecided
     from drafting.costs import PRICES
-    from ledger.queries import calls_where, main_work_by_call
+    from ledger.queries import calls_where, main_work_by_call, rated_at_by_call
     from review.feedback import build_examples_block
     from review.reviewer import GROK_MODEL_ID, MODEL_ID, build_prompt, review_calls
 
     _console_logging()
-    rows = [row for row, _ in open_undecided(calls_where(filter_result="kept", reviewed=True), datetime.now(timezone.utc))]
-    named = main_work_by_call()
-    for_claude = [row for row in rows if not named.get(row["id"], {}).get("claude")]
-    for_grok = [row for row in rows if not named.get(row["id"], {}).get("grok")] if grok_enabled() else []
+    rows = [row for row, _ in open_undecided(calls_where(filter_result="kept", reviewed=True), datetime.now(timezone.utc))
+            if len(row["description"] or "") > longer_than or not longer_than]
+    named, rated = main_work_by_call(), rated_at_by_call() if judged_before else {}
+
+    def to_ask(judge: str) -> list[dict[str, Any]]:
+        if judged_before:
+            return [row for row in rows if rated.get(row["id"], {}).get(judge, "") < judged_before]
+        return [row for row in rows if not named.get(row["id"], {}).get(judge)]
+
+    for_claude, for_grok = to_ask("claude"), to_ask("grok") if grok_enabled() else []
     examples = build_examples_block()
     if dry_run:
         cost = 0.0
@@ -484,9 +491,14 @@ def rejudge_open(dry_run: bool = False) -> int:
         review_calls(for_claude, review_model(), feedback_examples_block=examples)
     if for_grok:
         second_judge(for_grok, examples)
-    named = main_work_by_call()
-    done_claude = sum(1 for row in for_claude if named.get(row["id"], {}).get("claude"))
-    done_grok = sum(1 for row in for_grok if named.get(row["id"], {}).get("grok"))
+    if judged_before:
+        done = rated_at_by_call()
+        done_claude, done_grok = (sum(1 for row in asked if done.get(row["id"], {}).get(judge, "") >= judged_before)
+                                  for judge, asked in (("claude", for_claude), ("grok", for_grok)))
+    else:
+        named = main_work_by_call()
+        done_claude = sum(1 for row in for_claude if named.get(row["id"], {}).get("claude"))
+        done_grok = sum(1 for row in for_grok if named.get(row["id"], {}).get("grok"))
     print(f"Claude judged {done_claude} of {len(for_claude)} call(s); Grok judged {done_grok} of {len(for_grok)}.")
     bands = score_fit(rows)
     if bands:
@@ -1314,6 +1326,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                         help="take the team's fit ratings from the page's export, one JSON file a row, then exit")
     parser.add_argument("--fit-scores", action="store_true",
                         help="score every call a judge has named the main work of, then exit; with --dry-run, count only")
+    parser.add_argument("--judged-before", default="", metavar="WHEN",
+                        help="with --rejudge-open: ask a judge again about each call it last rated before this UTC time, such as 2026-12-11T14:30:00Z")
+    parser.add_argument("--longer-than", type=int, default=0, metavar="N",
+                        help="with --rejudge-open: only calls whose text is longer than N characters")
     parser.add_argument("--rejudge-open", action="store_true",
                         help="both judges rate every open, undecided call again and name its main work, then exit; "
                              "with --dry-run, count and price it")
@@ -1350,7 +1366,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.fit_scores:
         return fit_scores(dry_run=args.dry_run)
     if args.rejudge_open:
-        return rejudge_open(dry_run=args.dry_run)
+        return rejudge_open(dry_run=args.dry_run, judged_before=args.judged_before, longer_than=args.longer_than)
     if args.workspace_slack or args.workspace_morning:
         return workspace_notices(morning=args.workspace_morning)
     if args.linear_sync:

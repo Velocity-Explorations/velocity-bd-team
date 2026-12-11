@@ -547,6 +547,12 @@ export type TopTenRow = {
   type: string | null;
 } & FitColumns;
 
+/** A call's whole text as its scanner keeps it, "" when it has none, or null when there is no such call (PRO-961). */
+export async function callText(id: string): Promise<string | null> {
+  const [row] = await sql()<{ description: string | null }[]>`SELECT description FROM calls WHERE id = ${id}`;
+  return row ? row.description ?? "" : null;
+}
+
 /** Home's Top 10 rows for these calls, as the ledger has them now; the caller keeps the order. */
 export async function topTenRows(ids: string[]): Promise<TopTenRow[]> {
   if (ids.length === 0) return [];
@@ -554,7 +560,8 @@ export async function topTenRows(ids: string[]): Promise<TopTenRow[]> {
   const summary = summaryColumn(db, await hasColumn(db, "calls", "ai_summary"));
   const fit = fitColumns(db, await hasFitScore(), await hasListing());
   const rows = await db<TopTenRow[]>`
-    SELECT id, portal, title, url, due_date, (${dueDate(db)} - CURRENT_DATE)::int AS days_left, description, ${summary},
+    SELECT id, portal, title, url, due_date, (${dueDate(db)} - CURRENT_DATE)::int AS days_left,
+           left(description, ${DESCRIPTION_READ}::int) AS description, ${summary},
            extra, ai_verdict, ai_reasoning, human_status, human_by, human_at, type, ${fit}
     FROM calls WHERE id IN ${db(ids)}`;
   return [...rows];

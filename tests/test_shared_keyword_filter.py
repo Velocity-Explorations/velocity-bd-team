@@ -49,6 +49,19 @@ def test_a_short_keyword_counts_only_as_a_whole_word(text: str, expected: bool) 
     assert (kf.decide({"id": "c", "title": text, "description": ""}, kw).result == "kept") is expected
 
 
+def test_keywords_are_found_in_the_whole_text_and_the_blocklist_reads_its_opening(keywords_file: Path) -> None:
+    """PRO-961: 7 of the 10 SAM.gov notices rejected on cut text pass on the whole of it. One "spare parts" deep in a
+    software call must not reject it."""
+    kw = kf.load_keywords(keywords_file)
+    filler = "General terms apply. " * 300
+    broad, blocked = kw.broad[0], "spare parts"
+    assert any(p.search(blocked) for p in kw.blocklist)
+    assert kf.decide({"id": "1", "title": "Open offering", "description": f"{filler}{broad}"}, kw).result == "kept"
+    assert kf.decide({"id": "2", "title": "Open offering", "description": f"{broad} {filler} {blocked}"}, kw).result == "kept"
+    assert kf.decide({"id": "3", "title": "Open offering", "description": f"{broad} {blocked} {filler}"}, kw).result == "rejected"
+    assert kf.decide({"id": "4", "title": f"{broad} {blocked}", "description": filler}, kw).result == "rejected"
+
+
 def test_a_longer_keyword_still_matches_inside_words() -> None:
     kw = kf.Keywords(broad=["cyber"], tight=["c2"])
     kept = kf.decide({"id": "c", "title": "cybersecurity", "description": ""}, kw)

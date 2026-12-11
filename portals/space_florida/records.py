@@ -13,10 +13,11 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from portals.shared.text import whole
+
 PORTAL = "Space Florida"
 ID_PREFIX = "spacefl-"
 PAGE_URL = "https://www.spaceflorida.gov/solicitations"
-DESCRIPTION_CHARS = 4000
 EASTERN = ZoneInfo("America/New_York")
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september",
           "october", "november", "december")
@@ -81,7 +82,7 @@ def build_record(listing: dict[str, Any], now: datetime) -> dict[str, Any]:
         "set_aside": "",
         "posted_date": published.isoformat() if published else "",
         "due_date": due.isoformat() if due else "",
-        "description": description[:DESCRIPTION_CHARS],
+        "description": whole(description),
         "url": PAGE_URL,
         "source_type": "scrape",
         "extra": {

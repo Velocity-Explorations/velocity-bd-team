@@ -14,12 +14,12 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from portals.shared.text import whole
 from portals.ssc_front_door.api import BASE
 
 PORTAL = "SSC Front Door"
 ID_PREFIX = "sscfd-"
 SSC = "Space Systems Command"
-DESCRIPTION_CHARS = 1500
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 SAM_RE = re.compile(r"sam\.gov/(?:workspace/contract/)?opp/([0-9a-f]{32})", re.I)
@@ -126,7 +126,7 @@ def build_record(listing: dict[str, Any], now: datetime) -> dict[str, Any]:
         "set_aside": "",
         "posted_date": published.strftime("%Y-%m-%d") if published else "",
         "due_date": local_deadline(ends, _zone(end)),
-        "description": description[:DESCRIPTION_CHARS],
+        "description": whole(description),
         "url": f"{BASE}/s/events/{listing.get('contentUrlName', '')}-{key}",
         "source_type": "scrape",
         "extra": {

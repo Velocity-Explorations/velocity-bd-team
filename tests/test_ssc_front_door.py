@@ -150,7 +150,6 @@ def test_types_and_descriptions_of_the_other_listings() -> None:
     assert built[WEBINAR]["due_date"] == "22 APR 2026 : 14:00 EDT"
     assert built[KRONOS]["extra"]["sscfd_sam_notice_id"] == "8f1cec2c41424a39bc2e6769f13af669"
     assert built[OLD_INDUSTRY_DAYS]["description"].startswith("Space Industry Days provides industry")
-    assert len(built[INDUSTRY_DAYS]["description"]) <= records.DESCRIPTION_CHARS
 
 
 @pytest.mark.parametrize("title, location, description, expected", [

@@ -31,7 +31,8 @@ def item(post_id: int, title: str, status: str, deadline_line: str, body: str, e
         f'<h3>Information</h3>{body}'
         '<h3>Process Details</h3><p>All applicants submit a Pitch application first.</p>'
         '<table><tr><th>File Title</th><th>Resource(s)</th><th>File Type</th></tr>'
-        '<tr><td>Pitch Guide</td><td>Download</td><td>DOCX</td></tr></table></div>'
+        '<tr><td>Pitch Guide</td>'
+        '<td><a href="https://sbir-sttr.connectwerx.org/wp-content/uploads/Pitch%20Guide.docx">Download</a></td><td>DOCX</td></tr></table></div>'
     )
     return {
         "id": post_id, "date": date, "modified": "2026-10-21T12:00:00",
@@ -122,15 +123,21 @@ def test_an_active_solicitation_becomes_a_calls_row() -> None:
         "due_date": "2026-12-03T17:00:00-05:00",
         "description": ("An active DOE SBIR/STTR solicitation on DOE's SBIR/STTR Application Hub. Submission "
                         "deadline: 3 Dec 2026 at 5 PM ET.\n\n"
+                        "FY27 Phase I Release 1\nActive Solicitation\nSubmission Deadline: December 3, 2026 at 5 PM ET\n"
+                        "Questions? Reach out to us at sbir-sttr@example.org\nInformation\n"
                         "DOE intends to make approximately 120 SBIR/STTR Phase I awards across advanced "
                         "manufacturing, critical minerals & AI.\nTopics\n1. AI for Grid Operations\n"
                         "This topic seeks machine learning software for grid control rooms.\n"
-                        "2. Advanced Manufacturing\nThis topic seeks additive manufacturing processes."),
+                        "2. Advanced Manufacturing\nThis topic seeks additive manufacturing processes.\n"
+                        "Process Details\nAll applicants submit a Pitch application first.\n"
+                        "File Title\nResource(s)\nFile Type\nPitch Guide\nDownload\nDOCX"),
         "url": "https://sbir-sttr.connectwerx.org/portfolio-items/1201/",
         "source_type": "api",
         "extra": {"doe_post_id": 1201, "doe_status": "Active", "doe_modified": "2026-10-21T12:00:00",
                   "doe_deadline_text": "Submission Deadline: December 3, 2026 at 5 PM ET",
-                  "doe_no_deadline": False, "doe_closed": False},
+                  "doe_no_deadline": False, "doe_closed": False,
+                  "doe_documents": [{"name": "Pitch Guide.docx",
+                                     "url": "https://sbir-sttr.connectwerx.org/wp-content/uploads/Pitch%20Guide.docx"}]},
     }
 
 
@@ -138,11 +145,12 @@ def test_upcoming_and_closed_solicitations() -> None:
     upcoming, closed = records.build_record(UPCOMING, NOW), records.build_record(CLOSED, NOW)
     assert (upcoming["type"], upcoming["due_date"]) == ("SBIR/STTR Phase II", "")
     assert upcoming["description"].startswith("An upcoming DOE SBIR/STTR solicitation on DOE's SBIR/STTR Application "
-                                              "Hub. No submission deadline yet.\n\nOpen to DOE Phase I awardees")
+                                              "Hub. No submission deadline yet.\n\n")
+    assert "\nInformation\nOpen to DOE Phase I awardees" in upcoming["description"]
     assert upcoming["extra"]["doe_no_deadline"] is True and upcoming["extra"]["doe_closed"] is False
     assert closed["due_date"] == "2026-09-10T14:00:00-04:00" and closed["posted_date"] == "2026-07-08"
     assert closed["extra"]["doe_status"] == "Closed" and closed["extra"]["doe_closed"] is True
-    assert "Process Details" not in closed["description"] and "Pitch Guide" not in closed["description"]
+    assert "All applicants submit a Pitch application first." in closed["description"]   # the whole page (PRO-961)
 
 
 def test_deadlines_as_the_hub_writes_them() -> None:
