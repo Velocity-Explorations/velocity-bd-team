@@ -84,7 +84,7 @@ All calls).
 On Calls and Proposals every filter sits in one row above the table (SV4, PRO-946; `components/FilterBar.tsx`): title
 search on All calls, Portals, Tag, the view's own menus and controls (Verdict, Decision, Filter result, Show top,
 Period), its switch (Open, Closed and All; Top 10's call types; Results' results), a divider, the quick filters, then
-the count and, on Needs review, Unsure and All calls, Table settings. Quick filters are pill buttons with their counts,
+the count and, on Needs review, Unsure and All calls, Add a call (PRO-985: a form for a call no scan reads; docs/RUNBOOK.md, Adding a call no scan reads) and Table settings. Quick filters are pill buttons with their counts,
 toggled on and off, combinable, and kept in the address as repeated `?quick=`. While any filter other than the view's
 defaults is on, a Filtered by line under the row shows each as a chip (`Kind: value`, searches included, its x
 removing it) and Clear all, which returns the view to its defaults. Column header menus hold only sorts, a keyword

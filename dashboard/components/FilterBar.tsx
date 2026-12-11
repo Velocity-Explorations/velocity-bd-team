@@ -40,6 +40,7 @@ export function FilterBar(props: {
   chips?: Chip[];
   clearHref?: string;     // Clear all: the view with its defaults
   summary?: string;
+  add?: ReactNode;        // Add a call, before Table settings (PRO-985)
   settings?: boolean;
 }) {
   const chosen = props.selected.length === 0 ? "All" : props.selected.length === 1 ? props.selected[0] : `${props.selected.length} chosen`;
@@ -130,6 +131,7 @@ export function FilterBar(props: {
           </>
         ) : null}
         <p className="bar-count">{props.summary ?? ""}</p>
+        {props.add ?? null}
         {props.settings === false ? null : (
           <button type="button" className="bar-settings" data-opens="table-settings">
             <Settings2 aria-hidden="true" />

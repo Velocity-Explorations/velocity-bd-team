@@ -1,8 +1,10 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { addedNotice, callIdFor, readAdded, type AddErrors, type Added } from "@/lib/addcall";
 import { COLUMNS, COLUMNS_COOKIE, hiddenFromForm, hideColumn, readHidden, type TablePage } from "@/lib/columns";
 import { signIn, signOut } from "@/auth";
 import { MAX_QUESTION, threadIdOk } from "@/lib/ask";
@@ -21,6 +23,7 @@ import { profileFromForm } from "@/lib/profile";
 import { FORMATS, startedNotice } from "@/lib/proposals";
 import {
   acceptAllChanges,
+  addCall,
   addMaterial,
   approveStep,
   askChanges,
@@ -121,6 +124,29 @@ export async function suggestDraftAction(input: { callId?: unknown }): Promise<S
     return { ok: true, id: await askSuggestion(callId, viewer) };
   } catch (err) {
     return { ok: false, reason: `The request did not reach the ledger: ${err instanceof Error ? err.message.slice(0, 160) : "unknown error"}` };
+  }
+}
+
+export type AddCallResult = { ok: true; href: string } | { ok: false; reason?: string; errors?: AddErrors; there?: { title: string; href: string } };
+
+/**
+ * Add a call nobody scanned (PRO-985): anyone logged in, from the form on the Calls pages. Called from the form's script, so
+ * what was typed stays when something is missing or the call is listed already. It comes back with where the call is.
+ */
+export async function addCallAction(input: Partial<Record<keyof Added, unknown>>): Promise<AddCallResult> {
+  const viewer = await currentViewer();
+  if (!viewer) return { ok: false, reason: "Log in (top right) to add a call." };
+  const read = readAdded(input ?? {});
+  if (!read.ok) return { ok: false, errors: read.errors };
+  const found = (title: string, notice = "") => `/calls?${new URLSearchParams({ q: title.slice(0, 120), state: "all", ...(notice ? { notice } : {}) })}`;
+  try {
+    const id = callIdFor(read.call, (text) => createHash("sha256").update(text).digest("hex"));
+    const added = await addCall(id, read.call, viewer);
+    if (!added.ok) return { ok: false, there: { title: added.there.title, href: found(added.there.title) } };
+    revalidatePath("/", "layout");
+    return { ok: true, href: found(added.title, addedNotice(added.title, added.seenAt)) };
+  } catch (err) {
+    return { ok: false, reason: `The call was not added: ${err instanceof Error ? err.message.slice(0, 160) : "unknown error"}` };
   }
 }
 

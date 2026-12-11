@@ -190,7 +190,14 @@ test("a set-aside still to be determined says what it is, and a type the portal 
   assert.deepEqual(callDetails(row, NOW), [{ text: "NASA ARC" }, { text: "set-aside to be determined" }, { text: "NAICS 541715" }]);
 });
 
+test("a call a person added says who added it (PRO-985)", () => {
+  const extra = JSON.stringify({ manual_added_by: "Dana Lee", manual_added_at: "2026-10-24T15:00:00Z" });
+  assert.deepEqual(callDetails({ portal: "Vulcan SOF", type: "RFI", department: "", naics_code: "", set_aside: "", extra }, NOW),
+    [{ text: "RFI" }, { text: "added by Dana Lee", title: "Added on the dashboard, 24 Oct" }]);
+});
+
 test("an empty due cell says why there is no date", () => {
+  assert.equal(noDeadlineLabel(JSON.stringify({ manual_no_deadline: true })), "none given");
   assert.equal(noDeadlineLabel(JSON.stringify({ nasa_no_deadline: true, nasa_solicitation_expected: "Q3 FY2026" })), "forecast");
   assert.equal(noDeadlineLabel(JSON.stringify({ nstxl_no_deadline: true, nstxl_members_only: true })), "members only");
   assert.equal(noDeadlineLabel(JSON.stringify({ nstxl_no_deadline: true })), "see documents");

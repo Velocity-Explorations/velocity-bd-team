@@ -162,10 +162,22 @@ and Health shows it as paused. Its stored calls stay, and `--portal <slug> --ski
 Vulcan SOF has been paused since 11 Dec 2026 (David, PRO-960): its terms of use, updated on 18 Nov 2026, bar automated
 access, and since then every sign-in stops at a page that asks for them to be accepted, so the scans of 22 Nov, 29 Nov and
 6 Dec read no calls. While it is paused its sign-in refuses to run, from any script. Someone looks at its calls page by
-hand. The dashboard has no form for adding a call, so one worth pursuing goes in the ledger as
-docs/research/explorations/2026-11-10_manual-call-to-pursuit.md says. To start the scan again, once Vulcan has allowed it in writing or given an
-approved feed, and someone has accepted the terms: empty `PAUSED` in `portals/vulcan_sof/auth.py`, take Vulcan SOF out of
-`PAUSED` in `dashboard/lib/runs.ts`, and run `python run.py --portal vulcan_sof --dry-run`.
+hand and adds each one worth judging with Add a call (below). To start the scan again, once Vulcan has allowed it in
+writing or given an approved feed, and someone has accepted the terms: empty `PAUSED` in `portals/vulcan_sof/auth.py`,
+take Vulcan SOF out of `PAUSED` in `dashboard/lib/runs.ts`, and run `python run.py --portal vulcan_sof --dry-run`.
+
+### Adding a call no scan reads
+
+**Add a call**, beside Table settings on All calls, Needs review and Unsure, is for one no scan reads: a Vulcan SOF call while
+its scan is paused, one that came by email, one on a site nobody scans (PRO-985). Anyone logged in gives its title, where
+it was posted and its text; the link, deadline, type and agency are optional. It is listed at once, and Ask Grok's
+assistant (`run.py --assistant`, always on) has Claude and Grok rate it, tags it and scores it, usually within two minutes.
+While the scan PC is off the call waits (`judge_call` in `worker_jobs`).
+
+A link to a Vulcan SOF, SAM.gov or DIU call, or a DSIP topic number in the title, gives the call the id its scan would, so a
+later scan updates it. A call already listed, by its id, its title on the same portal or its link, is not added again: the
+form links to it. The keyword filter always keeps an added call. A job that failed says why in `worker_jobs.result`;
+`python run.py --rejudge-open` asks the judges again.
 
 ### Reading the code through the Gmail API (the way for GKE)
 

@@ -373,6 +373,8 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
 - The call's files (10 Dec 2026, PRO-959, David): every step of a draft reads the files in its 00_solicitation folder on
   Drive, whole, scanned PDFs included: Claude copies a scan into text once and saves the copy beside it. The workspace lists
   each file with how it was read, or why not (docs/RUNBOOK.md, The call's files in drafts).
+- Add a call (11 Dec 2026, PRO-985, David): a form on the Calls pages for a call no scan reads, Vulcan SOF's among them.
+  Claude and Grok rate it within a few minutes, through Ask Grok's assistant, and no keyword change drops it.
 - Whole texts (11 Dec 2026, PRO-961, David): every scanner keeps a call's whole text, the judges read its first 20,000
   characters in place of 1,500, the Writer reads all of it, and the reasons panel opens it. The keyword filter looks for
   its keywords in the whole text and for the blocklist in the opening. A draft fetches DOE SBIR's files too.

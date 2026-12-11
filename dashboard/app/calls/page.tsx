@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { AddCall } from "@/components/AddCall";
 import { CallCell, DescriptionCell, DueCell, VotesCell } from "@/components/CallCells";
 import { DecideCell } from "@/components/DecideCell";
 import { DraftBadge } from "@/components/DraftBadge";
@@ -199,6 +200,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Search
         chips={chips}
         clearHref="/calls"
         summary={showing(pages)}
+        add={<AddCall canAdd={Boolean(viewer)} />}
       />
 
       <section>

@@ -11,6 +11,7 @@ import type { JudgeFilter, Judgment } from "./judges";
 import type { RankingRow } from "./ranking";
 import { BLOCKER_MAX, isStage, nextStage, REVIEW_STAGES, stageBefore, stageLabel } from "./stages";
 import type { TagOption, TagRow } from "./tags";
+import { portalOf, sameLink, type Added } from "./addcall";
 import { isoNow } from "./format";
 import type { RequestChoice } from "./requests";
 import type { DecidedCall, DecisionRow, JudgmentRow } from "./scoreboard";
@@ -1546,6 +1547,48 @@ export async function latestSuggestion(callId: string): Promise<{ row: Suggestio
     db<{ seen_at: string }[]>`SELECT seen_at FROM workers WHERE name = 'assistant'`,
   ]);
   return { row: row ?? null, seenAt: seen[0]?.seen_at ?? null };
+}
+
+export type AddResult = { ok: true; title: string; seenAt: string | null } | { ok: false; there: { id: string; title: string } };
+
+/**
+ * A call a person added (PRO-985), written as a portal's adapter writes one: kept, since the person already said it is worth
+ * judging, under a completed run of its own whose component ends in _manual, so Health's scans leave it out. Then a job for
+ * both judges, which Ask Grok's assistant takes (run.py, judge_added). One that is listed already is found by its id, its
+ * title on the same portal, or its link when only one call has it (DSIP's topic search is the link of many).
+ */
+export async function addCall(id: string, call: Added, by: string): Promise<AddResult> {
+  const db = sql();
+  const portal = portalOf(call.url, call.title)?.portal ?? call.portal;
+  return db.begin(async (tx): Promise<AddResult> => {
+    await tx`SELECT pg_advisory_xact_lock(985)`;   // two people adding the same call at once: the second finds the first's
+    const [there] = await tx<{ id: string; title: string | null }[]>`
+      SELECT id, title FROM calls
+      WHERE id = ${id} OR (LOWER(portal) = LOWER(${portal}) AND LOWER(REGEXP_REPLACE(TRIM(title), '\\s+', ' ', 'g')) = LOWER(${call.title}))
+      ORDER BY (id = ${id}) DESC LIMIT 1`;
+    if (there) return { ok: false, there: { id: there.id, title: there.title ?? there.id } };
+    if (call.url) {
+      const host = sameLink(call.url).split(/[/?]/)[0];
+      const linked = (await tx<{ id: string; title: string | null; url: string }[]>`SELECT id, title, url FROM calls WHERE url ILIKE ${`%${escapeLike(host)}%`}`)
+        .filter((row) => sameLink(row.url) === sameLink(call.url));
+      if (linked.length === 1) return { ok: false, there: { id: linked[0].id, title: linked[0].title ?? linked[0].id } };
+    }
+    const now = isoNow();
+    const extra = JSON.stringify({ manual_added_by: by, manual_added_at: now, manual_no_deadline: !call.due });
+    const [run] = await tx<{ id: number }[]>`
+      INSERT INTO runs (component, portal, started_at, finished_at, status, stage_counts, dry_run)
+      VALUES ('dashboard_manual', ${portal}, ${now}, ${now}, 'completed', ${JSON.stringify({ added: 1 })}, 0) RETURNING id`;
+    await tx`
+      INSERT INTO calls (id, portal, title, type, department, naics_code, set_aside, posted_date, due_date, description, url, source_type, extra,
+                         first_seen_at, last_seen_at, first_run_id, last_run_id, filter_result, updated_at)
+      VALUES (${id}, ${portal}, ${call.title}, ${call.type}, ${call.agency}, '', '', '', ${call.due}, ${call.text}, ${call.url}, 'manual', ${extra},
+              ${now}, ${now}, ${run.id}, ${run.id}, 'kept', ${now})`;
+    await tx`
+      INSERT INTO worker_jobs (kind, pursuit_id, payload, state, requested_by, requested_at, updated_at)
+      VALUES ('judge_call', NULL, ${JSON.stringify({ call_id: id })}, 'queued', ${by}, ${now}, ${now})`;
+    const [seen] = await tx<{ seen_at: string }[]>`SELECT seen_at FROM workers WHERE name = 'assistant'`;
+    return { ok: true, title: call.title, seenAt: seen?.seen_at ?? null };
+  }) as Promise<AddResult>;
 }
 
 /** Whether a call is in the ledger. */

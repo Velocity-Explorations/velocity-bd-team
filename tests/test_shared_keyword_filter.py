@@ -62,6 +62,14 @@ def test_keywords_are_found_in_the_whole_text_and_the_blocklist_reads_its_openin
     assert kf.decide({"id": "4", "title": f"{broad} {blocked}", "description": filler}, kw).result == "rejected"
 
 
+def test_a_call_a_person_added_is_kept_whatever_its_words(keywords_file: Path) -> None:
+    """PRO-985: someone already said it is worth judging, so no keyword change drops it later."""
+    kw = kf.load_keywords(keywords_file)
+    for title in ("Lawn care", "Software spare parts"):
+        row = {"id": "1", "title": title, "description": "", "source_type": "manual"}
+        assert kf.decide(row, kw).result == "kept" and kf.decide({**row, "source_type": "scrape"}, kw).result == "rejected"
+
+
 def test_a_longer_keyword_still_matches_inside_words() -> None:
     kw = kf.Keywords(broad=["cyber"], tight=["c2"])
     kept = kf.decide({"id": "c", "title": "cybersecurity", "description": ""}, kw)
