@@ -1,6 +1,12 @@
 // Scans and Scan problems (PRO-573): which runs are problems, each run's headline, and the Started
 // column's sort. No imports, so `node --test` can load it directly.
 
+/** The portals nothing scans, and since when and why: each one's "paused" in its adapter (portals/<slug>/portal.py), which this
+ *  repeats because the dashboard does not read the adapters. tests/test_pipeline.py holds the two together. */
+export const PAUSED: Record<string, string> = {
+  "Vulcan SOF": "since 11 Dec 2026, because its terms of use bar automated access",
+};
+
 type RunTimes = { status: string; started_at: string; finished_at: string | null };
 
 /** How long a run may stay "running" before it counts as having died. */
@@ -62,6 +68,7 @@ export function portalScan(run: PortalRun, now: Date): {
   const num = (key: string): number | null => (typeof counts[key] === "number" ? (counts[key] as number) : null);
   const base = { fetched: num("fetched"), filtered: num("filtered"), reviewed: num("reviewed"), added: num("new") };
   const days = Math.floor((now.getTime() - new Date(run.started_at).getTime()) / (24 * 3600 * 1000));
+  if (PAUSED[run.portal]) return { ...base, flag: `paused ${PAUSED[run.portal]}`, tone: "grey" };
   if (run.status === "error") return { ...base, flag: "failed", tone: "bad" };
   if (run.status === "skipped_timeout") return { ...base, flag: "timed out", tone: "bad" };
   if (isStale(run, now)) return { ...base, flag: "no finish recorded", tone: "bad" };
@@ -75,10 +82,11 @@ const DAY_MS = 24 * 3600 * 1000;
 
 /** Health's Portals scanned (sitewide v2, AV3, C2): of each portal's newest scan, how many completed within the scan gap. C2
  *  said the last 24 hours, but the scan runs weekly (Sunday 22:00), so that read 0 six days a week; the gap is the 8 days
- *  after which a portal shows "no scan for N days" (9 Dec 2026). */
-export function portalsScanned(latest: RunTimes[], now: Date): { clean: number; total: number } {
-  const clean = latest.filter((run) => run.status === "completed" && now.getTime() - new Date(run.started_at).getTime() <= SCAN_GAP_DAYS * DAY_MS).length;
-  return { clean, total: latest.length };
+ *  after which a portal shows "no scan for N days" (9 Dec 2026). A paused portal is not one to scan. */
+export function portalsScanned(latest: (RunTimes & { portal?: string | null })[], now: Date): { clean: number; total: number } {
+  const scanned = latest.filter((run) => !PAUSED[run.portal ?? ""]);
+  const clean = scanned.filter((run) => run.status === "completed" && now.getTime() - new Date(run.started_at).getTime() <= SCAN_GAP_DAYS * DAY_MS).length;
+  return { clean, total: scanned.length };
 }
 
 /** The run history's switch on Health (AV3): every run, or only the problems. */

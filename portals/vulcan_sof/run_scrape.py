@@ -16,7 +16,7 @@ from config import ConfigError, require
 from ledger.queries import calls_in_run, finish_run, start_run
 from portals.shared.browser import close_all, launch
 from portals.shared.session import save_cookies
-from portals.vulcan_sof.auth import COOKIE_FILE, login
+from portals.vulcan_sof.auth import COOKIE_FILE, PAUSED, login
 from portals.vulcan_sof.scrape import DEFAULT_TYPE, PORTAL, scrape_all
 
 log = logging.getLogger("vulcan_sof.run")
@@ -45,6 +45,9 @@ def fill_rates(rows: list[dict]) -> dict[str, float]:
 
 
 def main() -> int:
+    if PAUSED:
+        print(f"Vulcan SOF is paused {PAUSED}.")
+        return 2
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
         username = require("VULCAN_SOF_USERNAME")

@@ -109,7 +109,7 @@ class CallFiles:
     files: list[CallFile] = field(default_factory=list)
     folder: str = ""       # the link to 00_solicitation
     note: str = ""         # why they stand as last read
-    to_fetch: list[dict[str, str]] = field(default_factory=list)   # what the worker could not fetch: name, url, why (PRO-958)
+    to_fetch: list[dict[str, Any]] = field(default_factory=list)   # the owner's to fetch: name, url, why, named (PRO-958, PRO-960)
 
     def _sent(self) -> list[CallFile]:
         return sorted((f for f in self.files if f.sent), key=_shortest_first)

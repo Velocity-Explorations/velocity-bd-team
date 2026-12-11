@@ -16,7 +16,7 @@ LLM review of any new kept rows, then the digest on stdout.
 
 | Flag | Effect |
 |---|---|
-| `--portal vulcan_sof` | One portal only. Default: every package under portals/ with a PORTAL dict. |
+| `--portal vulcan_sof` | One portal only. Default: every package under portals/ with a PORTAL dict, except the paused ones (Pausing a portal, below). |
 | `--dry-run` | Everything runs, including the browser and the LLM, but every ledger write goes through one transaction that is rolled back at the end. The digest still prints. Use it to test without touching history. |
 | `--skip-fetch` | No browser. Filters rows still `pending` and reviews kept rows without a verdict. Cheap way to re-run the back half. |
 | `--no-review` | No LLM. Kept, unreviewed rows get verdict `maybe` with reasoning "LLM review disabled". |
@@ -152,6 +152,20 @@ its own in `data/<slug>/cookies.json`.
   be on), put it after VELOCITY_GMAIL_APP_PASSWORD= in `.env`, check it with the command above, then run
   `python run.py --portal vulcan_sof`. Changing that account's Google password revokes its app passwords.
 - Vulcan may skip the code entirely when it has seen this machine recently. That is normal.
+
+### Pausing a portal
+
+A portal whose adapter gives `"paused": "why"` in its PORTAL dict (`portals/registry.py`) is not fetched from: the weekly
+scan leaves it out and names it in its summary, `--portal <slug>` and a scan asked for on Requests answer with the reason,
+and Health shows it as paused. Its stored calls stay, and `--portal <slug> --skip-fetch` still filters and judges them.
+
+Vulcan SOF has been paused since 11 Dec 2026 (David, PRO-960): its terms of use, updated on 18 Nov 2026, bar automated
+access, and since then every sign-in stops at a page that asks for them to be accepted, so the scans of 22 Nov, 29 Nov and
+6 Dec read no calls. While it is paused its sign-in refuses to run, from any script. Someone looks at its calls page by
+hand. The dashboard has no form for adding a call, so one worth pursuing goes in the ledger as
+docs/research/explorations/2026-11-10_manual-call-to-pursuit.md says. To start the scan again, once Vulcan has allowed it in writing or given an
+approved feed, and someone has accepted the terms: empty `PAUSED` in `portals/vulcan_sof/auth.py`, take Vulcan SOF out of
+`PAUSED` in `dashboard/lib/runs.ts`, and run `python run.py --portal vulcan_sof --dry-run`.
 
 ### Reading the code through the Gmail API (the way for GKE)
 
@@ -487,12 +501,17 @@ As each step starts, the worker fetches the attachments the call's portal gives 
 (`drafting/solicitation.py`, PRO-959). To add one, put it in the folder: the next step reads it. To give every later step
 its words, put it there before Requirements and checklist, or send the draft back to that step.
 
-- **What it fetches:** SAM.gov's attachments and Space Florida's documents, each once, by one plain GET with no key, under
-  the name the portal gives. An attachment posted later comes at the next step after the scan sees it. It never replaces a
+- **What it fetches:** SAM.gov's attachments, Space Florida's documents and the files an NSTXL post links on nstxl.org, each
+  once, by one plain GET with no key, under the name the portal gives. An attachment posted later comes at the next step after the scan sees it. It never replaces a
   file a person put there, and one a person deletes stays deleted. What does not come (a login, a withdrawn file, over
   100 MB) is listed on the page as yours to fetch, with its link, and tried again at the next step.
-- **What it does not:** Vulcan SOF's documents sit behind its login, so only their names are known. DSIP's files are yours:
-  its robots.txt keeps robots out (PRO-536). Other portals give the scan no file links.
+- **What it does not:** the files no robot may have are listed as yours to fetch, each with where it is and a link to open
+  (`drafting/owner_files.py`, PRO-960). For a DSIP topic: the topic, its component's instructions and its questions and
+  answers; an AFWERX or SpaceWERX cycle has the same three, since its topics are on DSIP, whose robots.txt keeps robots
+  out (PRO-536). For Vulcan SOF: each document the scan saw, by name. For NSTXL: the post's Key Documents, which it gives
+  through a request form or to members. One leaves the list once a file whose name has its words is in the folder: a DSIP
+  topic's own file name does, a document kept under the name on the list does, and questions and answers need Q&A in the
+  name. The page sees a file put there within two minutes. Other portals give the scan no file links.
 
 - **What it reads:** PDFs, Word files with their tables, Google Docs and Slides, PowerPoint, text, Markdown, CSV and
   saved web pages, also one folder down. The page says why any other was not read: a spreadsheet or a picture (save it

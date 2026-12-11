@@ -806,8 +806,8 @@ export function expectedDefault(input: {
   return { date, note: "About 90 days after the deadline. Change it if the solicitation says otherwise." };
 }
 
-/** A call's attachments as its scan kept them (PRO-957): SAM.gov's links (unnamed, so numbered), Vulcan SOF's document names
- *  and Space Florida's names with their links. The Discovery screen lists them for the owner to put in the draft's folder. */
+/** A call's attachments as its scan kept them (PRO-957): SAM.gov's links (unnamed, so numbered), Vulcan SOF's document names,
+ *  and Space Florida's and NSTXL's names with their links. The Discovery screen lists them for the owner to put in the draft's folder. */
 export function knownAttachments(extra: unknown): { name: string; url: string | null }[] {
   let data: unknown = extra;
   if (typeof extra === "string") {
@@ -827,8 +827,8 @@ export function knownAttachments(extra: unknown): { name: string; url: string | 
   if (Array.isArray(record.vulcan_documents)) {
     for (const name of record.vulcan_documents) if (typeof name === "string" && name.trim()) found.push({ name: name.trim(), url: null });
   }
-  if (Array.isArray(record.spacefl_document_links)) {
-    for (const item of record.spacefl_document_links) {
+  for (const links of [record.spacefl_document_links, record.nstxl_documents]) {
+    for (const item of Array.isArray(links) ? links : []) {
       if (item && typeof item === "object" && typeof (item as { name?: unknown }).name === "string") {
         const { name, url } = item as { name: string; url?: unknown };
         found.push({ name: name.trim(), url: typeof url === "string" && url.trim() ? url.trim() : null });

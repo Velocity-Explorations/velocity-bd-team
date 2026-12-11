@@ -365,7 +365,7 @@ def _health_of(p: Portal, moment: datetime) -> dict[str, Any]:
     runs = recent_runs(component=p.slug, limit=20)
     if not runs:
         return {"slug": p.slug, "name": p.name, "latest": None, "consecutive_failures": 0,
-                "badly_read": None, "text": f"{p.name} has never run."}
+                "badly_read": None, "text": f"{p.pause_line()}." if p.paused else f"{p.name} has never run."}
     latest = runs[0]
     failures = 0
     for run in runs:
@@ -373,6 +373,10 @@ def _health_of(p: Portal, moment: datetime) -> dict[str, Any]:
             break
         failures += 1
     completed = next((r for r in runs if r["status"] == "completed"), None)
+    if p.paused:   # a last failure or a scan overdue is nothing to act on while it is
+        last = f" The last scan completed at {_when(completed.get('finished_at') or completed['started_at'])}." if completed else ""
+        return {"slug": p.slug, "name": p.name, "latest": {k: latest[k] for k in ("id", "status", "started_at", "finished_at", "error")},
+                "consecutive_failures": 0, "badly_read": None, "text": f"{p.pause_line()}.{last}"}
     parts: list[str] = []
     if latest["status"] in ("error", "skipped_timeout"):
         what = "timed out" if latest["status"] == "skipped_timeout" else "failed"

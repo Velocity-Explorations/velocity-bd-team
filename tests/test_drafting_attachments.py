@@ -21,6 +21,7 @@ attachments_fetch = attachments.fetch
 
 SAM_A, SAM_B = "https://sam.example.invalid/files/a/download", "https://sam.example.invalid/files/b/download"
 RFP = "https://cdn.example.invalid/docs/RFP-SF-02%20final.pdf"
+NSTXL_A, NSTXL_B = "https://nstxl.example.invalid/uploads/RFS-Rev-1.pdf", "https://nstxl.example.invalid/uploads/Questions.xlsx"
 
 
 class Reply(io.BytesIO):
@@ -95,13 +96,39 @@ def test_an_attachment_posted_later_is_fetched_at_the_next_step(draft: Draft) ->
     assert draft.fetch(call(samgov_attachments=[SAM_A, SAM_B]), web).new == ["Amendment 1.pdf"] and web.asked == [SAM_A, SAM_B]
 
 
-def test_space_floridas_documents_have_their_names_and_vulcans_wait_for_the_owner(draft: Draft) -> None:
+def test_space_floridas_documents_have_their_names_and_one_without_a_link_waits_for_the_owner(draft: Draft) -> None:
     web = Web(pages={RFP: lambda: Reply(b"%PDF")})
-    got = draft.fetch(call(spacefl_document_links=[{"name": "RFP-SF-02", "url": RFP}, {"name": "Addendum 1"}], vulcan_documents=["Pricing template"]), web)
+    got = draft.fetch(call(spacefl_document_links=[{"name": "RFP-SF-02", "url": RFP}, {"name": "Addendum 1"}]), web)
     assert got.new == ["RFP-SF-02.pdf"]   # the reply gives no name, so the page's goes with the link's extension
-    assert got.left == [{"name": "Addendum 1", "url": "", "why": "behind Space Florida's login"},
-                        {"name": "Pricing template", "url": "", "why": "behind Vulcan SOF's login"}]
+    assert got.left == [{"name": "Addendum 1", "url": "", "why": "behind Space Florida's login", "named": ["addendum 1"]}]
     assert set(attachments.origins(draft.work).values()) == {"Space Florida"}
+
+
+def test_an_nstxl_posts_own_files_are_fetched_and_its_key_documents_wait_for_the_owner(draft: Draft) -> None:
+    """PRO-960. One the site no longer gives is the owner's too, ahead of what no robot may have."""
+    files = [{"name": "RFS Rev 1.pdf", "url": NSTXL_A}, {"name": "Questions.xlsx", "url": NSTXL_B}]
+    web = Web(pages={NSTXL_A: lambda: Reply(b"%PDF rfs"), NSTXL_B: 404})
+    got = draft.fetch({**call(nstxl_documents=files), "portal": "NSTXL", "url": "https://nstxl.example.invalid/opportunity/a/"}, web)
+    assert got.new == ["RFS Rev 1.pdf"] and draft.held() == {"RFS Rev 1.pdf": b"%PDF rfs"}
+    assert [(f["name"], f["why"]) for f in got.left] == [
+        ("Questions.xlsx", "NSTXL no longer has it"),
+        ("Key Documents", "on the post's page; NSTXL gives them through its request form or to members")]
+    assert set(attachments.origins(draft.work).values()) == {"NSTXL"}
+
+
+@pytest.mark.parametrize("row", [
+    {"portal": "Vulcan SOF", "url": "https://vulcan.example.invalid/call/1", "extra": json.dumps({"vulcan_documents": ["Pricing template"]})},
+    {"portal": "DSIP", "url": "https://sbir.example.invalid/1", "extra": json.dumps({"dsip_topic": "DON27BZ02-NV099"})},
+])
+def test_a_portal_no_robot_may_visit_is_never_asked_and_the_owner_gets_the_folder_and_the_list(row: dict[str, Any], draft: Draft) -> None:
+    web = Web()   # any address asked for raises
+    assert not attachments.waiting(row, draft.work)
+    got = draft.fetch(row, web)
+    assert web.asked == [] and got.new == [] and got.left and all(f["url"].startswith("https://") and f["why"] for f in got.left)
+    assert draft.drive.find(draft.folder, "00_solicitation", folder=True) is not None   # somewhere to put them
+    before = len(draft.drive.children(draft.folder))
+    draft.fetch(row, web)
+    assert len(draft.drive.children(draft.folder)) == before   # made once
 
 
 @pytest.mark.parametrize(("page", "why"), [
@@ -192,6 +219,28 @@ def test_a_sam_gov_draft_starts_with_its_attachments_in_the_folder_and_read(ledg
     assert found["to_fetch"] == [{"name": "Attachment 2", "url": SAM_B, "why": "SAM.gov does not give it without a login"}]
     assert [e["text"] for e in lq.pursuit_events(pursuit_id) if e["kind"] == "drive"][1:] == [
         "Fetched one of the call's files into 00_solicitation: SOW.txt"]   # after the folder's own line
+
+
+def test_a_dsip_draft_lists_what_its_owner_fetches_until_each_is_in_the_folder(ledger_db: str, local: Path, fake: FakeDrive) -> None:
+    """PRO-960: each file with where it is, in the step's content for the page and in the prompt, so Discovery does not ask
+    for it again. DSIP itself is never opened."""
+    from ledger.db import q, tx
+
+    pursuit_id, model = _pursuit(), Reading()
+    extra = {"dsip_topic": "DON27BZ02-NV099", "dsip_program": "SBIR", "dsip_solicitation": "27.BZ", "dsip_release": 2, "dsip_component": "DON"}
+    with tx() as conn:
+        q(conn, "UPDATE calls SET portal = 'DSIP', extra = ? WHERE id = ?", (json.dumps(extra), lq.get_pursuit(pursuit_id)["call_id"]))
+    assert worker.work_once(generate=model) is True
+    found = json.loads(lq.latest_steps(pursuit_id)["discovery"]["content"])["call_files"]
+    assert [f["name"] for f in found["to_fetch"]] == [
+        "The topic DON27BZ02-NV099", "Department of the Navy (DON) instructions for SBIR 27.BZ, Release 2", "The topic's questions and answers"]
+    assert found["folder"] and "Still for the owner to fetch: The topic DON27BZ02-NV099 (search DSIP's topics" in model.calls[0]["prompt"]
+    inside = fake.find(lq.get_pursuit(pursuit_id)["drive_folder_id"], "00_solicitation", folder=True)
+    fake.add("topic_DON27BZ02-NV099_Edge.txt", "text/plain", inside["id"])["content"] = b"The topic's words"
+    lq.approve_step(lq.latest_steps(pursuit_id)["discovery"]["id"], "Dana Lee")
+    assert worker.work_once(generate=model) is True
+    found = json.loads(lq.latest_steps(pursuit_id)["summary"]["content"])["call_files"]
+    assert [f["name"] for f in found["to_fetch"]] == ["Department of the Navy (DON) instructions for SBIR 27.BZ, Release 2", "The topic's questions and answers"]
 
 
 def test_a_draft_whose_folder_cannot_be_made_runs_without_files(ledger_db: str, local: Path, fake: FakeDrive) -> None:

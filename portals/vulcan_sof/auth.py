@@ -21,6 +21,16 @@ from portals.shared.session import cookie_path, load_cookies, save_cookies
 
 log = logging.getLogger("vulcan_sof.auth")
 
+# Vulcan SOF's terms of use, updated on 18 Nov 2026, bar automated access (section 1.4). David paused the scan on 11 Dec
+# 2026 (PRO-960). Emptying this starts it again: only once Vulcan has allowed it in writing or given an approved feed
+# (docs/RUNBOOK.md, Pausing a portal).
+PAUSED = "since 11 Dec 2026, because its terms of use bar automated access"
+
+
+class Paused(RuntimeError):
+    """Nothing signs in to Vulcan SOF while PAUSED says why."""
+
+
 SLUG = "vulcan_sof"
 COOKIE_FILE = cookie_path(SLUG)   # data/vulcan_sof/cookies.json
 # How Vulcan SOF's emailed sign-in code arrives; the shared helper does the rest.
@@ -158,8 +168,10 @@ def _settle(page: Page, after_ms: int) -> None:
 
 
 def login(page: Page, context: BrowserContext | None, username: str, password: str) -> bool:
-    """Cookie-first login. Returns True when the calls listing is reachable. Raises only MailboxRefused, when the code
-    mailbox refuses its own sign-in, so the run's error says what to fix instead of "login returned False"."""
+    """Cookie-first login. Returns True when the calls listing is reachable. Raises MailboxRefused, when the code
+    mailbox refuses its own sign-in, so the run's error says what to fix instead of "login returned False", and Paused."""
+    if PAUSED:
+        raise Paused(f"Vulcan SOF is paused {PAUSED}")
     try:
         if context is not None and _restore_session(page, context):
             return True

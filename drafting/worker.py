@@ -48,7 +48,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from drafting import (attachments, costs, dates, inputs, llm, people, qualify, review_report, scan, slop_gate, slop_rewrite, solicitation,
+from drafting import (attachments, costs, dates, inputs, llm, owner_files, people, qualify, review_report, scan, slop_gate, slop_rewrite, solicitation,
                       word, word_edits, write)
 from drafting import drive as gdrive
 from drafting.pipeline import PHASE_TIMEOUT_S
@@ -361,7 +361,7 @@ def _call_files(pursuit: Mapping[str, Any], call: dict[str, Any], transcribe: so
         count = f"{len(got.new)} of the call's files" if len(got.new) > 1 else "one of the call's files"
         lq.add_event(pursuit["id"], lq.WORKER, "drive", f"Fetched {count} into 00_solicitation: {'; '.join(got.new)}"[:OPEN_CHARS])
     files = solicitation.read(found, folder, work, transcribe, attachments.origins(work))
-    files.to_fetch = got.left
+    files.to_fetch = owner_files.still(got.left, [f.name for f in files.files])
     return files
 
 

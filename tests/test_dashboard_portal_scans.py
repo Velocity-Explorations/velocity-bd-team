@@ -109,6 +109,7 @@ def seed() -> None:
     diu = _run("DIU", "diu", "error", None, 1)
     _run("DIU", "diu", "completed", {"fetched": 9, "filtered": 1, "reviewed": 1, "new": 1}, 0.5, dry=True)   # a dry run: left out
     _run("NSTXL", "nstxl", "completed", {"fetched": 16, "filtered": 0, "reviewed": 0, "new": 0}, 10)
+    _run("Vulcan SOF", "vulcan_sof", "completed", {"fetched": 0, "filtered": 0, "reviewed": 0, "new": 0}, 12)   # paused (PRO-960)
     _run("dsip", "dsip_manual", "completed", {"added": 3}, 0.2)   # calls added by hand: left out
     _run("SpaceWERX", "spacewerx", "completed", {"fetched": 7, "filtered": 3, "reviewed": 3, "new": 1}, 0.3)   # clean, in the last day
     for call_id, portal, run_id in (("scan-sam-1", "SAM.gov", sam), ("scan-sam-2", "SAM.gov", sam), ("scan-diu-1", "DIU", diu)):
@@ -178,7 +179,7 @@ def moved(path: str) -> tuple[int, str]:
 
 
 HEALTH = f"{WEB}/health"
-RUNS = 8        # every run seeded, dry runs and calls added by hand included
+RUNS = 9        # every run seeded, dry runs and calls added by hand included
 PROBLEMS = 2    # SAM.gov's older failure and DIU's
 
 
@@ -187,8 +188,8 @@ def test_health_shows_each_portals_newest_scan_with_what_to_look_at(page: Any) -
 
     page.goto(HEALTH, wait_until="load", timeout=120_000)
     rows = page.locator("section.portal-scans tbody tr")
-    expect(rows).to_have_count(5)   # SAM.gov, APFIT, DIU, NSTXL, SpaceWERX: no dry run, no calls added by hand
-    assert [r.get_attribute("data-portal") for r in rows.all()] == ["APFIT", "DIU", "NSTXL", "SAM.gov", "SpaceWERX"]
+    expect(rows).to_have_count(6)   # SAM.gov, APFIT, DIU, NSTXL, SpaceWERX, Vulcan SOF: no dry run, no calls added by hand
+    assert [r.get_attribute("data-portal") for r in rows.all()] == ["APFIT", "DIU", "NSTXL", "SAM.gov", "SpaceWERX", "Vulcan SOF"]
     sam = row(page, "SAM.gov")
     assert [t.strip() for t in sam.locator("td.num").all_inner_texts()] == ["290", "90", "75", "15", "2"]   # and 2 in the Top 10
     expect(sam.locator("td.look-at")).to_have_text("nothing")   # the newest is fine; the older failure is not it
@@ -196,6 +197,7 @@ def test_health_shows_each_portals_newest_scan_with_what_to_look_at(page: Any) -
     expect(row(page, "DIU").locator("td.look-at")).to_have_text("failed")
     expect(row(page, "DIU").locator("td.num").last).to_have_text("1")
     expect(row(page, "NSTXL").locator("td.look-at")).to_have_text("no scan for 10 days")
+    expect(row(page, "Vulcan SOF").locator("td.look-at")).to_have_text("paused since 11 Dec 2026, because its terms of use bar automated access")
     for when in rows.locator("td.when").all():   # one line, "Dec 8, 06:06", with how long ago on hover
         assert re.fullmatch(r"[A-Z][a-z]{2} \d{1,2}, \d{2}:\d{2}", when.inner_text().strip()), when.inner_text()
         assert "ago" in (when.get_attribute("title") or "")

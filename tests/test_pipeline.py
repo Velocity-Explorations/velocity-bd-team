@@ -1,6 +1,7 @@
 """run.py end to end on SQLite with a fake, browser-free portal."""
 from __future__ import annotations
 
+import dataclasses
 import subprocess
 import threading
 import time
@@ -160,6 +161,34 @@ def test_registry_discovers_vulcan_sof() -> None:
     assert vulcan.name == "Vulcan SOF" and vulcan.fetch_timeout == 300 and vulcan.needs_browser
     assert vulcan.keywords and vulcan.keywords.name == "keywords.yaml" and vulcan.keywords.exists()
     assert vulcan.notes and vulcan.notes.exists() and "Scout Card" in vulcan.how_to_submit
+
+
+def test_vulcan_sof_is_paused_while_its_terms_bar_automated_access() -> None:
+    """David, 11 Dec 2026 (PRO-960). Every other portal is scanned."""
+    paused = {p.slug: p.paused for p in registry.discover() if p.paused}
+    assert list(paused) == ["vulcan_sof"] and "terms of use bar automated access" in paused["vulcan_sof"]
+    health = (Path(__file__).resolve().parent.parent / "dashboard" / "lib" / "runs.ts").read_text(encoding="utf-8")
+    assert f'"Vulcan SOF": "{paused["vulcan_sof"]}",' in health   # Health says the same
+
+
+def test_a_paused_portal_is_left_out_of_the_scan_and_the_rest_run(isolated, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    shut = dataclasses.replace(fake_portal("boom"), slug="shut", name="Shut", paused="its terms bar automated access")
+    monkeypatch.setattr(registry, "discover", lambda: [shut, fake_portal()])
+    assert pipeline.main(["--no-review"]) == 0
+    out = capsys.readouterr().out
+    assert "Shut: paused, not scanned (its terms bar automated access)" in out and "DIGEST: Fake" in out
+    assert [r["portal"] for r in lq.recent_runs()] == ["Fake"] and isolated == []   # no run, no alert
+
+
+def test_a_paused_portal_is_not_scanned_when_asked_for_by_name(isolated, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    shut = dataclasses.replace(fake_portal("boom"), paused="its terms bar automated access")
+    monkeypatch.setattr(registry, "discover", lambda: [shut])
+    assert pipeline.main(["--portal", "fake", "--no-review"]) == 2
+    assert "Fake: paused, not scanned (its terms bar automated access)" in capsys.readouterr().out
+    assert lq.recent_runs() == []
+    # Its stored calls can still be filtered and judged again: that asks nothing of the portal.
+    assert pipeline.main(["--portal", "fake", "--no-review", "--skip-fetch"]) == 0
+    assert lq.recent_runs()[0]["status"] == "completed"
 
 
 def test_feedback_only_runs_collect_and_exits(isolated, monkeypatch: pytest.MonkeyPatch, capsys) -> None:

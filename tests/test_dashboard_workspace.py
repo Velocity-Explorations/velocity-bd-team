@@ -142,7 +142,8 @@ def _call_file(name: str, **values: Any) -> dict[str, Any]:
 
 CALL_FILES = {"folder": "https://example.invalid/drive/00_solicitation", "note": "", "characters": 1_800, "to_fetch": [
     {"name": "Attachment 4", "url": "https://example.invalid/files/d/download", "why": "SAM.gov does not give it without a login"},
-    {"name": "Pricing template", "url": "", "why": "behind Vulcan SOF's login"}], "files": [
+    {"name": "The topic DON27BZ02-NV099", "url": "https://example.invalid/topics", "why": "search DSIP's topics for DON27BZ02-NV099",
+     "named": ["topic don27bz02 nv099"]}], "files": [
     _call_file("BAA preface.pdf", how="PDF, 50 pages", size=805_447, origin="SAM.gov"),
     _call_file("Pricing.xlsx", why="a spreadsheet. Save it as a PDF in the folder and the next step reads it", characters=0, sent=0),
     _call_file("Topic details.pdf", how="scanned PDF, read from its transcript", size=539_413, transcript="https://example.invalid/drive/transcript")]}
@@ -1049,7 +1050,7 @@ def test_a_queued_step_shows_its_place_and_a_running_one_its_phase_in_place(page
     with ledger():   # PRO-959: the files show as soon as the step has read them, not when it ends
         assert lq.step_spent(site["live-run-step"], 0.21, [{"label": "reading the call's files", "seconds": 4.0, "cost": 0.0, "call_files": CALL_FILES},
                                                            {"label": "discovery", "seconds": 40.0, "cost": 0.21}])
-    expect(page.locator(".ws-call-files .ws-progress-head")).to_contain_text("2 of 5 read", timeout=30_000)
+    expect(page.locator(".ws-call-files .ws-progress-head")).to_contain_text("2 of 3 read", timeout=30_000)
     assert word_of(step_list_row(page, "Discovery")) == "working"
     with ledger():
         assert lq.finish_step(site["live-run-step"], summary="- Found the notice", cost_usd=0.21)
@@ -1233,17 +1234,18 @@ def test_the_calls_files_are_listed_with_how_the_writer_read_each(page: Any, sit
     """PRO-959 (David, 9 Dec 2026): "all attachments are downloaded and reviewed"."""
     open_workspace(page, "ws-files")
     block = page.locator(".ws-call-files")
-    assert block.locator(".ws-progress-head").inner_text().split("\n")[-1].strip() == "2 of 5 read"
+    assert block.locator(".ws-progress-head").inner_text().split("\n")[-1].strip() == "2 of 3 read, 2 to fetch"
     rows = block.locator("li")
-    assert rows.locator(".ws-call-file").all_inner_texts() == ["BAA preface.pdf", "Pricing.xlsx", "Topic details.pdf", "Attachment 4", "Pricing template"]
+    assert rows.locator(".ws-call-file").all_inner_texts() == ["BAA preface.pdf", "Pricing.xlsx", "Topic details.pdf", "Attachment 4", "The topic DON27BZ02-NV099"]
     assert rows.first.locator(".ws-call-file").get_attribute("href") == "https://example.invalid/drive/BAA-preface.pdf"
     said = rows.locator(".ws-call-file-meta").all_inner_texts()
     assert said[0] == "PDF, 50 pages, 805 KB, from SAM.gov."   # PRO-958: where the worker fetched it
     assert said[1] == "Not read: a spreadsheet. Save it as a PDF in the folder and the next step reads it."
     assert said[2] == "Scanned PDF, read from its transcript, 539 KB. Check the transcript"
     assert rows.nth(2).locator(".ws-call-file-meta a").get_attribute("href") == "https://example.invalid/drive/transcript"
-    assert said[3:] == ["Yours to fetch: SAM.gov does not give it without a login.", "Yours to fetch: behind Vulcan SOF's login."]
-    assert rows.nth(3).locator("a").get_attribute("href") == "https://example.invalid/files/d/download" and rows.nth(4).locator("a").count() == 0
+    assert said[3:] == ["Yours to fetch: SAM.gov does not give it without a login.", "Yours to fetch: search DSIP's topics for DON27BZ02-NV099."]
+    assert [rows.nth(n).locator("a").get_attribute("href") for n in (3, 4)] == ["https://example.invalid/files/d/download", "https://example.invalid/topics"]
+    assert "One that is yours to fetch leaves this list once a file with its name is there." in block.inner_text()   # PRO-960
     assert "Requirements and checklist was written without these files. To bring them in, send the draft back to that step." in block.inner_text()
     folder = block.locator(".hint a")
     assert (folder.inner_text(), folder.get_attribute("href")) == ("00_solicitation on Drive", "https://example.invalid/drive/00_solicitation")

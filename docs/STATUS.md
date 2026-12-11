@@ -373,6 +373,11 @@ Kept by the Coordinator. Read before starting work; update in your PR if your ch
 - The call's files (10 Dec 2026, PRO-959, David): every step of a draft reads the files in its 00_solicitation folder on
   Drive, whole, scanned PDFs included: Claude copies a scan into text once and saves the copy beside it. The workspace lists
   each file with how it was read, or why not (docs/RUNBOOK.md, The call's files in drafts).
+- More portals' files (11 Dec 2026, PRO-960, David): a draft fetches the files an NSTXL post links, and lists for its owner
+  the ones no robot may have, each with where it is: DSIP's three for a topic or an AFWERX or SpaceWERX cycle, Vulcan SOF's
+  by name, NSTXL's Key Documents. One leaves the list once it is in the folder.
+- Vulcan SOF is paused (11 Dec 2026, PRO-960, David): its updated terms bar automated access, and its scans had read no calls
+  since 16 Nov. docs/RUNBOOK.md, Pausing a portal, says how it starts again.
 - Attachments fetched (10 Dec 2026, PRO-958, David): the folder is made as Discovery starts, and the worker fetches what
   SAM.gov and Space Florida post into it. What a portal will not give is listed for the owner with its link.
 - Room to answer (10 Dec 2026, PRO-979): a call at max effort that thinks through its whole allowance and writes nothing is

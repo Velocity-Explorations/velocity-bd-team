@@ -44,5 +44,10 @@ page; Velocity is a member.
   quality alert does not count it as badly read: coming-soon notices have none yet, member-only
   text cannot be read, and many posts keep the deadline in the attached RPP or RFS. Open the
   post's Key Documents for those.
+- `extra.nstxl_documents` holds the files a public post links on nstxl.org, each with its name and
+  address, and a draft fetches them (PRO-960). Documents a post links elsewhere are references,
+  such as the DoD financial rules, and stay out. On 11 Dec 2026 none of the 11 open public posts
+  linked one: each points to its Key Documents, which NSTXL gives through a request form on the
+  page or to members, so a draft lists them for its owner to fetch.
 - `extra` also holds `nstxl_post_id`, `nstxl_consortium`, `nstxl_statuses`, `nstxl_modified`
   and `nstxl_closed`.
