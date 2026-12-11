@@ -37,8 +37,10 @@ laboratories; deadline 10 Sep 2026) and FY25 Phase II, open only to earlier DOE 
   `department` is DOE Office of Technology Commercialization.
 - `posted_date` is the item's publish date. `due_date` is the deadline as ISO 8601 with its
   Eastern offset, for example `2026-09-10T14:00:00-04:00`, or a bare date.
-- `description` is a summary line (category and deadline), then the Information section and the
-  topics, cut to 4,000 characters; the process, timeline and file table are left out.
+- `description` is a summary line (category and deadline), then the whole page: the Information section,
+  the topics, the process, how to apply, the timeline and the names in the file table (PRO-961).
+- `extra.doe_documents` holds the files the page links on the hub (the topics document, templates, Q&A
+  sheets), each with its name and address. A draft fetches them into its Drive folder.
 - `extra`: `doe_post_id`, `doe_status` (Active, Upcoming or Closed), `doe_modified`,
   `doe_deadline_text` (the words the deadline was read from), `doe_no_deadline` (an upcoming
   listing without a date yet, or TBD) and `doe_closed` (the category is Closed or the deadline

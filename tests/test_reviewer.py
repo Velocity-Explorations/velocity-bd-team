@@ -23,14 +23,14 @@ class FakeModel:
 
 
 ROW = {"id": "vulcan-1", "title": "AI Digital Scribe", "portal": "Vulcan SOF", "type": "OTA Prototype",
-       "naics_code": "", "department": "USSOCOM / SOF Enterprise", "description": "x" * 1700, "match_tier": "tight"}
+       "naics_code": "", "department": "USSOCOM / SOF Enterprise", "description": "x" * 21_000, "match_tier": "tight"}
 
 
 def test_build_prompt_has_context_fields_and_truncates_description() -> None:
     p = reviewer.build_prompt(ROW)
     assert p.startswith("Velocity Explorations is a small defense technology company")
     assert "Title: AI Digital Scribe" in p and "Agency: Not stated" in p
-    assert "Description: " + "x" * 1500 + "\n" in p and "x" * 1501 not in p
+    assert "Description: " + "x" * 20_000 + "\n" in p and "x" * 20_001 not in p
     assert "weight that positively.\n\nTags: choose only from this list." in p   # the tag list comes last (PRO-556)
     with_blocks = reviewer.build_prompt(ROW, "PAST\n", "FEEDBACK\n")
     assert "PAST\nFEEDBACK\n" in with_blocks
@@ -93,7 +93,7 @@ def test_build_prompt_adds_the_team_context_after_the_description() -> None:
     plain = reviewer.build_prompt(ROW)
     with_context = reviewer.build_prompt(ROW, extra_context="  They want a C2 software layer,\nnot hardware. ")
     assert "Context from the team" not in plain
-    assert ("x" * 1500 + "\nContext from the team: They want a C2 software layer, not hardware.\n\nRespond with exactly"
+    assert ("x" * 20_000 + "\nContext from the team: They want a C2 software layer, not hardware.\n\nRespond with exactly"
             in with_context)
 
 

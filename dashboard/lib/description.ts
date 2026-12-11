@@ -3,7 +3,7 @@
 
 /** What the table shows of a description; the cell's hover and focus show `full`. */
 const SHOWN = 300;
-/** How much of a description the queries read, for the hover. The rest stays in the ledger. */
+/** How much of a description the queries read, for the hover. The reasons panel opens the rest (PRO-961). */
 export const DESCRIPTION_READ = 1200;
 
 /** Portals whose description the scanner writes, not the portal (handover-discovery, question 12). */
@@ -37,6 +37,13 @@ export function descriptionCell(
   if (summary?.trim()) return { label: null, text: summary.trim(), full, summary: true };
   const text = full.length > SHOWN ? `${full.slice(0, SHOWN).trimEnd()}…` : full;
   return { label: full && WRITTEN_BY_SCANNER.has(portal) ? "Scanner summary" : null, text, full, summary: false };
+}
+
+/** How long a call's whole text is, beside its heading: "6,192 characters, about 3 minutes to read". */
+export function textLine(text: string): string {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  const minutes = Math.round(words / 230);
+  return `${text.length.toLocaleString("en-US")} characters${minutes ? `, about ${minutes} ${minutes === 1 ? "minute" : "minutes"} to read` : ""}`;
 }
 
 type Item = { text: string; tone?: string };

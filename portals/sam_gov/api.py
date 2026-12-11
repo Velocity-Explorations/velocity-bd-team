@@ -27,7 +27,7 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
-from portals.sam_gov.records import DESCRIPTION_CHARS
+from portals.shared.text import whole
 
 SEARCH_URL = "https://api.sam.gov/opportunities/v2/search"
 PAGE_SIZE = 1000
@@ -172,9 +172,9 @@ def plain_text(markup: str) -> str:
 
 
 def description(url: str | None, key: str, opener: Opener, budget: Budget) -> str:
-    """A notice's description as plain text, cut to DESCRIPTION_CHARS; "" when SAM.gov has none.
+    """A notice's description as plain text; "" when SAM.gov has none.
     Not retried: a description that fails is read again on the next run."""
     if not url or not str(url).startswith("https://api.sam.gov/"):
         return ""
     data = _get_json(str(url), key, opener, budget, retries=0) or {}
-    return plain_text(str(data.get("description") or ""))[:DESCRIPTION_CHARS]
+    return whole(plain_text(str(data.get("description") or "")))

@@ -4,7 +4,9 @@
 
 Each row needs id, title and description. Decisions are written to the ledger with
 set_filter(). Order of rules: blocklist regex rejects; no broad keyword rejects; otherwise
-keep, "tight" if a tight keyword also hits, else "broad". Matching is substring on the
+keep, "tight" if a tight keyword also hits, else "broad". Keywords are looked for in the whole
+text, and the blocklist in the title and the opening BLOCK_CHARS of the description, where a call
+says what it is: the rest of a long one can say "repair" once and still be a software call. Matching is substring on the
 lowercased title + description, on purpose: it is predictable and editable from YAML. The
 exception is a keyword of three characters or fewer, found only as a whole word: on 6 Nov 2026,
 264 of the 281 calls "ai" matched held it only inside words like "available", "email" and "naics".
@@ -33,6 +35,7 @@ NOUNS = {"broad": "broad keyword", "tight": "tight keyword", "block": "blocklist
 LIST_NAMES = {"broad": "broad keywords", "tight": "tight keywords", "block": "blocklist"}
 ITEM_LINE = re.compile(r"^(\s*)-\s+(.*?)\s*$")
 WHOLE_WORD_UP_TO = 3   # a keyword this short is found only as a whole word
+BLOCK_CHARS = 4_000    # of the description the blocklist reads, all that most portals stored until 11 Dec 2026 (PRO-961)
 
 
 @dataclass
@@ -193,8 +196,8 @@ def edit_keywords_text(text: str, changes: Mapping[str, Iterable[str] | None], n
     return result
 
 
-def search_text(row: Mapping[str, Any]) -> str:
-    return f"{row.get('title') or ''} {row.get('description') or ''}".lower()
+def search_text(row: Mapping[str, Any], chars: int | None = None) -> str:
+    return f"{row.get('title') or ''} {(row.get('description') or '')[:chars]}".lower()
 
 
 def found(keyword: str, text: str) -> bool:
@@ -207,8 +210,9 @@ def found(keyword: str, text: str) -> bool:
 def decide(row: Mapping[str, Any], kw: Keywords) -> Decision:
     text = search_text(row)
     title = str(row.get("title") or "")
+    opening = search_text(row, BLOCK_CHARS)
     for pattern in kw.blocklist:
-        if pattern.search(text):
+        if pattern.search(opening):
             return Decision(row["id"], title, "rejected", reason=f"blocklist: {pattern.pattern}")
     broad_hits = [k for k in kw.broad if found(k, text)]
     if not broad_hits:

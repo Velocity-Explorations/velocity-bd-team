@@ -14,11 +14,12 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from portals.shared.text import whole
+
 PORTAL = "DIU"
 ID_PREFIX = "diu-"
 DEPARTMENT = "Defense Innovation Unit"
 PAGE_URL = "https://www.diu.mil/work-with-us/submit-solution/{number}"   # linked for people, never fetched
-DESCRIPTION_CHARS = 4000
 EASTERN = "America/New_York"
 ZONES = {"eastern": EASTERN, "central": "America/Chicago", "mountain": "America/Denver", "pacific": "America/Los_Angeles"}
 CLOSE = re.compile(r"(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*US/(\w+))?", re.I)
@@ -76,7 +77,7 @@ def build_record(aoi: dict[str, Any], now: datetime) -> dict[str, Any]:
         "set_aside": "",
         "posted_date": "",
         "due_date": closes.isoformat() if closes else "",
-        "description": text[:DESCRIPTION_CHARS],
+        "description": whole(text),
         "url": PAGE_URL.format(number=number),
         "source_type": "scrape",
         "extra": {

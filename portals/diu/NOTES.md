@@ -32,7 +32,7 @@ A handful are open at a time (2 on 23 Oct 2026), and each stays open a few weeks
 - `due_date` is the close time as ISO 8601 with its Eastern offset, for example
   `2026-10-28T23:59:59-04:00`. DIU gives no posted date.
 - `description` is the area of interest (the solicitation text), then "Eligibility:" and the
-  eligibility requirements, cut to 4,000 characters.
+  eligibility requirements, whole.
 - `extra`: `diu_number`, `diu_project_type` (DIU's own, for example "2371b OT - CSO"),
   `diu_contracting_shop`, `diu_close` (DIU's wording of the close time) and `diu_closed`.
 - A solicitation whose close time has passed is stored only if an earlier run stored it; then

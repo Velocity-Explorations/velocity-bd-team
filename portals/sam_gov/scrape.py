@@ -8,7 +8,8 @@ pursue, or with a blocklisted title, are dropped before their description is rea
 notice Front Door already carries. A notice stored earlier is refreshed from the search result
 (deadline, type, closed) without another request. New notices are read soonest deadline first,
 until the run's budget, SAM.gov's daily limit or `limit` stops them; the rest are read on the
-next run.
+next run. After them, the stored notices whose description was cut at 4,000 characters, as each
+was until 11 Dec 2026, are read again whole (PRO-961), each once.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from config import require
 from ledger.queries import get_call, sam_notices_on, upsert_call
 from portals.sam_gov.api import (Budget, Opener, SamError, SamQuota, description, ipv4_urlopen, search, search_office,
                                  search_title)
-from portals.sam_gov.records import KEYWORDS_PATH, SEARCH_PATH, build_record, deadline, keep, load_rules, notice_id
+from portals.sam_gov.records import KEYWORDS_PATH, OLD_CUT, SEARCH_PATH, build_record, deadline, keep, load_rules, notice_id
 from portals.shared.keyword_filter import load_keywords
 
 REQUEST_BUDGET = 900                     # of the key's 1,000 a day, leaving room for a rerun or a test
@@ -44,7 +45,7 @@ def fetch_all(run_id: int, limit: int | None = None, now: datetime | None = None
     rules = load_rules(SEARCH_PATH)
     blocklist = load_keywords(KEYWORDS_PATH).blocklist
     budget = Budget(REQUEST_BUDGET)
-    counts = {"found": 0, "scraped": 0, "new": 0, "failed": 0, "dropped": 0, "reposts": 0, "pending": 0, "requests": 0}
+    counts = {"found": 0, "scraped": 0, "new": 0, "failed": 0, "dropped": 0, "reposts": 0, "pending": 0, "reread": 0, "requests": 0}
 
     notices: dict[str, dict[str, Any]] = {}
     searches = ([(search, code) for code in rules.naics_codes] + [(search_office, office) for office in rules.offices]
@@ -60,6 +61,7 @@ def fetch_all(run_id: int, limit: int | None = None, now: datetime | None = None
 
     reposted = sam_notices_on(FRONT_DOOR, FRONT_DOOR_KEY)
     unread: list[dict[str, Any]] = []
+    cut: list[dict[str, Any]] = []
     for nid, raw in notices.items():
         reason = keep(raw, rules) or _blocked(str(raw.get("title") or ""), blocklist)
         if reason:
@@ -75,9 +77,12 @@ def fetch_all(run_id: int, limit: int | None = None, now: datetime | None = None
             counts["failed"] += 1
             log.warning("Could not read notice %s: %s", nid, str(exc)[:120])
             continue
-        if get_call(record["id"]) is not None:
+        stored = get_call(record["id"])
+        if stored is not None:
             upsert_call(record, run_id)   # no description key: the stored text stays
             counts["scraped"] += 1
+            if len(stored["description"] or "") == OLD_CUT:
+                cut.append(raw)
             continue
         unread.append(raw)
 
@@ -100,10 +105,22 @@ def fetch_all(run_id: int, limit: int | None = None, now: datetime | None = None
         counts["scraped"] += 1
         if upsert_call(build_record(raw, now, text), run_id):
             counts["new"] += 1
+    for raw in cut if limit is None and not stopped else []:
+        try:
+            text = description(raw.get("description"), key, opener, budget)
+        except SamQuota as exc:
+            stopped = str(exc)
+            break
+        except SamError as exc:   # its cut text stays, and the next run tries again
+            log.warning("Description of %s not read again: %s", notice_id(raw), exc)
+            continue
+        if len(text) > OLD_CUT:
+            upsert_call(build_record(raw, now, text), run_id)
+            counts["reread"] += 1
     counts["requests"] = budget.used
     if stopped:
         log.warning("Stopped reading descriptions: %s. %d notices wait for the next run.", stopped, counts["pending"])
-    log.info("SAM.gov: %d open notices, %d dropped, %d on Front Door, %d stored (%d new), %d waiting, "
+    log.info("SAM.gov: %d open notices, %d dropped, %d on Front Door, %d stored (%d new, %d read again whole), %d waiting, "
              "%d failed, %d requests", counts["found"], counts["dropped"], counts["reposts"], counts["scraped"],
-             counts["new"], counts["pending"], counts["failed"], counts["requests"])
+             counts["new"], counts["reread"], counts["pending"], counts["failed"], counts["requests"])
     return counts

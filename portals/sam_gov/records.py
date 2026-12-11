@@ -18,7 +18,7 @@ import yaml
 
 PORTAL = "SAM.gov"
 ID_PREFIX = "samgov-"
-DESCRIPTION_CHARS = 4000
+OLD_CUT = 4000          # where a description was cut until 11 Dec 2026 (PRO-961); scrape.py reads those again, once
 NO_SET_ASIDE = "NONE"
 HERE = Path(__file__).resolve().parent
 SEARCH_PATH = HERE / "search.yaml"       # what to ask for and keep

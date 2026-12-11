@@ -3097,6 +3097,49 @@ tr.panel-row > td {
   color: var(--ink-2);
 }
 
+/* The call's whole text, opened in its reasons panel (PRO-961): its own scroll, in a line length that reads. */
+.call-text {
+  margin: 10px 0 8px;
+}
+
+.call-text > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+}
+
+.call-text > summary::-webkit-details-marker {
+  display: none;
+}
+
+.call-text > summary .menu-title {
+  margin: 0;
+}
+
+.call-text[open] > summary .ws-chev {
+  transform: rotate(90deg);
+}
+
+.call-text-line {
+  font: var(--type-small);
+  color: var(--ink-3);
+}
+
+.call-text-body {
+  max-width: 80ch;
+  max-height: 26rem;
+  margin-top: 8px;
+  padding-right: 12px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  font: var(--type-small);
+  color: var(--ink-2);
+}
+
 /* The row whose panel is open, and the focused row. */
 tbody tr.panel-open {
   background: #232323;

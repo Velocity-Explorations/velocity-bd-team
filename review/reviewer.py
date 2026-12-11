@@ -40,7 +40,10 @@ UNPARSEABLE_REASON = "Could not parse LLM response"
 GROK_MODEL_ID = "grok-4.7"   # the second judge; its key is limited to this model
 GROK_URL = "https://api.x.ai/v1/responses"
 GROK_TIMEOUT_S = 120.0       # Grok reasons before it answers; the 20 Oct trial averaged about 20 s a call
-DESCRIPTION_CHARS = 1500   # the spec said 500; the ledger now stores 1,500 and the model asked for more
+# How much of a call's text a judge reads. At 1,500 the judges missed what came later: a facility clearance, an incumbent,
+# an open offering with nothing to answer yet. 40 cut SAM.gov notices ran to 19,003 characters at most, and judging one
+# whole cost $0.0275 for both judges against $0.0259 (11 Dec 2026, PRO-961).
+DESCRIPTION_CHARS = 20_000
 
 # Company profile, used verbatim in every review prompt.
 COMPANY_CONTEXT = """Velocity Explorations is a small defense technology company focused on:

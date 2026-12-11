@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
+import { CallText } from "@/components/CallText";
 import { Verdict } from "@/components/bits";
 import { rankReason, whyThisScore, type FitColumns } from "@/lib/fit";
 import { JUDGES, type Verdicts } from "@/lib/judges";
@@ -36,8 +37,8 @@ function Panel({ id, callId, colSpan, title, open, children }: {
 }
 
 /**
- * Reasons (PRO-572): why the call scored what it did, both judges' verdicts and reasons, then where the call's details
- * come from. Why this score (Task 4, 18 Nov 2026) shows only what was computed: the score and band, each part
+ * Reasons (PRO-572): why the call scored what it did, both judges' verdicts and reasons, the call's whole text to open
+ * (PRO-961), then where the call's details come from. Why this score (Task 4, 18 Nov 2026) shows only what was computed: the score and band, each part
  * review/fit.py rated, the keywords the filter matched, and, for a call in the Monday brief's Top 10, how its rule ranked it.
  */
 export function ReasonsPanel({ callId, colSpan, verdicts, sources, fit, rank, open = false }: {
@@ -85,6 +86,7 @@ export function ReasonsPanel({ callId, colSpan, verdicts, sources, fit, rank, op
           </div>
         ))}
       </div>
+      <CallText callId={callId} />
       {sources.length ? (
         <>
           <p className="menu-title">Where the details come from</p>

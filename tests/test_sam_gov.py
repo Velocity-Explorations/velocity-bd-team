@@ -218,14 +218,14 @@ def test_the_key_never_appears_in_errors_or_logs(caplog: pytest.LogCaptureFixtur
     assert KEY not in caplog.text
 
 
-def test_a_description_is_plain_text_cut_to_4000_characters(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_description_is_its_whole_text_in_plain_words(monkeypatch: pytest.MonkeyPatch) -> None:
     site = FakeSam()
     assert api.description(desc_url(EDGE), KEY, site, api.Budget(5)) == "Develop edge AI for contested logistics.\nPhase I & II."
     assert api.description(desc_url(DATA), KEY, site, api.Budget(5)) == ""      # SAM.gov has none
     assert api.description("", KEY, site, api.Budget(5)) == ""                   # no link, no request
     assert site.descriptions == [EDGE, DATA]
     monkeypatch.setitem(DESCRIPTIONS, EDGE, "<p>" + "x" * 5000 + "</p>")
-    assert len(api.description(desc_url(EDGE), KEY, site, api.Budget(5))) == records.DESCRIPTION_CHARS
+    assert api.description(desc_url(EDGE), KEY, site, api.Budget(5)) == "x" * 5000
 
 
 def test_connections_use_ipv4_only(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -305,7 +305,7 @@ def test_fetch_all_stores_new_notices_and_spends_requests_only_where_needed(ledg
         "541511", "541512", "541513", "541519", "541715", IARPA_OFFICE, TRMC]   # codes, offices, then titles
     assert sorted(site.descriptions) == sorted([EDGE, CYBER, DATA, SPECIAL, REPOST])   # none for the dropped
     assert counts == {"found": 8, "scraped": 5, "new": 5, "failed": 0, "dropped": 3, "reposts": 0,
-                      "pending": 0, "requests": 12}
+                      "pending": 0, "reread": 0, "requests": 12}
     stored = {row["id"]: row for row in lq.calls_where(portal="SAM.gov")}
     assert set(stored) == {f"samgov-{n}" for n in (EDGE, CYBER, DATA, SPECIAL, REPOST)}
     assert stored[f"samgov-{EDGE}"]["description"].startswith("Develop edge AI")
@@ -365,6 +365,27 @@ def test_the_limit_caps_new_notices(ledger_db: str) -> None:
     site = FakeSam()
     counts = scrape.fetch_all(run_id(), limit=2, now=NOW, opener=site, key=KEY)
     assert counts["new"] == 2 and len(site.descriptions) == 2 and counts["pending"] == 3
+
+
+def test_a_stored_description_cut_at_4000_characters_is_read_again_once_after_the_new_ones(
+        ledger_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """PRO-961: each was cut there until 11 Dec 2026. What the judges and people wrote on the call stays."""
+    whole = "The statement of work. " * 400
+    scrape.fetch_all(run_id(), now=NOW, opener=FakeSam(), key=KEY)
+    call_id = f"samgov-{EDGE}"
+    lq.upsert_call({"id": call_id, "description": whole[:4000]}, run_id())
+    lq.set_review(call_id, "yes", "Edge AI.")
+    monkeypatch.setitem(DESCRIPTIONS, EDGE, f"<p>{whole}</p>")
+
+    short = scrape.fetch_all(run_id(), now=NOW, opener=(site := FakeSam(quota=7)), key=KEY)   # the searches take them all
+    assert short["reread"] == 0 and len(lq.get_call(call_id)["description"]) == 4000   # type: ignore[index]
+
+    counts = scrape.fetch_all(run_id(), now=NOW, opener=(site := FakeSam()), key=KEY)
+    assert counts["reread"] == 1 and site.descriptions == [EDGE] and counts["new"] == 0
+    row = lq.get_call(call_id)
+    assert row and row["description"] == whole.strip() and row["ai_verdict"] == "yes"
+    again = scrape.fetch_all(run_id(), now=NOW, opener=(site := FakeSam()), key=KEY)
+    assert again["reread"] == 0 and site.descriptions == []
 
 
 def test_a_notice_front_door_already_carries_is_not_stored_twice(ledger_db: str) -> None:

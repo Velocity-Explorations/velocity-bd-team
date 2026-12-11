@@ -62,6 +62,16 @@ def test_without_a_format_the_call_type_picks_the_template(ledger_db: str) -> No
     assert (draft.opp_type, draft.template["name"]) == ("Sources Sought", "capability_statement")
 
 
+def test_a_long_calls_text_goes_whole_and_the_portals_details_still_come_after_it(ledger_db: str) -> None:
+    """PRO-961: the two shared 20,000 characters, so a long text would push the portal's details out."""
+    pursuit_id = _pursued()
+    long = "The statement of work. " * 1_500 + "THE LAST LINE"
+    lq.upsert_call({"id": lq.get_pursuit(pursuit_id)["call_id"], "description": long, "extra": {"samgov_solicitation_number": "FA-27-R-0001"}},
+                   lq.start_run("sam_gov"))
+    text = inputs.details_text(inputs.gather(pursuit_id))
+    assert text.startswith(long + "\n\nDetails the portal gives:\n") and "- samgov_solicitation_number: FA-27-R-0001" in text
+
+
 def test_the_clash_check_finds_reposts_and_pursued_calls_closing_near_the_deadline(ledger_db: str) -> None:
     pursuit_id = _pursued()
     run_id = lq.start_run("ssc_front_door")

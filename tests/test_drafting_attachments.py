@@ -116,6 +116,13 @@ def test_an_nstxl_posts_own_files_are_fetched_and_its_key_documents_wait_for_the
     assert set(attachments.origins(draft.work).values()) == {"NSTXL"}
 
 
+def test_a_doe_solicitations_files_are_fetched(draft: Draft) -> None:
+    """PRO-961: the hub's page lists its topics document and templates, with public links."""
+    url = "https://hub.example.invalid/uploads/Phase-I-Topics.pdf"
+    got = draft.fetch({**call(doe_documents=[{"name": "Phase-I-Topics.pdf", "url": url}]), "portal": "DOE SBIR"}, Web(pages={url: lambda: Reply(b"%PDF topics")}))
+    assert got.new == ["Phase-I-Topics.pdf"] and got.left == [] and set(attachments.origins(draft.work).values()) == {"DOE SBIR"}
+
+
 @pytest.mark.parametrize("row", [
     {"portal": "Vulcan SOF", "url": "https://vulcan.example.invalid/call/1", "extra": json.dumps({"vulcan_documents": ["Pricing template"]})},
     {"portal": "DSIP", "url": "https://sbir.example.invalid/1", "extra": json.dumps({"dsip_topic": "DON27BZ02-NV099"})},

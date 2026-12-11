@@ -537,6 +537,16 @@ def verdicts_by_call() -> dict[str, dict[str, str]]:
     return verdicts
 
 
+def rated_at_by_call() -> dict[str, dict[str, str]]:
+    """When each judge last rated each call (run.py --rejudge-open --judged-before)."""
+    with tx() as conn:
+        found = rows(q(conn, "SELECT call_id, judge, MAX(rated_at) AS rated_at FROM judgments GROUP BY call_id, judge"))
+    rated: dict[str, dict[str, str]] = {}
+    for row in found:
+        rated.setdefault(row["call_id"], {})[row["judge"]] = row["rated_at"]
+    return rated
+
+
 def latest_judgments(call_id: str) -> dict[str, dict[str, Any]]:
     """The newest judgment from each judge on one call, keyed by judge."""
     with tx() as conn:

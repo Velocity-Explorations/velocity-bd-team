@@ -504,8 +504,8 @@ As each step starts, the worker fetches the attachments the call's portal gives 
 (`drafting/solicitation.py`, PRO-959). To add one, put it in the folder: the next step reads it. To give every later step
 its words, put it there before Requirements and checklist, or send the draft back to that step.
 
-- **What it fetches:** SAM.gov's attachments, Space Florida's documents and the files an NSTXL post links on nstxl.org, each
-  once, by one plain GET with no key, under the name the portal gives. An attachment posted later comes at the next step after the scan sees it. It never replaces a
+- **What it fetches:** SAM.gov's attachments, Space Florida's documents and the files an NSTXL post or a DOE SBIR page links
+  on its own site, each once, by one plain GET with no key, under the name the portal gives. An attachment posted later comes at the next step after the scan sees it. It never replaces a
   file a person put there, and one a person deletes stays deleted. What does not come (a login, a withdrawn file, over
   100 MB) is listed on the page as yours to fetch, with its link, and tried again at the next step.
 - **What it does not:** the files no robot may have are listed as yours to fetch, each with where it is and a link to open
@@ -580,9 +580,14 @@ a `fit_scores` job and the worker scores every call again within about a minute,
 replaces every row, so it would undo changes made on `/fit`. Each scan scores the calls it saw. A Never rules a call out only on
 its main work, its type or its NAICS code; on what the judges name, only when they agree. `python run.py --rejudge-open`
 has both judges rate every open, undecided call again and name its main work, for after a profile change;
-`--dry-run` counts and prices it, and a rerun skips calls already done. Ratings never go in the repo, which is public.
+`--dry-run` counts and prices it, and a rerun skips calls already done. With `--judged-before 2026-12-11T14:30:00Z
+--longer-than 1500` it takes the calls a judge last rated before then whose text is longer than that, as the ones judged on
+their first 1,500 characters until PRO-961. Ratings never go in the repo, which is public.
 A call both judges rate no is weak at best. `python run.py --refilter` puts every stored call through the keyword filter
 again after its rules change (`--dry-run` counts). A keyword of three characters or fewer matches only as a whole word.
+The filter looks for keywords in a call's whole text, and for the blocklist in its title and first 4,000 characters, so one
+"repair" deep in a software call does not drop it. The judges read the first 20,000 characters (`DESCRIPTION_CHARS` in
+`review/reviewer.py`); a whole SAM.gov notice costs both judges $0.0275, measured on 40 on 11 Dec 2026 (PRO-961).
 
 Vulcan SOF writes the same office (USSOCOM) on every call, so no rule tags its calls SOCOM and the judges' prompt does not
 name that office as the buyer: the judges read the call and say who is buying. A title naming INDOPACOM or one of its

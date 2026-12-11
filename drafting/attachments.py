@@ -5,12 +5,12 @@
     came = origins(work_dir)                        # the Drive ids the worker fetched, each with its portal
 
 The scan keeps each call's links: SAM.gov's attachments, which its public API gives as direct downloads, Space Florida's
-documents with their names, and the files an NSTXL post links on nstxl.org. Each is fetched once, by one plain GET with no
-key and no login, and saved under the name the portal gives it. A file a person put there stands: one of the same name and
-size counts as fetched, and one that differs keeps its name while the fetched one gets a number. What did not come is
-listed for the owner with its link and the reason, and tried again at the next step. After it come the files no robot may
-have, Vulcan SOF's and DSIP's among them (drafting/owner_files.py). Each leaves the list once a file with its name is in
-the folder.
+documents with their names, and the files an NSTXL post or a DOE SBIR page links on its own site. Each is fetched once, by
+one plain GET with no key and no login, and saved under the name the portal gives it. A file a person put there stands:
+one of the same name and size counts as fetched, and one that differs keeps its name while the fetched one gets a number.
+What did not come is listed for the owner with its link and the reason, and tried again at the next step. After it come
+the files no robot may have, Vulcan SOF's and DSIP's among them (drafting/owner_files.py). Each leaves the list once a
+file with its name is in the folder.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ MAX_FILES = 100                 # of one call; the most on 10 Dec 2026 was 84
 TIMEOUT_S = 90
 USER_AGENT = "document-fetcher/1.0"
 LABEL = "fetching the call's files"
-SAM, SPACE_FLORIDA, NSTXL = "SAM.gov", "Space Florida", "NSTXL"
+SAM, SPACE_FLORIDA, NSTXL, DOE = "SAM.gov", "Space Florida", "NSTXL", "DOE SBIR"
 
 Opener = Callable[..., Any]     # an urlopen-like callable, or a test's stand-in
 
@@ -72,7 +72,7 @@ def links(call: dict[str, Any]) -> list[Link]:
         return extra[key] if isinstance(extra.get(key), list) else []
 
     found = [Link(f"Attachment {n}", url.strip(), SAM) for n, url in enumerate((u for u in each("samgov_attachments") if isinstance(u, str) and u.strip()), start=1)]
-    for key, portal in (("spacefl_document_links", SPACE_FLORIDA), ("nstxl_documents", NSTXL)):
+    for key, portal in (("spacefl_document_links", SPACE_FLORIDA), ("nstxl_documents", NSTXL), ("doe_documents", DOE)):
         found += [Link(str(d["name"]).strip(), str(d["url"]).strip(), portal) for d in each(key)
                   if isinstance(d, dict) and str(d.get("name") or "").strip() and str(d.get("url") or "").strip()]
     return found

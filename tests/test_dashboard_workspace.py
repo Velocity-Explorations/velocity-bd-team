@@ -1499,7 +1499,7 @@ def test_discovery_lists_its_eight_tasks_and_what_is_left_to_fetch(page: Any, si
     assert "The Writer does not download these." in files.inner_text()
     assert [a.get_attribute("href") for a in files.locator("a").all()] == [
         "https://example.invalid/files/a/download", "https://example.invalid/files/b/download"]
-    assert "It cannot open the portal; the worker fetches the files SAM.gov and Space Florida post." in page.locator("main").inner_text()
+    assert "It cannot open the portal; the worker fetches the files SAM.gov, NSTXL, DOE SBIR and Space Florida post." in page.locator("main").inner_text()
 
 
 def test_the_summary_shows_the_key_facts_and_continues_to_alignment(page: Any, site: dict[str, int]) -> None:
