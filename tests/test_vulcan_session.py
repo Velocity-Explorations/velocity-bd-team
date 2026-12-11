@@ -49,4 +49,5 @@ def test_login_restores_from_cookies_without_password(ctx, monkeypatch: pytest.M
         raise AssertionError("password path should not run")
 
     monkeypatch.setattr(auth, "_login", must_not_run)
+    monkeypatch.setattr(auth, "PAUSED", "")
     assert auth.login(page, context, "u", "p") is True

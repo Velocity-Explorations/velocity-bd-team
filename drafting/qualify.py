@@ -77,7 +77,7 @@ DISCOVERY_SPEC = """{"key_points": ["three to six short points for the step's ca
  "tasks": {"call_page": "done or for_owner", "attachments": "done or for_owner", "parent_instructions": "done or for_owner",
            "key_facts": "done or for_owner", "past_work": "done or for_owner", "clashes": "done or for_owner",
            "record": "done or for_owner", "summary": "done"},
- "owner_fetch": ["each page or file still to fetch, and why; never one that is under THE CALL'S FILES"],
+ "owner_fetch": ["each page or file still to fetch, and why; never one that is under THE CALL'S FILES or already said to be still for the owner to fetch"],
  "result_expected": {"date": "YYYY-MM-DD, or null when nothing says", "words": "the call's own words, quoted", "where": "where you found them"}}
 A task is done when you did it with what you have, and for_owner when it needs a page, a login or a file you do not have. The attachments task is done when every file the call names is under THE CALL'S FILES."""
 SUMMARY_SPEC = """{"key_points": ["three to six short points for the step's card"], "worth_it": "yes, no or unsure"}"""

@@ -1,6 +1,7 @@
 """Propose tools: each records a change request for a person to approve, and changes nothing else."""
 from __future__ import annotations
 
+import dataclasses
 import json
 from datetime import timedelta
 
@@ -60,6 +61,14 @@ def test_propose_rereview_refuses_a_call_the_filter_rejected(ledger_db: str, por
     lq.set_filter("ex-lawn", "rejected", reason="no keyword match")
     with pytest.raises(tools.ToolError, match="keyword change"):
         rq.propose_rereview("ex-lawn", context="It mentions software.")
+
+
+def test_propose_scan_refuses_a_paused_portal(ledger_db: str, portal: Portal, monkeypatch: pytest.MonkeyPatch) -> None:
+    paused = dataclasses.replace(portal, paused="its terms bar automated access")
+    monkeypatch.setattr(tools.registry, "discover", lambda: [paused])
+    with pytest.raises(tools.ToolError, match="Example is paused, so it is not scanned: its terms bar automated access."):
+        rq.propose_scan("example")
+    assert lq.list_requests() == []
 
 
 def test_propose_scan_says_when_the_last_scan_ran(ledger_db: str, portal: Portal) -> None:

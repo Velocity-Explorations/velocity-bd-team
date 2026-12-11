@@ -8,13 +8,19 @@ on 20 October 2026. The Government extended the solution deadline to 30 October 
 the deadline is the first date the text introduces with a deadline word, skipping "posted"
 dates. A post whose public text gives none (coming soon, member-only, or the deadline is only in
 its documents) says so in `extra`.
+
+A public post's own files, the ones it links on nstxl.org, are kept in `extra` as `nstxl_documents` so a draft can fetch
+them (PRO-960). Its links to other sites' documents are references, the DoD financial rules among them, and stay out. Most
+posts link none: they point to "Key Documents", which NSTXL gives through a request form or to its members.
 """
 from __future__ import annotations
 
 import html
 import re
 from datetime import date, datetime, timedelta, timezone
+from pathlib import PurePosixPath
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 PORTAL = "NSTXL"
 ID_PREFIX = "nstxl-"
@@ -41,12 +47,30 @@ DEADLINE_WORD = re.compile(r"\b(due|deadline|until|no later than|close[sd]?|subm
 POSTED = re.compile(r"\b(posted|updated|released|revised|issued)(\s+on)?\s*:?\s*$", re.I)
 BREAKS = re.compile(r"(?i)<br\s*/?>|</(?:p|div|li|h[1-6]|tr)>")
 TAGS = re.compile(r"<[^>]+>")
+LINK = re.compile(r"""(?is)<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["']""")
+DOCUMENTS = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".zip")
 
 
 def plain_text(markup: str) -> str:
     """HTML to text: one line per paragraph or list item, entities decoded, spaces collapsed."""
     text = html.unescape(TAGS.sub(" ", BREAKS.sub("\n", markup or ""))).replace("\xa0", " ").replace("​", "")
     return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
+
+
+def documents(markup: str) -> list[dict[str, str]]:
+    """The files a post links on nstxl.org, each once, in order: its name there and its address."""
+    found: dict[str, str] = {}
+    for href in LINK.findall(markup or ""):
+        url = html.unescape(href).strip()
+        try:
+            parts = urlsplit(url)
+            host = (parts.hostname or "").lower()
+        except ValueError:
+            continue
+        name = " ".join(unquote(parts.path.rsplit("/", 1)[-1]).split())
+        if parts.scheme == "https" and (host == "nstxl.org" or host.endswith(".nstxl.org")) and PurePosixPath(name).suffix.lower() in DOCUMENTS:
+            found.setdefault(url, name)
+    return [{"name": name, "url": url} for url, name in found.items()]
 
 
 def _title(item: dict[str, Any]) -> str:
@@ -165,7 +189,8 @@ def consortium(item: dict[str, Any], statuses: dict[int, str], otas: dict[int, s
 
 
 def build_record(item: dict[str, Any], statuses: dict[int, str], otas: dict[int, str], now: datetime) -> dict[str, Any]:
-    text = plain_text(str((item.get("content") or {}).get("rendered") or ""))
+    markup = str((item.get("content") or {}).get("rendered") or "")
+    text = plain_text(markup)
     members_only = MEMBERS_MARK in text.lower()
     names = _status_names(item, statuses)
     posted = date.fromisoformat(str(item["date"])[:10])
@@ -181,6 +206,7 @@ def build_record(item: dict[str, Any], statuses: dict[int, str], otas: dict[int,
         "nstxl_modified": item.get("modified"),
         "nstxl_deadline_text": found[1] if found else None,
         "nstxl_members_only": members_only,
+        "nstxl_documents": ([] if members_only else documents(markup)) or None,
         # Many posts keep the deadline in the attached RPP or RFS, coming-soon notices have none yet,
         # and member-only text cannot be read: none of that is a page read badly.
         "nstxl_no_deadline": not due,

@@ -578,7 +578,7 @@ function FilesBlock({ pursuit, steps, inFolder }: { pursuit: PursuitRow; steps: 
             <li key={f.id}>
               {f.link ? <a className="ws-call-file" href={f.link} target="_blank" rel="noreferrer" title={f.name}>{f.name}</a>
                 : <span className="ws-call-file" title={f.name}>{f.name}</span>}
-              <span className={f.state === "left" ? "ws-call-file-meta left" : "ws-call-file-meta"}>
+              <span className={f.state === "left" || f.state === "yours" ? "ws-call-file-meta left" : "ws-call-file-meta"}>
                 {f.line}
                 {f.transcript ? <> <a href={f.transcript} target="_blank" rel="noreferrer">Check the transcript</a></> : null}
               </span>
@@ -589,7 +589,7 @@ function FilesBlock({ pursuit, steps, inFolder }: { pursuit: PursuitRow; steps: 
       {found?.note ? <p className="hint">{found.note}</p> : null}
       {late ? (
         <p className="hint">
-          Requirements and checklist was written without {late === rows.filter((r) => r.state !== "left").length ? "these files" : `${late} of these files`}. To
+          Requirements and checklist was written without {late === rows.filter((r) => r.state === "read" || r.state === "next").length ? "these files" : `${late} of these files`}. To
           bring them in, send the draft back to that step.
         </p>
       ) : null}
@@ -597,7 +597,7 @@ function FilesBlock({ pursuit, steps, inFolder }: { pursuit: PursuitRow; steps: 
         <p className="hint">
           Put the solicitation, instructions, forms and amendments in{" "}
           <a href={folder} target="_blank" rel="noreferrer">{found?.folder ? "00_solicitation on Drive" : "the draft's folder on Drive, under 00_solicitation"}</a>.
-          The next step reads them.
+          The next step reads them.{rows.some((r) => r.state === "yours") ? " One that is yours to fetch leaves this list once a file with its name is there." : ""}
         </p>
       ) : null}
     </section>

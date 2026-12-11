@@ -182,6 +182,22 @@ def test_a_post_whose_text_gives_no_deadline_says_so_and_a_white_paper_call_is_t
     assert (rec["type"], rec["due_date"], rec["extra"]["nstxl_no_deadline"]) == ("White paper", "2026-10-30", False)
 
 
+def test_a_public_posts_own_files_are_kept_and_its_references_are_not() -> None:
+    """PRO-960: a draft fetches them. The DoD manuals a post cites are on other sites, and forms are not files."""
+    up = "https://nstxl.org/wp-content/uploads/2026/10"
+    text = (f'<p>Solutions are due 30 October 2026.</p><p><a class="x" href="{up}/RFS%20Rev-1.pdf">Request for Solutions</a> '
+            f"<a href='{up}/Questions.XLSX?ver=2&amp;a=1'>here</a> <a href=\"{up}/RFS%20Rev-1.pdf\">again</a> "
+            '<a href="https://dod.example.invalid/fmr/Volume_02b.pdf">Volume 2B</a> <a href="http://nstxl.org/old.pdf">old</a> '
+            '<a href="https://nstxl.org.example.invalid/fake.pdf">fake</a> <a href="https://nstxl.org/teaming/">Teaming List Form</a> '
+            '<a href="mailto:a@example.invalid">mail</a> <a href="https://[bad/x.pdf">bad</a></p>')
+    rec = records.build_record(item(120, "Edge Data | Project 26-40", [344], text, [222]), statuses(), otas(), NOW)
+    assert rec["extra"]["nstxl_documents"] == [{"name": "RFS Rev-1.pdf", "url": f"{up}/RFS%20Rev-1.pdf"},
+                                               {"name": "Questions.XLSX", "url": f"{up}/Questions.XLSX?ver=2&a=1"}]
+    assert records.build_record(PROTO, statuses(), otas(), NOW)["extra"]["nstxl_documents"] is None
+    members = records.build_record(item(121, "Members", [325], MEMBERS_PAGE + text, [223]), statuses(), otas(), NOW)
+    assert members["extra"]["nstxl_documents"] is None   # PRO-531
+
+
 def test_a_member_only_item_keeps_its_title_and_says_it_is_for_members() -> None:
     rec = records.build_record(MEMBERS, statuses(), otas(), NOW)
     assert rec["title"] == "Command and Control (C2) Capability Prototype | Project No. 26-08"

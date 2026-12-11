@@ -857,6 +857,8 @@ def apply_rereview(req: dict[str, Any]) -> str:
 def apply_scan(req: dict[str, Any], log_path: Path) -> tuple[str, bool]:
     """One pipeline run for the portal, as `run.py --portal <slug>` would do it."""
     portal = registry.get(req["portal"] or "")
+    if portal.paused:
+        return f"{portal.pause_line()}.", False
     feedback_pass(dry_run=False)
     outcome = run_portal(portal, parse_args(["--portal", portal.slug]), log_path)
     counts = outcome["counts"]
@@ -1346,6 +1348,13 @@ def main(argv: list[str] | None = None) -> int:
         if not portals_to_run:
             log.error("No portals registered under portals/")
             return 1
+        if not args.skip_fetch:
+            for portal in (p for p in portals_to_run if p.paused):
+                log.info("%s", portal.pause_line())
+                print(portal.pause_line())
+            portals_to_run = [p for p in portals_to_run if not p.paused]
+            if not portals_to_run:
+                return 2
         feedback_pass(args.dry_run)   # before review, so this run's prompt sees the newest decisions
         if args.dry_run:
             with dry_run_session():

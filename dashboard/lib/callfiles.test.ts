@@ -38,11 +38,25 @@ test("what the worker could not fetch is listed with its reason; a step from bef
   const content = JSON.stringify({ call_files: { folder: "f", note: "", files: [], to_fetch: [left, { url: "no name" }, null] } });
   const found = callFiles([{ id: 1, step: "discovery", content, started_at: "2026-12-10T10:00:00Z" }]);
   assert.deepEqual(found?.toFetch, [left]);
-  const yours = { id: "to-fetch-0", name: "Attachment 2", link: "https://sam.example/b", line: "Yours to fetch: SAM.gov does not give it without a login.", state: "left", transcript: "" };
+  const yours = { id: "to-fetch-0", name: "Attachment 2", link: "https://sam.example/b", line: "Yours to fetch: SAM.gov does not give it without a login.", state: "yours", transcript: "" };
   assert.deepEqual(fileRows(found, []), [yours]);
   assert.deepEqual(fileRows(found, [inFolder("d1")]).map((r) => r.name), ["d1.pdf", "Attachment 2"]);   // after what stands in the folder
-  assert.equal(filesCount(fileRows(found, [inFolder("d1")])), "2 files, none read yet");
+  assert.equal(filesCount(fileRows(found, [inFolder("d1")])), "1 file, none read yet, 1 to fetch");
+  assert.equal(filesCount(fileRows(found, [])), "no files yet, 1 to fetch");
   assert.deepEqual(callFiles([step(1, "discovery", [])])?.toFetch, []);
+});
+
+test("what is the owner's to fetch leaves the list once a file whose name has its words is in the folder (PRO-960)", () => {
+  const ask = (name: string, named: string[]) => ({ name, url: "https://portal.example/x", why: "on the portal", named });
+  const to_fetch = [ask("The topic DON27BZ02-NV099", ["topic don27bz02 nv099"]), ask("Its instructions", ["instructions"]), ask("Its questions", ["q a", "qa", "questions answers"])];
+  const found = callFiles([{ id: 1, step: "discovery", content: JSON.stringify({ call_files: { folder: "f", note: "", files: [], to_fetch } }), started_at: "2026-12-10T10:00:00Z" }]);
+  assert.deepEqual(found?.toFetch.map((f) => f.named), to_fetch.map((f) => f.named));
+  const left = (...names: string[]) => fileRows(found, names.map((name, i) => inFolder(`f${i}`, { name }))).filter((r) => r.state === "yours").map((r) => r.name);
+  assert.deepEqual(left(), ["The topic DON27BZ02-NV099", "Its instructions", "Its questions"]);
+  assert.deepEqual(left("topic_DON27BZ02-NV099_Edge.DOCX"), ["Its instructions", "Its questions"]);
+  assert.deepEqual(left("DON27BZ02-NV099 topic details (DSIP).pdf", "DON27BZ02-NV099 Q&A.pdf"), ["Its instructions"]);
+  assert.deepEqual(left("Navy/Instructions, Release 2.pdf", "NV099_QA.docx"), ["The topic DON27BZ02-NV099"]);
+  assert.deepEqual(left("DON27BZ02-NV099 notice.pdf", "topic_DON27BZ02-NV011.docx", "Quality plan.pdf"), ["The topic DON27BZ02-NV099", "Its instructions", "Its questions"]);
 });
 
 test("sizes in words", () => {

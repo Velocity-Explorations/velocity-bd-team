@@ -16,6 +16,7 @@ from typing import Any
 from playwright.sync_api import Page
 
 from portals.shared.browser import close_all, launch
+from portals.vulcan_sof.auth import PAUSED
 
 LOGIN_URL = "https://vulcan-sof.com/login/ng2/auth/login"
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -74,6 +75,9 @@ def recon(url: str = LOGIN_URL) -> dict[str, Any]:
 
 
 def main() -> int:
+    if PAUSED:
+        print(f"Vulcan SOF is paused {PAUSED}.")
+        return 2
     result = recon()
     print(json.dumps({"inputs": result["inputs"], "buttons": result["buttons"]}, indent=2))
     print(f"\nfinal url: {result['url']}")

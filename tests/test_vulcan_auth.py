@@ -86,11 +86,21 @@ def test_submit_otp_falls_back_to_enter(page) -> None:
     assert page.evaluate("() => document.querySelector('input').value") == "123456"
 
 
+def test_login_refuses_while_vulcan_is_paused() -> None:
+    """Its terms of use bar automated access (David, 11 Dec 2026), so no scan, script or test signs in."""
+    from portals.vulcan_sof import auth
+
+    assert auth.PAUSED
+    with pytest.raises(auth.Paused, match="bar automated access"):
+        auth.login(object(), None, "u", "p")   # type: ignore[arg-type]
+
+
 def test_login_with_bad_page_returns_false_without_raising(page, monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_goto(url: str, **kwargs: object) -> None:
         page.set_content("<html><body>Maintenance. Please sign in later.</body></html>")
 
     monkeypatch.setattr(page, "goto", fake_goto)
+    monkeypatch.setattr(auth, "PAUSED", "")
     assert auth.login(page, None, "user@example.invalid", "pw") is False
 
 
@@ -103,5 +113,6 @@ def test_login_lets_a_refused_mailbox_through_so_the_run_says_what_to_fix(monkey
         raise MailboxRefused("Vulcan SOF asked for an emailed sign-in code, and Gmail rejected VELOCITY_GMAIL_APP_PASSWORD")
 
     monkeypatch.setattr(auth, "_login", refused)
+    monkeypatch.setattr(auth, "PAUSED", "")
     with pytest.raises(MailboxRefused):
         auth.login(object(), None, "u", "p")   # type: ignore[arg-type]

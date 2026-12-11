@@ -10,7 +10,7 @@ from playwright.sync_api import Page
 from config import require
 from portals.shared.keyword_filter import filter_calls
 from portals.shared.session import save_cookies
-from portals.vulcan_sof.auth import COOKIE_FILE, SLUG, login
+from portals.vulcan_sof.auth import COOKIE_FILE, PAUSED, SLUG, login
 from portals.vulcan_sof.scrape import PORTAL as PORTAL_NAME
 from portals.vulcan_sof.scrape import scrape_all
 
@@ -51,4 +51,5 @@ PORTAL = {
     "keywords": KEYWORDS_PATH,
     "how_to_submit": HOW_TO_SUBMIT,
     "notes": NOTES_PATH,
+    "paused": PAUSED,
 }

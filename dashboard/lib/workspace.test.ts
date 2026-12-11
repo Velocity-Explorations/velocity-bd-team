@@ -578,6 +578,8 @@ test("a call's attachments as the scan kept them: SAM.gov's links, Vulcan SOF's 
     [{ name: "Attachment 1", url: "https://sam.gov/a/download" }, { name: "Attachment 2", url: "https://sam.gov/b/download" }]);
   assert.deepEqual(knownAttachments({ vulcan_documents: ["Solicitation", "Pricing template"] }),
     [{ name: "Solicitation", url: null }, { name: "Pricing template", url: null }]);
+  assert.deepEqual(knownAttachments({ nstxl_documents: [{ name: "RFS.pdf", url: "https://nstxl.example/rfs.pdf" }] }),
+    [{ name: "RFS.pdf", url: "https://nstxl.example/rfs.pdf" }]);
   assert.deepEqual(knownAttachments({ spacefl_document_links: [{ name: "RFP", url: "https://cdn.example/rfp.pdf" }] }),
     [{ name: "RFP", url: "https://cdn.example/rfp.pdf" }]);
   assert.deepEqual(knownAttachments('{"samgov_attachments": ["https://sam.gov/x"]}'), [{ name: "Attachment 1", url: "https://sam.gov/x" }]);

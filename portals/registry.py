@@ -11,6 +11,7 @@
         "how_to_submit": "one line",     # optional: how a response is submitted
         "notes": Path,                   # optional: NOTES.md, what the assistant should know
         "watch": fn(run_id) -> [str],    # optional: checks after a completed scan; run.py alerts each message
+        "paused": "why",                 # optional: while it is there, nothing fetches from the portal
     }
 
 Adding a portal means adding a package; run.py never changes. portals/shared/ holds the
@@ -46,6 +47,10 @@ class Portal:
     how_to_submit: str = ""
     notes: Path | None = None
     watch: Callable[[int], list[str]] | None = None
+    paused: str = ""       # why nothing fetches from it; its stored calls stay, and can still be filtered and judged
+
+    def pause_line(self) -> str:
+        return f"{self.name}: paused, not scanned ({self.paused})"
 
 
 def _from_dict(spec: dict[str, Any], module_name: str) -> Portal:
@@ -63,6 +68,7 @@ def _from_dict(spec: dict[str, Any], module_name: str) -> Portal:
         how_to_submit=str(spec.get("how_to_submit") or ""),
         notes=Path(spec["notes"]) if spec.get("notes") else None,
         watch=spec.get("watch"),
+        paused=str(spec.get("paused") or ""),
     )
 
 

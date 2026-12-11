@@ -167,6 +167,8 @@ def _minutes(run: dict[str, Any]) -> int | None:
 def propose_scan(portal: str, reason: str = "", requested_by: str = "assistant") -> dict[str, Any]:
     """Ask for a scan of one portal now instead of waiting for the weekly run."""
     p = resolve_portal(portal)
+    if p.paused:
+        raise ToolError(f"{p.name} is paused, so it is not scanned: {p.paused}.")
     runs = recent_runs(component=p.slug, limit=20)
     completed = next((r for r in runs if r["status"] == "completed"), None)
     parts = []

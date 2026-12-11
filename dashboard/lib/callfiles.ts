@@ -8,8 +8,9 @@ export type CallFile = {
   id: string; name: string; link: string; size: number; origin: string; how: string; why: string; transcript: string;
   characters: number; sent: number;
 };
-/** A file the portal would not give the worker, for the owner: its name, its link when there is one, and the reason. */
-export type ToFetch = { name: string; url: string; why: string };
+/** A file that is the owner's to fetch, because the portal would not give it to the worker or no robot may ask (PRO-960): its
+ *  name, its link, the reason or where it is, and the words its name has once it is in the folder. */
+export type ToFetch = { name: string; url: string; why: string; named?: string[] };
 type Listed = { folder: string; note: string; files: CallFile[]; toFetch: ToFetch[] };
 export type CallFiles = Listed & { step: string; at: string | null };
 /** A file in the folder as the idle worker last saw it (drive_items). */
@@ -41,7 +42,10 @@ function recorded(step: Step): Listed | null {
       id: words(f.id), name: words(f.name), link: words(f.link), size: Number(f.size) || 0, origin: words(f.origin), how: words(f.how),
       why: words(f.why), transcript: words(f.transcript), characters: Number(f.characters) || 0, sent: Number(f.sent) || 0,
     })),
-    toFetch: named(to_fetch).map((f) => ({ name: words(f.name), url: words(f.url), why: words(f.why) })),
+    toFetch: named(to_fetch).map((f) => ({
+      name: words(f.name), url: words(f.url), why: words(f.why),
+      ...(Array.isArray(f.named) ? { named: f.named.filter((w): w is string => typeof w === "string" && w !== "") } : {}),
+    })),
   };
 }
 
@@ -75,17 +79,24 @@ export function fileLine(file: CallFile): string {
   return line ? line[0].toUpperCase() + line.slice(1) : "Read";
 }
 
-/** A row of the section: the file, its line, and whether the Writer has it ("read"), will at the next step ("next") or does
- *  not ("left"). */
-export type FileRow = { id: string; name: string; link: string; line: string; state: "read" | "next" | "left"; transcript: string };
+/** Whether a file in the folder is the one: its name has every word of one of the entries, as drafting/owner_files.py here(). */
+function isHere(wanted: ToFetch, folder: FolderFile[]): boolean {
+  const held = folder.map((f) => new Set(f.name.toLowerCase().match(/[a-z0-9]+/g) ?? []));
+  return (wanted.named ?? []).some((entry) => held.some((words) => entry.split(" ").every((word) => words.has(word))));
+}
+
+/** A row of the section: the file, its line, and whether the Writer has it ("read"), will at the next step ("next"), does not
+ *  ("left"), or it is the owner's to fetch ("yours"). */
+export type FileRow = { id: string; name: string; link: string; line: string; state: "read" | "next" | "left" | "yours"; transcript: string };
 
 /** Each file as the newest step found it. Once the worker has looked in the folder since, what came or changed after that
- *  step is the next one's to read, and what is gone is left out. Last, what the portal would not give the worker. */
+ *  step is the next one's to read, and what is gone is left out. Last, what is the owner's to fetch and not there yet. */
 export function fileRows(found: CallFiles | null, folder: FolderFile[]): FileRow[] {
   const time = (at: string | null | undefined) => (at ? Date.parse(at) : 0);
   const row = (f: CallFile): FileRow => ({ id: f.id, name: f.name, link: f.link, line: `${fileLine(f)}.`, state: wasRead(f) ? "read" : "left", transcript: f.transcript });
   const read = time(found?.at);
-  const yours = (found?.toFetch ?? []).map((f, i): FileRow => ({ id: `to-fetch-${i}`, name: f.name, link: f.url, line: `Yours to fetch: ${f.why}.`, state: "left", transcript: "" }));
+  const yours = (found?.toFetch ?? []).filter((f) => !isHere(f, folder))
+    .map((f, i): FileRow => ({ id: `to-fetch-${i}`, name: f.name, link: f.url, line: `Yours to fetch: ${f.why}.`, state: "yours", transcript: "" }));
   if (!folder.length || (found && Math.max(...folder.map((f) => time(f.indexed_at))) <= read)) return [...(found?.files ?? []).map(row), ...yours];
   const known = new Map((found?.files ?? []).map((f) => [f.id, f]));
   const standing = folder.map((f): FileRow => {
@@ -97,11 +108,13 @@ export function fileRows(found: CallFiles | null, folder: FolderFile[]): FileRow
   return [...standing, ...yours];
 }
 
-/** "4 of 5 read", "5 files, none read yet", or "no files yet". */
+/** "4 of 5 read", "5 files, none read yet", or "no files yet", then ", 3 to fetch" when some are the owner's. */
 export function filesCount(rows: FileRow[]): string {
-  const read = rows.filter((r) => r.state === "read").length;
-  if (!rows.length) return "no files yet";
-  return read ? `${read} of ${rows.length} read` : `${rows.length} ${rows.length === 1 ? "file" : "files"}, none read yet`;
+  const files = rows.filter((r) => r.state !== "yours");
+  const read = files.filter((r) => r.state === "read").length;
+  const yours = rows.length - files.length;
+  const have = !files.length ? "no files yet" : read ? `${read} of ${files.length} read` : `${files.length} ${files.length === 1 ? "file" : "files"}, none read yet`;
+  return yours ? `${have}, ${yours} to fetch` : have;
 }
 
 /** How many of the files the Writer has, or will at the next step, that Requirements and checklist was written without; 0
@@ -111,5 +124,5 @@ export function newSinceRequirements(steps: Step[], rows: FileRow[]): number {
   const last = [...steps].sort((a, b) => b.id - a.id).find((s) => s.step === "requirements" && s.content);
   if (!last) return 0;
   const had = new Set((recorded(last)?.files ?? []).filter(wasRead).map((f) => f.id));
-  return rows.filter((r) => r.state !== "left" && !had.has(r.id)).length;
+  return rows.filter((r) => (r.state === "read" || r.state === "next") && !had.has(r.id)).length;
 }

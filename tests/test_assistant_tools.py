@@ -1,6 +1,7 @@
 """The assistant's read tools, against a made-up portal and a throwaway ledger."""
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -190,6 +191,16 @@ def test_scraper_health_reports_failures_and_badly_read_pages(ledger_db: str, po
     second = tools.scraper_health("example", now=NOW)["portals"][0]
     assert second["consecutive_failures"] == 2
     assert "failed" in second["text"] and "LoginFailed" in second["text"] and "2 runs in a row" in second["text"]
+
+
+def test_scraper_health_says_a_portal_is_paused_and_why(ledger_db: str, portal: Portal, monkeypatch: pytest.MonkeyPatch) -> None:
+    run = lq.start_run("Example", component="example")
+    finish(run, "completed", {"fetched": 3}, started=NOW - timedelta(days=30))
+    paused = dataclasses.replace(portal, paused="its terms bar automated access")
+    monkeypatch.setattr(tools.registry, "discover", lambda: [paused])
+    entry = tools.scraper_health("example", now=NOW)["portals"][0]
+    assert entry["text"].startswith("Example: paused, not scanned (its terms bar automated access). The last scan completed at ")
+    assert "no completed scan for" not in entry["text"] and entry["consecutive_failures"] == 0
 
 
 def test_scraper_health_flags_a_scan_overdue(ledger_db: str, portal: Portal) -> None:

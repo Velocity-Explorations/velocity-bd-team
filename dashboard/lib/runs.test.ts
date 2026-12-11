@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isProblem, isStale, pickRunsSort, pickRunsView, portalScan, portalsScanned, runHeadline } from "./runs.ts";
+import { isProblem, isStale, PAUSED, pickRunsSort, pickRunsView, portalScan, portalsScanned, runHeadline } from "./runs.ts";
 
 const NOW = new Date("2026-10-28T12:00:00Z");
 const run = (status: string, started: string, finished: string | null = null) => ({ status, started_at: started, finished_at: finished });
@@ -72,6 +72,14 @@ test("Portals scanned counts the portals whose newest scan completed within the 
   ];
   assert.deepEqual(portalsScanned(latest, NOW), { clean: 3, total: 7 });
   assert.deepEqual(portalsScanned([], NOW), { clean: 0, total: 0 });
+});
+
+test("a paused portal says so, whatever its last scan was, and is not counted as one to scan (PRO-960)", () => {
+  assert.deepEqual(Object.keys(PAUSED), ["Vulcan SOF"]);
+  const old = { ...scan("error", "2026-09-01T05:00:00Z", '{"fetched": 0}'), portal: "Vulcan SOF" };
+  const line = portalScan(old, NOW);
+  assert.deepEqual([line.flag, line.tone], [`paused ${PAUSED["Vulcan SOF"]}`, "grey"]);
+  assert.deepEqual(portalsScanned([old, scan("completed", "2026-10-26T05:00:00Z", null)], NOW), { clean: 1, total: 1 });
 });
 
 test("the run history shows every run unless Problems is chosen (AV3)", () => {
