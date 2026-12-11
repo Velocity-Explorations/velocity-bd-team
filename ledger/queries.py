@@ -1574,7 +1574,9 @@ def pursued_calls(exclude_id: str | None = None) -> list[dict[str, Any]]:
 
 CHANGE_DECISIONS = ("accepted", "rejected", "edited")
 REVIEWER_CODES = ("evaluator_1", "evaluator_2", "leadership")   # the external evaluator, the second evaluator, Velocity leadership
-JOB_KINDS = ("slop_scan", "drive_refresh", "fit_scores")
+WORKER_JOBS = ("slop_scan", "drive_refresh", "fit_scores")
+ASSISTANT_JOBS = ("judge_call",)   # a call a person added, for both judges (PRO-985): run.py --assistant may call the review
+JOB_KINDS = WORKER_JOBS + ASSISTANT_JOBS
 NO_BAND_UNDER_WORDS = 150   # PW21: a scan of a shorter text has no band
 
 
@@ -1646,7 +1648,7 @@ def accept_open_changes(step_id: int, by: str) -> int:
 
 
 def queue_job(kind: str, pursuit_id: int | None, payload: Any, requested_by: str) -> int:
-    """A job for the worker other than a step: Check again (`slop_scan`), or a Drive refresh."""
+    """A job other than a step: Check again (`slop_scan`) or a Drive refresh for the worker, a call to judge for the assistant."""
     if kind not in JOB_KINDS:
         raise ValueError(f"unknown job kind: {kind}")
     now = now_iso()
@@ -1656,16 +1658,24 @@ def queue_job(kind: str, pursuit_id: int | None, payload: Any, requested_by: str
         return int(cur.fetchone()[0])
 
 
-def claim_next_job() -> dict[str, Any] | None:
-    """The worker takes the oldest queued job: queued -> working."""
+def claim_next_job(kinds: Sequence[str] = WORKER_JOBS) -> dict[str, Any] | None:
+    """The worker takes the oldest queued job of its kinds, and the assistant of its own: queued -> working."""
     with tx() as conn:
-        for row in rows(q(conn, "SELECT id FROM worker_jobs WHERE state = 'queued' ORDER BY id LIMIT 5")):
+        for row in rows(q(conn, f"SELECT id FROM worker_jobs WHERE state = 'queued' AND kind IN ({_placeholders(len(kinds))}) "
+                                "ORDER BY id LIMIT 5", tuple(kinds))):
             now = now_iso()
             cur = q(conn, "UPDATE worker_jobs SET state = 'working', started_at = ?, updated_at = ? WHERE id = ? AND state = 'queued'",
                     (now, now, row["id"]))
             if cur.rowcount == 1:
                 return one(q(conn, "SELECT * FROM worker_jobs WHERE id = ?", (row["id"],)))
     return None
+
+
+def requeue_working_jobs(kinds: Sequence[str]) -> int:
+    """Jobs of these kinds that a stopped program left half done wait again; how many."""
+    with tx() as conn:
+        return q(conn, f"UPDATE worker_jobs SET state = 'queued', started_at = NULL, updated_at = ? WHERE state = 'working' "
+                       f"AND kind IN ({_placeholders(len(kinds))})", (now_iso(), *kinds)).rowcount
 
 
 def finish_job(job_id: int, state: str, result: str) -> bool:

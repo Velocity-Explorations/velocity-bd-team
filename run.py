@@ -346,11 +346,17 @@ def tag_by_rules(run_id: int) -> int:
     """Tag every call this run saw with the tags its own data makes certain (review/tags.py), so
     they follow the data, after writing the tag list the dashboard reads. Returns how many calls
     were tagged."""
-    from ledger.queries import calls_in_run, save_tag_list, set_tags
+    from ledger.queries import calls_in_run
+
+    return tag_rows(calls_in_run(run_id))
+
+
+def tag_rows(seen: list[dict[str, Any]]) -> int:
+    """The tags these calls' own data makes certain, and the tag list they are named from."""
+    from ledger.queries import save_tag_list, set_tags
     from review.tags import catalog, rule_tags, tag_list
 
     save_tag_list(catalog(tag_list()))
-    seen = calls_in_run(run_id)
     for row in seen:
         set_tags(row["id"], "rule", rule_tags(row, tag_list()))
     return len(seen)
@@ -468,7 +474,9 @@ def rejudge_open(dry_run: bool = False, judged_before: str = "", longer_than: in
     from review.reviewer import GROK_MODEL_ID, MODEL_ID, build_prompt, review_calls
 
     _console_logging()
-    rows = [row for row, _ in open_undecided(calls_where(filter_result="kept", reviewed=True), datetime.now(timezone.utc))
+    stored = calls_where(filter_result="kept", reviewed=True)
+    stored += [row for row in calls_where(filter_result="kept", reviewed=False) if row["source_type"] == "manual"]   # added, and never judged
+    rows = [row for row, _ in open_undecided(stored, datetime.now(timezone.utc))
             if len(row["description"] or "") > longer_than or not longer_than]
     named, rated = main_work_by_call(), rated_at_by_call() if judged_before else {}
 
@@ -1231,18 +1239,54 @@ def answer_suggestion(row: dict[str, Any]) -> str:
     return "done"
 
 
+def judge_added(job: dict[str, Any]) -> str:
+    """A call a person added on the dashboard (PRO-985), judged as a scan's new call is: its keywords, the tags its data
+    makes certain, Claude's verdict, Grok's, and the fit score. The state the job ended in."""
+    from ledger.queries import finish_job, latest_judgments, set_filter
+    from portals.shared.keyword_filter import decide, load_keywords
+    from review.feedback import build_examples_block
+    from review.reviewer import is_judgment, review_calls
+
+    call_id = str(_payload(job).get("call_id") or "")
+    row = get_call(call_id)
+    if row is None:
+        finish_job(job["id"], "failed", "That call is no longer in the ledger.")
+        return "failed"
+    try:
+        portal = next((p for p in registry.discover() if p.name == row["portal"] and p.keywords), None)
+        if portal is not None and portal.keywords is not None:   # the fit score reads the keywords that matched
+            found = decide({**row, "source_type": "manual"}, load_keywords(portal.keywords))
+            set_filter(call_id, "kept", reason=None, tier=found.tier, keywords=found.keywords)
+        tag_rows([row])
+        examples = build_examples_block()
+        passed, dropped = review_calls([row], review_model(), feedback_examples_block=examples)
+        second_judge([row], examples)
+        score_fit([get_call(call_id) or row])
+    except Exception as exc:   # the job says so, and the assistant goes on serving
+        log.warning("Job %s: %s could not be judged: %s: %s", job["id"], call_id, type(exc).__name__, str(exc)[:200])
+        finish_job(job["id"], "failed", "The judges could not rate it. run.py --rejudge-open asks them again.")
+        return "failed"
+    claude = (passed + dropped)[0]
+    grok = latest_judgments(call_id).get("grok")
+    said = f"Claude: {claude.verdict}" if is_judgment(claude.reason) else "Claude did not answer"
+    finish_job(job["id"], "done", f"{said}; " + (f"Grok: {grok['verdict']}." if grok else "Grok did not answer."))
+    log.info("Job %s: %s judged (%s)", job["id"], call_id, claude.verdict)
+    return "done"
+
+
 def run_assistant(model: Any = None, max_questions: int | None = None, poll_s: float = ASSISTANT_POLL_S) -> int:
-    """`--assistant`: answer Ask Grok's questions and make Start the draft's suggestions as they arrive, until stopped.
-    With max_questions (tests), stop after that many, or as soon as none is waiting."""
+    """`--assistant`: answer Ask Grok's questions, make Start the draft's suggestions and judge the calls people add
+    (PRO-985) as they arrive, until stopped. With max_questions (tests), stop after that many, or as soon as none is waiting."""
     from assistant.grok import GrokChat
-    from ledger.queries import claim_next_question, claim_next_suggestion, requeue_working_questions, worker_beat, worker_started
+    from ledger.queries import (ASSISTANT_JOBS, claim_next_job, claim_next_question, claim_next_suggestion, requeue_working_jobs,
+                                requeue_working_questions, worker_beat, worker_started)
 
     model = model or GrokChat()
     tools = assistant_tools()
     worker_started(ASSISTANT)
-    again = requeue_working_questions()
+    again = requeue_working_questions() + requeue_working_jobs(ASSISTANT_JOBS)
     if again:
-        log.info("%d question(s) left half answered wait again", again)
+        log.info("%d question(s), suggestion(s) or call(s) left half done wait again", again)
     handled, beat = 0, time.monotonic()
     try:
         while max_questions is None or handled < max_questions:
@@ -1252,6 +1296,14 @@ def run_assistant(model: Any = None, max_questions: int | None = None, poll_s: f
                 if wanted is not None:
                     worker_beat(ASSISTANT, "working", f"suggesting for {wanted['call_id']}")
                     answer_suggestion(wanted)
+                    handled += 1
+                    worker_beat(ASSISTANT, "idle")
+                    beat = time.monotonic()
+                    continue
+                job = claim_next_job(ASSISTANT_JOBS)
+                if job is not None:
+                    worker_beat(ASSISTANT, "working", f"having a call judged (job {job['id']})")
+                    judge_added(job)
                     handled += 1
                     worker_beat(ASSISTANT, "idle")
                     beat = time.monotonic()

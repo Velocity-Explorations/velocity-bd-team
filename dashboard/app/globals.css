@@ -4299,6 +4299,34 @@ dialog.start-draft {
   overflow-wrap: anywhere;
 }
 
+/* ------------------------------------------------------------------ Add a call (PRO-985) */
+
+.add-call input {
+  width: 100%;
+  height: var(--control-height);
+  padding: 0 10px;
+  background: var(--field);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  font: var(--type-small);
+  color-scheme: dark;
+}
+
+.add-call input:hover {
+  border-color: var(--line-hover);
+}
+
+.add-call [aria-invalid] {
+  border-color: var(--conflict);
+}
+
+.add-call-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 16px;
+}
+
 /* A call's draft badge on its own line under its details; it opens a menu (DB1 to DB3). */
 .draft-line {
   margin-top: 4px;

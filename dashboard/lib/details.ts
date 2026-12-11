@@ -165,6 +165,8 @@ export function callDetails(row: DetailRow, now: Date = new Date()): Detail[] {
   if (text(row.naics_code)) items.push({ text: `NAICS ${text(row.naics_code)}` });
 
   const extra = readExtra(row.extra);
+  const by = text(extra.manual_added_by);   // a person added it on the dashboard (PRO-985)
+  if (by) items.push({ text: `added by ${by}`, title: `Added on the dashboard${isoDay(text(extra.manual_added_at).slice(0, 10)) ? `, ${shortDate(text(extra.manual_added_at).slice(0, 10), now)}` : ""}` });
   const number = text(extra.samgov_solicitation_number);
   if (number) items.push({ text: number });
   items.push(...forecastDetails(extra));
@@ -211,5 +213,6 @@ export function noDeadlineLabel(extra: string | null | undefined): string | null
   if (data.nasa_no_deadline === true) return "forecast";
   if (data.nstxl_no_deadline === true) return data.nstxl_members_only === true ? "members only" : "see documents";
   if (data.apfit_no_deadline === true) return "set by sponsor";
+  if (data.manual_no_deadline === true) return "none given";
   return Object.entries(data).some(([key, value]) => key.endsWith("_no_deadline") && value === true) ? "no close date" : null;
 }

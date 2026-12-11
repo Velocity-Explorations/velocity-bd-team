@@ -6,7 +6,8 @@ Each row needs id, title and description. Decisions are written to the ledger wi
 set_filter(). Order of rules: blocklist regex rejects; no broad keyword rejects; otherwise
 keep, "tight" if a tight keyword also hits, else "broad". Keywords are looked for in the whole
 text, and the blocklist in the title and the opening BLOCK_CHARS of the description, where a call
-says what it is: the rest of a long one can say "repair" once and still be a software call. Matching is substring on the
+says what it is: the rest of a long one can say "repair" once and still be a software call. A call
+a person added on the dashboard (source_type "manual", PRO-985) is kept whatever its words. Matching is substring on the
 lowercased title + description, on purpose: it is predictable and editable from YAML. The
 exception is a keyword of three characters or fewer, found only as a whole word: on 6 Nov 2026,
 264 of the 281 calls "ai" matched held it only inside words like "available", "email" and "naics".
@@ -210,12 +211,13 @@ def found(keyword: str, text: str) -> bool:
 def decide(row: Mapping[str, Any], kw: Keywords) -> Decision:
     text = search_text(row)
     title = str(row.get("title") or "")
+    added = row.get("source_type") == "manual"
     opening = search_text(row, BLOCK_CHARS)
     for pattern in kw.blocklist:
-        if pattern.search(opening):
+        if pattern.search(opening) and not added:
             return Decision(row["id"], title, "rejected", reason=f"blocklist: {pattern.pattern}")
     broad_hits = [k for k in kw.broad if found(k, text)]
-    if not broad_hits:
+    if not broad_hits and not added:
         return Decision(row["id"], title, "rejected", reason=REASON_NO_KEYWORD)
     tight_hits = [k for k in kw.tight if found(k, text)]
     hits = list(dict.fromkeys(broad_hits + tight_hits))

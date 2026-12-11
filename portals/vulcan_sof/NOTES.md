@@ -7,7 +7,7 @@ changes.
 
 The scan is off (David, PRO-960). Vulcan SOF's terms of use, updated on 18 Nov 2026, bar automated access (section 1.4,
 Improper Use), and since then a sign-in stops at a page that asks for them to be accepted. The calls stored here are as
-the scan of 16 Nov 2026 read them. Someone checks the calls page by hand for new ones, and a draft lists the call's
+the scan of 16 Nov 2026 read them. Someone checks the calls page by hand and adds new ones with Add a call on the dashboard, and a draft lists the call's
 documents for its owner to download (drafting/owner_files.py). The scan starts again only once Vulcan allows it in
 writing or gives an approved feed: docs/RUNBOOK.md, Pausing a portal.
 

@@ -4,6 +4,7 @@ import { CallCell, DescriptionCell, DueCell, VotesCell } from "@/components/Call
 import { DecideCell } from "@/components/DecideCell";
 import { DraftBadge } from "@/components/DraftBadge";
 import { FilterBar } from "@/components/FilterBar";
+import { AddCall } from "@/components/AddCall";
 import { HeaderCell } from "@/components/HeaderCell";
 import { RankingTable } from "@/components/RankingTable";
 import { ReasonsPanel } from "@/components/RowPanels";
@@ -340,6 +341,7 @@ export default async function NeedsReviewPage({ searchParams }: { searchParams: 
         chips={chips}
         clearHref={viewHome}
         summary={`${pages.pages > 1 ? `${pages.from} to ${pages.to} of ${pages.total} calls` : `${pages.total} ${pages.total === 1 ? "call" : "calls"}`}${order}`}
+        add={<AddCall canAdd={Boolean(viewer)} />}
       />
 
       <section>
