@@ -242,3 +242,94 @@ def test_a_draft_within_the_budget_is_not_cut_and_fits(ledger_db: str, tmp_path:
     assert "tightening to the page budget" not in model.labels()
     fit = next(c for c in result.content["checks"] if c["check"] == "Page fit")
     assert (fit["ok"], fit["result"]) == (True, "fits") and "for a limit of 13 pages" in fit["detail"]
+
+
+PARTS = {"pages": 3, "part_limits": [{"part": "Part 1", "pages": 1}, {"part": "Part 2", "pages": 2}],
+         "sections": [{"title": "Part 1.1 Empirical Feasibility & Test Data", "pages": 0.5},
+                      {"title": "Part 1.2 Audit Readiness", "pages": 0.5}, {"title": "Part 2.1 Objectives", "pages": 2},
+                      {"title": "Marketplace abstract and video pitch", "share": "outside the page limit"}]}
+GAP = "[NEEDS INPUT: the audit date]"
+PART_2 = "\n\n".join(["## 2. Part 2: Approach", "### 2.1 Objectives", "counted " * 300, "#### 2.1.1 Dual use", "counted " * 100,
+                      "### 2.2 Personnel", "counted " * 50])
+
+
+def _part_1(words: int) -> str:
+    """Part 1 as the formatting pass leaves it: a numbered heading over its sections, with two placeholders to fill."""
+    return "\n\n".join(["## 1. Part 1: Feasibility", "### 1.1 Empirical Feasibility & Test Data", "counted " * words,
+                        "### 1.2 Audit Readiness", f"The audit {GAP} and {GAP}."])
+
+
+def _parted(part_1: str) -> str:
+    return "\n\n".join(["# The topic", part_1, PART_2, "## 3. Marketplace abstract and video pitch", OUTSIDE])
+
+
+def test_each_part_the_call_limits_is_held_to_its_own_pages(ledger_db: str, tmp_path: Path) -> None:
+    """PRO-990: on 16 Dec 2026 Page fit held a volume to its 3 pages as a whole, though the call gives Part 1
+    one page and Part 2 two."""
+    ctx = _context(tmp_path, Model(), "final")
+    outline_step(ctx.pursuit["id"], PARTS)
+    budget = write.page_budget(ctx)
+    assert budget.parts == (("Part 1", 1.0), ("Part 2", 2.0))
+    long, short, two = _part_1(450), _part_1(150), steps.text_words(PART_2)
+    over, one = steps.text_words(long), steps.text_words(short)
+    assert budget.count(_parted(long)) <= budget.words                       # the volume fits as a whole
+    fit = write.page_fit(budget, _parted(long))
+    assert (fit["ok"], fit["result"]) == (False, "over")
+    assert fit["detail"].startswith(f"Part 1: {over:,} words for 1 page (about 350): cut about {over - 350:,}; about ")
+    fit = write.page_fit(budget, _parted(short))
+    assert (fit["ok"], fit["result"]) == (True, "fits")
+    assert f"; Part 1: {one:,} of about 350 words, about {350 - one:,} words of room for its 2 placeholders; " in fit["detail"]
+    assert fit["detail"].endswith(f"; Part 2: {two:,} of about 700 words; 1 section is outside the limit")
+    assert ("Parts with a page limit of their own, inside the total: keep each within its own.\n"
+            "- Part 1: 1 page, about 350 words\n- Part 2: 2 pages, about 700 words") in budget.lines()
+
+
+def test_an_outline_that_gives_no_part_limits_has_them_read_from_its_text(ledger_db: str, tmp_path: Path) -> None:
+    """An outline of 9 Dec 2026 states its part limits only in its text, as the call does."""
+    ctx = _context(tmp_path, Model(), "final")
+    document = ("- Vol 2: 3 pages maximum (Part 1: 1 page; Part 2 (2 pages)).\n### Part 1: Phase I Feasibility Documentation (1 page)\n"
+                "- Part 3: 10 pages, the commercialization plan")
+    outline_step(ctx.pursuit["id"], {**{k: v for k, v in PARTS.items() if k != "part_limits"}, "document": document})
+    assert write.page_budget(ctx).parts == (("Part 1", 1.0), ("Part 2", 2.0))   # no outline section is in Part 3
+
+
+def test_a_heading_belongs_to_the_part_it_names_or_whose_section_it_is() -> None:
+    budget = write.Budget(3, (), (), ("Part 1.1 Empirical Feasibility & Test Data", "Part 2.1 Objectives"),
+                          (("Part 1", 1.0), ("Part 2", 2.0)))
+    assert budget.part_of("1. Part 1: Feasibility") == budget.part_of("Part 1.2 Audit Readiness") == "Part 1"
+    assert budget.part_of("1.1 Empirical Feasibility & Test Data") == "Part 1"     # a flat heading, by its outline section
+    assert budget.part_of("2.1 **Objectives**") == "Part 2"
+    assert budget.part_of("10. Part 10: Annex") is budget.part_of("Part 12") is budget.part_of("3. Glossary") is None
+
+
+def test_a_part_runs_to_the_next_heading_beside_or_above_it_that_is_in_no_part(ledger_db: str, tmp_path: Path) -> None:
+    ctx = _context(tmp_path, Model(), "final")
+    outline_step(ctx.pursuit["id"], PARTS)
+    budget = write.page_budget(ctx)
+    short = _part_1(150)
+    assert budget.part_counts(_parted(short)) == {"Part 1": (steps.text_words(short), 2), "Part 2": (steps.text_words(PART_2), 0)}
+    one = "\n\n".join(["## 1.1 Empirical Feasibility & Test Data", "counted " * 150, "## 1.2 Audit Readiness", GAP])
+    two = "\n\n".join(["## Part 2.1 Objectives", "counted " * 300, "### Dual use", "counted " * 100])
+    flat = "\n\n".join(["# The topic", one, two, "## 3. Glossary", "unclaimed " * 80, "## 4. Marketplace abstract and video pitch", OUTSIDE])
+    assert budget.part_counts(flat) == {"Part 1": (steps.text_words(one), 1), "Part 2": (steps.text_words(two), 0)}
+
+
+def test_the_outline_names_each_part_the_call_limits_on_its_own(ledger_db: str, tmp_path: Path) -> None:
+    class Parted(Model):
+        def __call__(self, prompt: Prompt, label: str, max_tokens: int) -> str:
+            reply = super().__call__(prompt, label, max_tokens)
+            given = ('"part_limits": [{"part": "Part 1: Feasibility", "pages": 1}, {"part": "Part 2", "pages": "2 pages"}, '
+                     '{"part": "", "pages": 3}], ')
+            return reply.replace('"page_limit"', given + '"page_limit"', 1) if label == "building outline" else reply
+
+    result = write.outline(_context(tmp_path, Parted(), "outline", EARLIER))
+    assert result.content["part_limits"] == [{"part": "Part 1", "pages": 1.0}, {"part": "Part 2", "pages": 2.0}]
+    assert '"part_limits"' in write.OUTLINE_SPEC and "such as Part 1.2" in write.OUTLINE_SPEC
+
+
+def test_the_submit_gate_names_the_part_that_runs_over(ledger_db: str, tmp_path: Path) -> None:
+    long = _part_1(450)
+    ctx = _context(tmp_path, Model(), "submit", {**EARLIER, "draft_final.md": _parted(long)})
+    outline_step(ctx.pursuit["id"], PARTS)
+    over = steps.text_words(long)
+    assert f"- Page fit: Part 1: {over:,} words for 1 page (about 350): cut about {over - 350:,}; " in write.submit(ctx).summary
