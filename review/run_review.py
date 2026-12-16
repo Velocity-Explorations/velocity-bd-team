@@ -15,7 +15,7 @@ import time
 
 from config import ConfigError
 from ledger.queries import calls_for_review, latest_run_id
-from review.reviewer import AnthropicModel, review_calls
+from review.reviewer import claude_model, review_calls
 
 log = logging.getLogger("review.run")
 
@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        model = AnthropicModel()
+        model = claude_model()
     except ConfigError as exc:
         print(exc)
         return 2

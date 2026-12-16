@@ -1,6 +1,6 @@
 """LLM review of filtered calls: one verdict with a one-sentence reason per call.
 
-    passed, dropped = review_calls(rows, AnthropicModel())
+    passed, dropped = review_calls(rows, claude_model())
 
 The fail-safe is always "maybe", never "no": a model outage must not discard leads.
 Each call gets one retry after a second; both failing yields verdict "maybe" with a
@@ -23,6 +23,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from drafting.llm import PlanStop
 from ledger.queries import add_judgment, set_main_work, set_review, set_summary, set_tags
 from review.tags import OFFICE_SAYS_NOTHING, parse_main_work, parse_tags, prompt_block, tag_list
 
@@ -161,6 +162,27 @@ class AnthropicModel:
         if response.stop_reason == "max_tokens":   # a cut answer would be stored with half a reason; try again
             raise RuntimeError("answer cut off at the token limit")
         return "".join(block.text for block in response.content if block.type == "text")
+
+
+class ClaudeCodeModel:
+    """The Claude judge through Claude Code, signed in with David's plan (CLAUDE_ROUTE=claude-code, PRO-993). Raises on
+    any failure; the caller retries, except when the plan stopped the call."""
+
+    def __init__(self, model: str = MODEL_ID) -> None:
+        self.model = model
+
+    def complete(self, prompt: str, timeout: float) -> str:
+        from drafting import llm
+
+        return llm.generate(prompt, model=self.model, max_tokens=REVIEW_TOKENS, timeout=timeout,
+                            phase_label="reviewing a call", effort="low", via=llm.CLAUDE_CODE)
+
+
+def claude_model(model: str = MODEL_ID) -> AnthropicModel | ClaudeCodeModel:
+    """The Claude judge: through Claude Code on David's plan when CLAUDE_ROUTE says so, else the API (PRO-993)."""
+    from drafting import llm
+
+    return ClaudeCodeModel(model) if llm.claude_route() == llm.CLAUDE_CODE else AnthropicModel(model)
 
 
 class GrokModel:
@@ -315,6 +337,8 @@ def complete_text(prompt: str, model: ModelClient, sleep: Callable[[float], None
             if text and text.strip():
                 return text, ""
             raise RuntimeError("empty response")
+        except PlanStop:   # a limit reached, or extra usage: another try would only fail again, or spend (PRO-993)
+            raise
         except Exception as exc:
             message = f"{type(exc).__name__}: {str(exc)[:200]}"
             first_error = first_error or message

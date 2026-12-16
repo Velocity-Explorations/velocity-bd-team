@@ -306,10 +306,11 @@ def run_summaries(portal: Portal, no_review: bool) -> int:
 
 
 def review_model() -> Any:
-    """The reviewer's model client. Tests replace this with a scripted one."""
-    from review.reviewer import AnthropicModel
+    """The reviewer's model client: Claude through the API, or through Claude Code on David's plan (PRO-993). Tests
+    replace this with a scripted one."""
+    from review.reviewer import claude_model
 
-    return AnthropicModel()
+    return claude_model()
 
 
 GROK_KEY = "BD_XAI_API_KEY"   # the second judge's key; without it only Claude judges

@@ -1,6 +1,8 @@
 """What a model call costs, for the pursuit's $200 cap (PW19, PRO-577)."""
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from drafting import costs, llm
@@ -15,6 +17,13 @@ def test_sonnet_5_5_costs_two_dollars_in_and_ten_out_per_million_tokens() -> Non
     assert costs.cost_of(usage("claude-sonnet-5-5", i=1_000_000)) == pytest.approx(2.0)
     assert costs.cost_of(usage("claude-sonnet-5-5", o=1_000_000)) == pytest.approx(10.0)
     assert costs.cost_of(usage("claude-sonnet-5-5", cache_read=1_000_000, cache_write=1_000_000)) == pytest.approx(0.10 + 4.0)
+
+
+def test_a_call_on_the_claude_plan_costs_nothing() -> None:
+    """PRO-993: a call through Claude Code on David's plan bills no API account; its tokens are still kept."""
+    on_the_plan = dataclasses.replace(usage("claude-opus-5-5", i=1_000_000, o=1_000_000), billed=False)
+    assert costs.cost_of(on_the_plan) == 0.0
+    assert costs.cost_of(usage("claude-opus-5-5", i=1_000_000, o=1_000_000)) == pytest.approx(24.0)
 
 
 def test_cache_writes_cost_the_one_hour_rate_twice_the_input_price() -> None:

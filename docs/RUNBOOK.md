@@ -226,7 +226,8 @@ when a run fails: look for failures in data\logs and the Slack alerts.
 The worker runs the proposal workspace's steps on this PC. When someone chooses Start the draft on the
 dashboard, Discovery waits in the ledger until the worker takes it, and so on, one step at a time. It is
 one always-on program, `python -m drafting.worker`, that checks the ledger every 20 seconds and runs each
-step with Claude (claude-opus-5-5 at effort max, through `ANTHROPIC_API_KEY`; David, 9 Dec 2026, PRO-953).
+step with Claude (claude-opus-5-5 at effort max, through `ANTHROPIC_API_KEY` or David's Claude plan, below; David,
+9 Dec 2026, PRO-953).
 `WRITER_EFFORT` in `.env` names another level (low, medium, high or xhigh). `WRITER_MODEL=grok-4.7` in `.env` would
 switch it to Grok through `BD_XAI_API_KEY`; it is unset. It logs the model as it starts; after changing
 WRITER_MODEL or WRITER_EFFORT, restart it (Stopping it, below). Claude thinks before it answers and the thinking counts
@@ -238,6 +239,25 @@ at max thought through 72,000 tokens twice); one that runs out at high fails wit
 to its page limit (PRO-979) and the one that rewrites what the AI slop check marks (PRO-954) run at high from the start.
 A call's time cap is tripled at max effort (doubled at xhigh). A summary of the thinking streams as it goes, so a long think never reads as a dropped connection. When a safety classifier declines a call, the API
 reruns it on a fallback model chosen by the refusal's category, in the same call, and the log says so. A worker log line ending "(hit max_tokens, output cut off)" means an answer still ran out.
+
+**Claude on David's plan (PRO-993).** `CLAUDE_ROUTE=claude-code` in `.env` sends every Claude call, the worker's
+steps and the scans' Claude judge and summaries alike, through `claude -p` signed in with David's Claude plan instead of
+the API. No API account is billed: the calls count against the plan's five-hour and weekly limits, the same ones David's
+own Claude Code sessions use. Cards show these calls at $0; the worker log keeps their tokens and how much of each limit
+is used ("on the Claude plan (seven-day limit 11% used)"). Unset, or `api`, calls go to the API as before.
+
+- **Each call** runs `claude.exe` (`CLAUDE_CODE_BIN`, else `claude` on the PATH) in an empty folder in the temp
+  directory, with no tools, settings, MCP servers, skills, CLAUDE.md or saved session, the step's own system text in
+  place of Claude Code's, and the prompt and any PDF on stdin. `ANTHROPIC_API_KEY` is left out of its environment, since
+  with a key there `claude -p` bills the key's account. The API's server-side fallbacks and task budgets do not apply;
+  a call at xhigh or max still gets the whole 128,000-token output limit.
+- **A limit reached** fails the step with the limit and when it resets, and is not tried again: Retry once it resets.
+- **Extra usage:** a call that ran on the plan's extra usage, which is paid, stops the step after it, and the card says
+  so. Keep extra usage off for the plan; on 16 Dec 2026 it was off at the organization level.
+- **Sign-in:** the worker uses Claude Code's stored sign-in on this PC, since its scheduled tasks run as David. When
+  that runs out (on 16 Dec 2026 it ran to 15 Jan 2027), calls fail saying Claude Code is not signed in: run `claude`
+  and then `/login`, or run `claude setup-token` and put the token it prints in `CLAUDE_CODE_OAUTH_TOKEN` in `.env`.
+  Restart the worker after any change to `.env`.
 
 **Starting it.** Run the schedule script again in PowerShell from the repo folder. It adds a task named
 "velocity-bd-team worker" and replaces the others unchanged:

@@ -4,8 +4,13 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import re
+import subprocess
 import threading
 import urllib.error
+from collections.abc import Callable
+from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -13,7 +18,7 @@ import anthropic
 import httpx2 as httpx   # the HTTP library this SDK version uses
 import pytest
 
-from drafting import llm
+from drafting import costs, llm
 
 REQUEST = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
 
@@ -426,3 +431,204 @@ def test_after_a_fallback_the_answer_is_the_fallback_models_alone() -> None:
     seen: list[llm.Usage] = []
     assert llm.generate("p", client=client, on_usage=seen.append) == "The whole answer"
     assert seen[0].model == "claude-opus-5"   # priced as the model that answered
+
+
+# Claude through Claude Code, signed in with David's plan (PRO-993)
+
+RESETS = 1_798_016_400
+
+
+def plan_events(text: str = "the answer", *, stop: str = "end_turn", error: bool = False, api_status: int | None = None,
+                status: str = "allowed", kind: str = "seven_day", overage: bool = False) -> list[dict[str, Any]]:
+    """What `claude -p` prints in stream-json for one call on the plan, as Claude Code 2.1.318 did on 16 Dec 2026."""
+    window = {"utilization": 0.11, "resetsAt": RESETS, "status": status}
+    return [{"type": "system", "subtype": "init", "apiKeySource": "none", "tools": [], "mcp_servers": []},
+            {"type": "rate_limit_event", "rate_limit_info": {"status": status, "resetsAt": RESETS, "rateLimitType": kind,
+                                                             "overageStatus": "rejected", "isUsingOverage": overage,
+                                                             "unifiedWindows": {kind: window}}},
+            {"type": "result", "subtype": "error_during_execution" if error else "success", "is_error": error,
+             "result": text, "stop_reason": stop, "api_error_status": api_status, "session_id": "sess_test",
+             "usage": {"input_tokens": 11, "output_tokens": 5, "cache_read_input_tokens": 3, "cache_creation_input_tokens": 7},
+             "modelUsage": {"claude-opus-5-5": {}}}]
+
+
+class FakeProcess:
+    """One `claude -p` run: prints the events it was given, waits to be killed ("hang") or outlasts its cap ("slow")."""
+
+    def __init__(self, run: Any, args: list[str], system: str, kwargs: dict[str, Any]) -> None:
+        self.run, self.args, self.system, self.kwargs = run, args, system, kwargs
+        self.read, self.killed, self.returncode = b"", False, None
+        self.gate = threading.Event()
+
+    def communicate(self, input: bytes | None = None, timeout: float | None = None) -> tuple[bytes, bytes]:
+        if input is not None:
+            self.read = input
+        if self.run == "hang":
+            self.gate.wait(timeout=5)
+            return b"", b""
+        if self.run == "slow":
+            if self.killed:
+                return b"", b""
+            raise subprocess.TimeoutExpired(self.args, timeout or 0)
+        self.returncode = 0
+        return ("\n".join(json.dumps(event) for event in self.run) + "\n").encode("utf-8"), b""
+
+    def kill(self) -> None:
+        self.killed = True
+        self.gate.set()
+
+    @property
+    def turn(self) -> dict[str, Any]:
+        return json.loads(self.read.decode("utf-8"))
+
+
+class FakeClaudeCode:
+    """`claude -p` as the Writer starts it: keeps how each run was started and its system prompt file's text."""
+
+    def __init__(self, runs: list[Any]) -> None:
+        self.runs, self.started, self.spawned = list(runs), [], threading.Event()
+
+    def __call__(self, args: list[str], **kwargs: Any) -> FakeProcess:
+        system = Path(args[args.index("--system-prompt-file") + 1]).read_text(encoding="utf-8")
+        process = FakeProcess(self.runs.pop(0), list(args), system, kwargs)
+        self.started.append(process)
+        self.spawned.set()
+        return process
+
+
+@pytest.fixture
+def claude_code(monkeypatch: pytest.MonkeyPatch) -> Callable[..., FakeClaudeCode]:
+    """Claude calls sent through Claude Code on the plan, to a fake `claude -p` that prints the runs given."""
+    monkeypatch.setenv("CLAUDE_ROUTE", "claude-code")
+    monkeypatch.setenv("CLAUDE_CODE_BIN", "C:/tools/claude.exe")
+
+    def install(*runs: Any) -> FakeClaudeCode:
+        fake = FakeClaudeCode(list(runs))
+        monkeypatch.setattr(llm, "_popen", fake)
+        return fake
+
+    return install
+
+
+def _flag(process: FakeProcess, name: str) -> str:
+    return process.args[process.args.index(name) + 1]
+
+
+def test_claude_calls_go_to_the_api_unless_CLAUDE_ROUTE_says_claude_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = FakeClient([FakeStream(["ok"], final())])
+    monkeypatch.setattr(llm, "default_client", lambda: client)
+    assert llm.claude_route() == "api" and llm.generate("p") == "ok" and len(client.calls) == 1
+    monkeypatch.setenv("CLAUDE_ROUTE", "Claude-Code")
+    assert llm.claude_route() == llm.CLAUDE_CODE == "claude-code"
+
+
+def test_with_CLAUDE_ROUTE_claude_code_a_call_runs_through_claude_p_on_the_plan(
+        claude_code: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    """PRO-993: on 16 Dec 2026 the API key's account ran out of credit, and David chose to run the worker on his plan."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    fake = claude_code(plan_events("Hello world"))
+    seen: list[llm.Usage] = []
+    with caplog.at_level(logging.INFO, logger="drafting.llm"):
+        text = llm.generate("SECRET PROMPT TEXT", system="SYS", prefix="FACTS", files="FILES", phase_label="requirements",
+                            on_usage=seen.append)
+    assert text == "Hello world"
+    [run] = fake.started
+    assert run.args[:2] == ["C:/tools/claude.exe", "-p"]
+    assert [_flag(run, f) for f in ("--model", "--effort", "--input-format", "--output-format", "--tools", "--setting-sources")] == [
+        "claude-opus-5-5", "max", "stream-json", "stream-json", "", ""]                # no tools and no settings
+    assert {"--verbose", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"} <= set(run.args)
+    assert run.system == "FACTS\n\nFILES\n\nSYS"                     # the facts and the call's files first, as on the API
+    assert run.turn == {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "SECRET PROMPT TEXT"}]}}
+    env = run.kwargs["env"]
+    assert "ANTHROPIC_API_KEY" not in env                             # with a key there, `claude -p` bills the key's account
+    assert env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == str(llm.MAX_OUTPUT_TOKENS)
+    assert not Path(run.kwargs["cwd"]).resolve().is_relative_to(Path(__file__).resolve().parents[1])   # so no CLAUDE.md is read
+    assert (seen[0].input_tokens, seen[0].output_tokens, seen[0].cache_read_tokens, seen[0].cache_write_tokens) == (11, 5, 3, 7)
+    assert seen[0].billed is False and costs.cost_of(seen[0]) == 0.0   # nothing is billed to an API account
+    assert "on the Claude plan" in caplog.text and "SECRET PROMPT TEXT" not in caplog.text
+
+
+def test_a_pdf_goes_to_claude_code_before_the_prompt(claude_code: Any) -> None:
+    fake = claude_code(plan_events("4817"))
+    assert llm.generate("What is the code?", documents=[b"%PDF-1.4 test"]) == "4817"
+    assert fake.started[0].turn["message"]["content"] == [
+        {"type": "document", "source": {"type": "base64", "media_type": "application/pdf",
+                                        "data": base64.standard_b64encode(b"%PDF-1.4 test").decode("ascii")}},
+        {"type": "text", "text": "What is the code?"}]
+
+
+def test_a_call_that_ran_on_extra_usage_stops_the_step_and_is_not_tried_again(claude_code: Any) -> None:
+    """David's rule: no extra usage without his say. A call the plan billed as extra usage stops the step after it."""
+    fake = claude_code(plan_events("ok", overage=True), plan_events("ok"))
+    seen: list[llm.Usage] = []
+    with pytest.raises(llm.PlanStop, match="drafting: .*extra usage"):
+        llm.generate("p", phase_label="drafting", on_usage=seen.append)
+    assert len(fake.started) == 1 and len(seen) == 1   # its tokens are still counted
+
+
+def test_a_plan_limit_reached_fails_at_once_saying_when_it_resets(claude_code: Any) -> None:
+    fake = claude_code(plan_events("Claude AI usage limit reached", error=True, api_status=429, status="rejected",
+                                   kind="five_hour"))
+    when = datetime.fromtimestamp(RESETS, timezone.utc).strftime("%d %b %H:%M UTC")
+    with pytest.raises(llm.PlanStop, match=re.escape(f"drafting: the Claude plan's five-hour limit is reached; it resets {when}")):
+        llm.generate("p", phase_label="drafting")
+    assert len(fake.started) == 1
+
+
+def test_an_overloaded_claude_code_call_is_tried_once_more(claude_code: Any) -> None:
+    fake = claude_code(plan_events("API Error: 529 Overloaded", error=True, api_status=529), plan_events("ok"))
+    assert llm.generate("p") == "ok" and len(fake.started) == 2
+
+
+def test_claude_code_signed_out_of_the_plan_fails_saying_how_to_sign_in(claude_code: Any) -> None:
+    fake = claude_code(plan_events("Invalid API key · Please run /login", error=True, api_status=401))
+    with pytest.raises(llm.PhaseError, match="drafting: Claude Code is not signed in to the Claude plan on this PC"):
+        llm.generate("p", phase_label="drafting")
+    assert len(fake.started) == 1
+
+
+def test_a_refusal_through_claude_code_fails_without_retrying(claude_code: Any) -> None:
+    fake = claude_code(plan_events("API Error: Claude Opus 5.5 can't help with this. Start a new session to continue.",
+                                   error=True))
+    with pytest.raises(llm.PhaseError, match="drafting: the model refused this request"):
+        llm.generate("p", phase_label="drafting")
+    assert len(fake.started) == 1
+
+
+def test_a_claude_code_call_that_thinks_through_its_whole_allowance_is_asked_again_at_high_effort(claude_code: Any) -> None:
+    fake = claude_code(plan_events("", stop="max_tokens"), plan_events("the answer"))
+    assert llm.generate("p") == "the answer"
+    assert [_flag(run, "--effort") for run in fake.started] == ["max", "high"]
+
+
+def test_a_claude_code_call_can_be_cancelled_from_another_thread(claude_code: Any) -> None:
+    fake = claude_code("hang")
+    abort, errors = llm.AbortToken(), []
+
+    def run() -> None:
+        try:
+            llm.generate("p", abort=abort)
+        except BaseException as exc:   # noqa: BLE001 (the test reads what the call raised)
+            errors.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    assert fake.spawned.wait(5)
+    abort.set()
+    worker.join(5)
+    assert isinstance(errors[0], llm.DraftCancelled) and fake.started[0].killed
+
+
+def test_a_claude_code_call_past_its_time_cap_is_stopped(claude_code: Any) -> None:
+    fake = claude_code("slow")
+    with pytest.raises(llm.PhaseError, match="drafting: no complete answer within 1800s"):
+        llm.generate("p", phase_label="drafting", timeout=600)
+    assert fake.started[0].killed
+
+
+def test_without_claude_code_on_this_pc_a_call_fails_saying_so(claude_code: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    claude_code()
+    monkeypatch.setenv("CLAUDE_CODE_BIN", "")
+    monkeypatch.setattr(llm.shutil, "which", lambda name: None)
+    with pytest.raises(llm.PhaseError, match="drafting: Claude Code is not installed on this PC"):
+        llm.generate("p", phase_label="drafting")
