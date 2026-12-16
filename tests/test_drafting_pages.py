@@ -247,7 +247,7 @@ def test_a_draft_within_the_budget_is_not_cut_and_fits(ledger_db: str, tmp_path:
 PARTS = {"pages": 3, "part_limits": [{"part": "Part 1", "pages": 1}, {"part": "Part 2", "pages": 2}],
          "sections": [{"title": "Part 1.1 Empirical Feasibility & Test Data", "pages": 0.5},
                       {"title": "Part 1.2 Audit Readiness", "pages": 0.5}, {"title": "Part 2.1 Objectives", "pages": 2},
-                      {"title": "Tradewinds abstract and video pitch", "share": "outside the page limit"}]}
+                      {"title": "Marketplace abstract and video pitch", "share": "outside the page limit"}]}
 GAP = "[NEEDS INPUT: the audit date]"
 PART_2 = "\n\n".join(["## 2. Part 2: Approach", "### 2.1 Objectives", "counted " * 300, "#### 2.1.1 Dual use", "counted " * 100,
                       "### 2.2 Personnel", "counted " * 50])
@@ -260,11 +260,11 @@ def _part_1(words: int) -> str:
 
 
 def _parted(part_1: str) -> str:
-    return "\n\n".join(["# The topic", part_1, PART_2, "## 3. Tradewinds abstract and video pitch", OUTSIDE])
+    return "\n\n".join(["# The topic", part_1, PART_2, "## 3. Marketplace abstract and video pitch", OUTSIDE])
 
 
 def test_each_part_the_call_limits_is_held_to_its_own_pages(ledger_db: str, tmp_path: Path) -> None:
-    """PRO-990: on 16 Dec 2026 Page fit held the Tradewinds volume to its 3 pages as a whole, though the call gives Part 1
+    """PRO-990: on 16 Dec 2026 Page fit held a volume to its 3 pages as a whole, though the call gives Part 1
     one page and Part 2 two."""
     ctx = _context(tmp_path, Model(), "final")
     outline_step(ctx.pursuit["id"], PARTS)
@@ -285,7 +285,7 @@ def test_each_part_the_call_limits_is_held_to_its_own_pages(ledger_db: str, tmp_
 
 
 def test_an_outline_that_gives_no_part_limits_has_them_read_from_its_text(ledger_db: str, tmp_path: Path) -> None:
-    """The Tradewinds outline of 9 Dec 2026 states its part limits only in its text, as the call does."""
+    """An outline of 9 Dec 2026 states its part limits only in its text, as the call does."""
     ctx = _context(tmp_path, Model(), "final")
     document = ("- Vol 2: 3 pages maximum (Part 1: 1 page; Part 2 (2 pages)).\n### Part 1: Phase I Feasibility Documentation (1 page)\n"
                 "- Part 3: 10 pages, the commercialization plan")
@@ -310,7 +310,7 @@ def test_a_part_runs_to_the_next_heading_beside_or_above_it_that_is_in_no_part(l
     assert budget.part_counts(_parted(short)) == {"Part 1": (steps.text_words(short), 2), "Part 2": (steps.text_words(PART_2), 0)}
     one = "\n\n".join(["## 1.1 Empirical Feasibility & Test Data", "counted " * 150, "## 1.2 Audit Readiness", GAP])
     two = "\n\n".join(["## Part 2.1 Objectives", "counted " * 300, "### Dual use", "counted " * 100])
-    flat = "\n\n".join(["# The topic", one, two, "## 3. Glossary", "unclaimed " * 80, "## 4. Tradewinds abstract and video pitch", OUTSIDE])
+    flat = "\n\n".join(["# The topic", one, two, "## 3. Glossary", "unclaimed " * 80, "## 4. Marketplace abstract and video pitch", OUTSIDE])
     assert budget.part_counts(flat) == {"Part 1": (steps.text_words(one), 1), "Part 2": (steps.text_words(two), 0)}
 
 
