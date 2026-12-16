@@ -503,7 +503,9 @@ On 2 Nov a final version ran 5,320 words, 1,110 of them inside 92 placeholders; 
   pass follows when the first falls short. The cut keeps every section, fact, figure, name, table row and placeholder.
   A cut that loses a placeholder or a heading, or cuts nothing, is thrown away and the text before it stands;
   the card says which. Sections outside the limit are set aside while it cuts. A section the formatting pass then
-  leaves out goes back as it was.
+  leaves out goes back as it was. A part that runs more than a twentieth over its own pages is cut the same way, even
+  when the volume fits (PRO-992): the prompt names the part and aims a twentieth under its pages, and asks to leave
+  the other parts as they are when the volume fits. The card names the part and its words before and after.
 - **Page fit:** one of the eight final checks. It passes up to a twentieth over the budget, since 350 words a
   page is an estimate with a wider margin than that, and says how many words are left for the placeholders still
   to fill. Where the call also limits parts of the volume on their own, such as Part 1 at one page of three, each
@@ -511,7 +513,7 @@ On 2 Nov a final version ran 5,320 words, 1,110 of them inside 92 placeholders; 
   each part's words, its limit and the room for its placeholders. A part runs from a heading that names it, or is one
   of its outline sections, to the next heading beside or above it that is in no part. The Outline lists these parts in
   `part_limits`; an outline that lists none has them read from its own text, such as "Part 1: 1 page", and a part
-  counts only when an outline section is in it. The cut at Final checks still aims at the whole budget. Check again
+  counts only when an outline section is in it. Final checks cuts a part that runs over, as above. Check again
   measures the fit once more on the final version as the owner left it, and the card shows that.
 - **Submit gate:** checks the page fit again on the final version as the owner left it, since filling the placeholders
   adds words. A version over the budget, or with a part over its own, shows on the gate's card with how much to
