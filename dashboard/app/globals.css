@@ -7924,16 +7924,25 @@ button[disabled] {
   margin: 0;
 }
 
-.ws-portal-link {
+.ws-portal-link,
+.ws-draft-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   color: var(--ink-2);
 }
 
-.ws-portal-link svg {
+.ws-portal-link svg,
+.ws-draft-link svg {
   width: 12px;
   height: 12px;
+}
+
+/* The draft people fill in, linked from the header (PRO-991): set apart from the facts around it. */
+.ws-draft-link {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* Discovery's list of the call's attachments as the scan kept them, none downloaded yet (PRO-957). */

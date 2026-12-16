@@ -437,6 +437,26 @@ def load_fit_ratings(folder: str) -> int:
     return 0
 
 
+def name_drafts(dry_run: bool = False) -> int:
+    """Every pursuit's drafts in its 02_working under the names that put the first draft's final version first (PRO-991):
+    each put up under its old name renamed in place, so its link stays, and each numbered draft Drive lacks put up. A dry
+    run lists what it would do and changes nothing."""
+    from drafting import drive, worker
+
+    try:
+        lines = worker.name_drafts(dry_run=dry_run)
+    except drive.DriveError as exc:
+        print(exc)
+        return 1
+    for line in lines:
+        print(line)
+    if not lines:
+        print("Every draft on Drive has its name already.")
+    elif dry_run:
+        print("A dry run: nothing on Drive was changed.")
+    return 0
+
+
 def fit_scores(dry_run: bool = False) -> int:
     """`--fit-scores`: score every kept, reviewed call a judge has named the main work of, from the team's ratings.
     Run it after the ratings change. A dry run counts the bands and writes nothing."""
@@ -1388,6 +1408,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--backfill-summaries", action="store_true",
                         help="have Claude summarize each open, reviewed call that has no summary, then exit; "
                              "with --dry-run, count the calls and price the run instead")
+    parser.add_argument("--name-drafts", action="store_true",
+                        help="rename the drafts in every pursuit's Drive folder so the first draft's final version heads "
+                             "02_working, then exit; with --dry-run, list what it would do")
     parser.add_argument("--assistant", action="store_true",
                         help="answer Ask Grok's questions from the dashboard as they arrive, until stopped")
     return parser.parse_args(argv)
@@ -1417,6 +1440,8 @@ def main(argv: list[str] | None = None) -> int:
         return load_fit_ratings(args.load_fit_ratings)
     if args.fit_scores:
         return fit_scores(dry_run=args.dry_run)
+    if args.name_drafts:
+        return name_drafts(dry_run=args.dry_run)
     if args.rejudge_open:
         return rejudge_open(dry_run=args.dry_run, judged_before=args.judged_before, longer_than=args.longer_than)
     if args.workspace_slack or args.workspace_morning:

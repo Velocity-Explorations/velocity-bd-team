@@ -119,7 +119,7 @@ def test_the_word_file_people_finished_by_hand_is_the_one_filed(ledger_db: str, 
     doc.paragraphs[1].runs[1].italic = True
     doc.save(out)
     folder = found.find(lq.get_pursuit(pursuit_id)["drive_folder_id"], "02_working", folder=True)
-    item = found.find(folder["id"], "draft_final.docx", folder=False)
+    item = found.find(folder["id"], "00_First_Draft_FINAL.docx", folder=False)
     assert item is not None
     found.saves(item, out.getvalue(), "Shaun Jones", "2026-11-24T22:30:00Z")
     _submitted(pursuit_id)

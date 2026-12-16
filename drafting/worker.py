@@ -332,7 +332,8 @@ def _to_drive(files: list[dict[str, Any]], pursuit: Mapping[str, Any]) -> list[d
                 saved = gdrive.upload(found, folder, path)
                 entry = {**entry, "link": saved["link"], "drive_id": saved["id"]}
                 if saved.get("aside"):
-                    lq.add_event(pursuit["id"], lq.WORKER, "drive", f"Kept the {path.name} people worked in as {saved['aside']}, beside the new one")
+                    lq.add_event(pursuit["id"], lq.WORKER, "drive",
+                                 f"Kept the {gdrive.drive_name(path.name)} people worked in as {saved['aside']}, beside the new one")
                 if path.stem.startswith("draft_") and path.suffix == ".docx":
                     word_edits.remember(path, known=word_edits.version(path.read_bytes()))
             out.append(entry)
@@ -363,6 +364,20 @@ def _call_files(pursuit: Mapping[str, Any], call: dict[str, Any], transcribe: so
     files = solicitation.read(found, folder, work, transcribe, attachments.origins(work))
     files.to_fetch = owner_files.still(got.left, [f.name for f in files.files])
     return files
+
+
+def name_drafts(dry_run: bool = False) -> list[str]:
+    """Every pursuit's drafts in its Drive folder under their names in 02_working (PRO-991), for run.py --name-drafts: what
+    was done, or would be, a line each. A DriveError when Drive is not set up or does not answer."""
+    found = _drive()
+    if found is None:
+        raise gdrive.DriveError("Drive is not set up on this PC")
+    lines: list[str] = []
+    for pursuit in lq.list_pursuits():
+        if pursuit.get("drive_folder_id"):
+            work = WORK_ROOT / f"pursuit-{pursuit['id']}"
+            lines += [f"Pursuit {pursuit['id']}: {line}" for line in gdrive.name_drafts(found, str(pursuit["drive_folder_id"]), work, dry_run)]
+    return lines
 
 
 def _newest(pursuit_id: int) -> Path | None:

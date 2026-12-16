@@ -437,9 +437,12 @@ test("the way to the newest draft's Word file is the step's that made it (PRO-98
     row(2, "compliance", { draft: "draft_v2.md" }, [word("compliance_report", "https://drive.example/c"), word("draft_v2", "https://drive.example/v2")]),
     row(3, "reviews", { draft: "draft_v2.md" }, [word("review_1", "https://drive.example/r1")]),   // it reads the draft, and makes none
   ];
-  assert.deepEqual(draftOnDrive(steps), { name: "draft_v2", link: "https://drive.example/v2" });
+  // The header names it as a version of the first draft, its final version once Final checks made it (PRO-991).
+  assert.deepEqual(draftOnDrive(steps), { name: "draft_v2", link: "https://drive.example/v2", label: "First draft v2 (newest)" });
   const final = row(4, "final", { draft: "draft_v3.md" }, [word("draft_v4", "https://drive.example/kept"), word("draft_final", "https://drive.example/final")]);
-  assert.deepEqual(draftOnDrive([...steps, final]), { name: "draft_final", link: "https://drive.example/final" });
+  assert.deepEqual(draftOnDrive([...steps, final]), { name: "draft_final", link: "https://drive.example/final", label: "First draft, final version" });
+  const round = row(5, "reviews", { draft: "draft_v4.3.md" }, [word("draft_v4.3", "https://drive.example/v4.3")]);
+  assert.equal(draftOnDrive([...steps, final, round])?.label, "First draft v4.3 (newest)");
   assert.equal(draftOnDrive([row(1, "draft", { draft: "draft_v1.md" }, [word("draft_v1")])]), null);   // Drive is not set up
   assert.equal(draftOnDrive([]), null);
   assert.equal(latestReport([row("final", { content: JSON.stringify({ color_team_review: { text: " " } }) })]), null);

@@ -136,15 +136,88 @@ def test_a_file_goes_into_02_working_and_a_second_save_replaces_it(fake: FakeDri
     page.write_bytes(b"two")
     second = drive.upload(fake, folder["id"], page)
     assert first == second == {"id": first["id"], "link": f"https://drive.example.invalid/{first['id']}"}
-    assert fake.path_of(first["id"]) == "02 Submissions/2026-10-29_sam-gov_edge-ai-for/02_working/draft_v1.docx"
+    assert fake.path_of(first["id"]) == "02 Submissions/2026-10-29_sam-gov_edge-ai-for/02_working/01_First_Draft_v1.docx"
     assert fake.items[first["id"]]["mimeType"] == DOCX and fake.items[first["id"]]["content"] == b"two"
     # One someone has saved since stays beside the new one, under a name that says whose it is (PRO-983)
     fake.saves(fake.items[first["id"]], b"with my changes", "Shaun Jones", "2026-11-03T21:05:00Z")
     page.write_bytes(b"three")
     third = drive.upload(fake, folder["id"], page)
     at = datetime(2026, 11, 3, 21, 5, tzinfo=timezone.utc).astimezone()
-    assert fake.items[first["id"]]["name"] == f"draft_v1 (Shaun Jones, {at:%Y-%m-%d %H%M}).docx"
+    assert fake.items[first["id"]]["name"] == f"01_First_Draft_v1 (Shaun Jones, {at:%Y-%m-%d %H%M}).docx"
     assert third["id"] != first["id"] and fake.items[first["id"]]["content"] == b"with my changes"
+
+
+def test_the_first_drafts_versions_are_named_so_its_final_version_heads_the_folder() -> None:
+    """PRO-991: on 16 Dec 2026 the final version sat in 02_working as draft_final.docx, among the step reports, and "final"
+    read as the finished proposal though it had 91 placeholders to fill."""
+    assert drive.drive_name("draft_final.docx") == "00_First_Draft_FINAL.docx"
+    assert [drive.drive_name(f"draft_{v}.docx") for v in ("v1", "v4.3")] == ["01_First_Draft_v1.docx", "01_First_Draft_v4.3.docx"]
+    kept = ["facts_used_v1.docx", "outline.docx", "draft_final (Shaun Jones, 2026-12-10 1800).docx"]
+    assert [drive.drive_name(name) for name in kept] == kept
+    names = sorted(drive.drive_name(n) for n in ("alignment.docx", "draft_v2.docx", "draft_final.docx", "discovery.docx", "draft_v1.docx"))
+    assert names[:3] == ["00_First_Draft_FINAL.docx", "01_First_Draft_v1.docx", "01_First_Draft_v2.docx"]
+
+
+def test_a_draft_put_up_under_its_old_name_keeps_its_link_under_the_new_one(fake: FakeDrive, tmp_path: Path) -> None:
+    folder = drive.pursuit_folder(fake, fake.library, "2026-12-09_dsip_open-topic", taken=set())
+    old = fake.add("draft_final.docx", DOCX, fake.find(folder["id"], drive.WORKING, folder=True)["id"])
+    final = tmp_path / "draft_final.docx"
+    final.write_bytes(b"new")
+    assert drive.upload(fake, folder["id"], final) == {"id": old["id"], "link": old["webViewLink"]}
+    assert (fake.items[old["id"]]["name"], fake.items[old["id"]]["content"]) == ("00_First_Draft_FINAL.docx", b"new")
+    fake.saves(fake.items[old["id"]], b"theirs", who="Shaun Jones", at="2026-12-16T18:00:00Z")
+    final.write_bytes(b"newer")
+    again = drive.upload(fake, folder["id"], final)         # theirs is set aside under the new name, never written over
+    assert again["aside"].startswith("00_First_Draft_FINAL (Shaun Jones, ") and fake.items[old["id"]]["content"] == b"theirs"
+    assert fake.items[again["id"]]["name"] == "00_First_Draft_FINAL.docx" and again["id"] != old["id"]
+
+
+def test_naming_the_drafts_renames_each_in_place_and_puts_up_the_ones_drive_lacks(fake: FakeDrive, tmp_path: Path) -> None:
+    """Pursuit 5's v3 and v5, the drafts Final checks numbered, were never put up."""
+    folder = drive.pursuit_folder(fake, fake.library, "2026-12-09_dsip_open-topic", taken=set())
+    working = fake.find(folder["id"], drive.WORKING, folder=True)
+    final, v1 = fake.add("draft_final.docx", DOCX, working["id"]), fake.add("draft_v1.docx", DOCX, working["id"])
+    fake.saves(final, b"filled in", who="David Wood")
+    fake.add("01_First_Draft_v2.docx", DOCX, working["id"])                            # named already
+    for name in ("draft_final.docx", "draft_v1.docx", "draft_v2.docx", "draft_v3.docx", "facts_used_v1.docx"):
+        (tmp_path / name).write_bytes(b"here")
+    left = "left draft_final.docx as it is, since David Wood saved it: rename it 00_First_Draft_FINAL.docx by hand"
+    said = [left, "renamed draft_v1.docx to 01_First_Draft_v1.docx", "put up 01_First_Draft_v3.docx from this PC"]
+    assert drive.name_drafts(fake, folder["id"], tmp_path, dry_run=True) == said
+    assert fake.items[v1["id"]]["name"] == "draft_v1.docx" and not fake.find(working["id"], "01_First_Draft_v3.docx", folder=False)
+    assert drive.name_drafts(fake, folder["id"], tmp_path) == said
+    assert (fake.items[final["id"]]["name"], fake.items[final["id"]]["content"]) == ("draft_final.docx", b"filled in")
+    assert fake.items[v1["id"]]["name"] == "01_First_Draft_v1.docx"
+    assert fake.find(working["id"], "01_First_Draft_v3.docx", folder=False)["content"] == b"here"
+    assert drive.name_drafts(fake, folder["id"], tmp_path) == [left]                     # once is enough
+
+
+def test_a_draft_someone_saved_under_its_old_name_is_set_aside_under_the_new_one(fake: FakeDrive, tmp_path: Path) -> None:
+    folder = drive.pursuit_folder(fake, fake.library, "2026-12-09_dsip_open-topic", taken=set())
+    old = fake.add("draft_final.docx", DOCX, fake.find(folder["id"], drive.WORKING, folder=True)["id"])
+    fake.saves(old, b"theirs", "Shaun Jones", "2026-12-16T18:00:00Z")
+    final = tmp_path / "draft_final.docx"
+    final.write_bytes(b"new")
+    saved = drive.upload(fake, folder["id"], final)
+    at = datetime(2026, 12, 16, 18, 0, tzinfo=timezone.utc).astimezone()
+    assert saved["aside"] == f"00_First_Draft_FINAL (Shaun Jones, {at:%Y-%m-%d %H%M}).docx" == fake.items[old["id"]]["name"]
+    assert fake.items[old["id"]]["content"] == b"theirs"
+    assert fake.items[saved["id"]]["name"] == "00_First_Draft_FINAL.docx" and saved["id"] != old["id"]
+
+
+def test_run_names_every_pursuits_drafts(ledger_db: str, local: Path, fake: FakeDrive, capsys: pytest.CaptureFixture[str]) -> None:
+    import run
+
+    pursuit_id = _pursuit()
+    folder = drive.pursuit_folder(fake, fake.library, "2026-12-09_dsip_open-topic", taken=set())
+    lq.set_drive_folder(pursuit_id, folder["id"], "02 Submissions/2026-12-09_dsip_open-topic")
+    final = fake.add("draft_final.docx", DOCX, fake.find(folder["id"], drive.WORKING, folder=True)["id"])
+    here = local / "drafting" / "pursuits" / f"pursuit-{pursuit_id}"
+    here.mkdir(parents=True)
+    (here / "draft_final.docx").write_bytes(b"here")
+    assert run.main(["--name-drafts", "--dry-run"]) == 0 and fake.items[final["id"]]["name"] == "draft_final.docx"
+    assert f"Pursuit {pursuit_id}: renamed draft_final.docx to 00_First_Draft_FINAL.docx" in capsys.readouterr().out
+    assert run.main(["--name-drafts"]) == 0 and fake.items[final["id"]]["name"] == "00_First_Draft_FINAL.docx"
 
 
 def test_the_library_is_indexed_for_builds_on(fake: FakeDrive) -> None:

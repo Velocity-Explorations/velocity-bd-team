@@ -1930,6 +1930,9 @@ def test_the_submit_gate_leads_to_the_word_file_and_counts_what_is_left_in_it(pa
     rows = card.locator(".ws-rows").first
     assert rows.get_by_role("link", name="Its Word file on Drive").get_attribute("href") == "https://drive.example.invalid/final"
     assert "what is kept in 01_submitted" in rows.inner_text()
+    head = page.locator(".ws-facts a.ws-draft-link")          # PRO-991: the same file from the top of the page
+    assert head.inner_text().strip() == "First draft, final version"
+    assert (head.get_attribute("href"), head.get_attribute("target")) == ("https://drive.example.invalid/final", "_blank")
     checks = card.locator(".ws-checks li").all_inner_texts()
     assert "1 still open, checked again" in checks[0] and "Not ready: 1 NEEDS INPUT; band clean (provisional), checked again" in checks[2]
 
