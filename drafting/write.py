@@ -75,7 +75,10 @@ PACKET_TOKENS = 6_000
 OUTLINE_SPEC = """{"key_points": ["three to six short points for the step's card"],
  "page_limit": "the page limit, in words, or null when the call sets none",
  "pages": "the page limit as a number of pages, such as 13, or null when the call sets none",
- "sections": [{"title": "the section's number and title", "criteria": ["each evaluation criterion it answers"],
+ "part_limits": [{"part": "each part the call gives a page limit of its own inside the total, by the call's name for it, such as Part 1; none when the call limits only the total",
+                  "pages": "that part's own limit as a number of pages, such as 1"}],
+ "sections": [{"title": "the section's number and title, starting with its part's name when the call limits that part on its own, such as Part 1.2 Prior Work",
+               "criteria": ["each evaluation criterion it answers"],
                "share": "its share of the page limit, for example 4 pages, about 1,400 words; or outside the page limit, for a part the limit does not cover, such as an abstract for a portal, a cost volume, a form or resumes",
                "pages": "that share as a number of pages, such as 4, or null for a part outside the limit",
                "writer": "who drafts it: technical (the approach, and any section no other writer owns), management (management, staffing, schedule, facilities) or past performance (relevant past work)",
@@ -200,6 +203,36 @@ def _pages(value: Any) -> float | None:
     return float(found.group(1)) if found and float(found.group(1)) > 0 else None
 
 
+PART = r"part\s+(?:\d+(?:\.\d+)*|[ivx]+|[a-z])"                                    # Part 1, Part II, Part A
+PART_NAME = re.compile(rf"^\s*({PART})\b", re.I)
+PART_LIMIT = re.compile(rf"\b({PART})\s*[:(]\s*(\d+(?:\.\d+)?)\s*pages?\b", re.I)   # "Part 1: 1 page", "Part 2 (2 pages)"
+
+
+def _part_limits(found: Any) -> list[dict[str, Any]]:
+    """The parts an outline gives a page limit of their own, each by its short name ("Part 1: Feasibility" is Part 1)
+    with its pages (PRO-990)."""
+    limits = []
+    for item in found if isinstance(found, list) else []:
+        name = str(item.get("part") or "").strip() if isinstance(item, dict) else ""
+        pages = _pages(item.get("pages")) if name else None
+        if pages:
+            short = PART_NAME.match(name)
+            limits.append({"part": short.group(1) if short else name, "pages": pages})
+    return limits
+
+
+def _parts(content: Mapping[str, Any]) -> list[tuple[str, float]]:
+    """The parts an outline gives a page limit of their own: as its answer lists them, or, for an outline that lists none
+    (one saved before it could, PRO-990), as its own text states them, such as "Part 1: 1 page". The first limit given
+    for a part stands."""
+    given = [(p["part"], p["pages"]) for p in _part_limits(content.get("part_limits"))] or [
+        (m.group(1), float(m.group(2))) for m in PART_LIMIT.finditer(str(content.get("document") or "")) if float(m.group(2)) > 0]
+    parts: dict[str, tuple[str, float]] = {}
+    for name, pages in given:
+        parts.setdefault(_key(name), (name, pages))
+    return list(parts.values())
+
+
 OUTSIDE_LIMIT = re.compile(r"\b(outside|beyond|excluded|exempt|not count(ed)?|no (page )?limit)\b", re.I)   # a share no limit covers
 HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$", re.M)
 
@@ -218,6 +251,13 @@ def _bare(title: str) -> str:
     return _key(NUMBERED.sub("", title))
 
 
+def _names(title: str, part: str) -> bool:
+    """Whether a heading or a section title belongs to a part by its name, whatever number the formatting pass gave it:
+    "1. Part 1: Feasibility" and "Part 1.2 Prior Work" to Part 1, "Part 10" not."""
+    bare, key = _bare(title), _key(part)
+    return bare == key or bare.startswith(key + " ")
+
+
 def _blocks(text: str) -> list[tuple[str, str]]:
     """A draft cut at its main headings, each title with its text, its heading line included; what comes before the first
     has an empty title. The main headings are the highest level with more than one, so a title page stays in front."""
@@ -232,11 +272,13 @@ def _blocks(text: str) -> list[tuple[str, str]]:
 @dataclass(frozen=True)
 class Budget:
     """The page limit the outline found, in words at WORDS_PER_PAGE, with each section's share of it. The limit may cover
-    part of the draft: sections the outline puts outside it are named, and their words do not count (PRO-972)."""
+    part of the draft: sections the outline puts outside it are named, and their words do not count (PRO-972). Parts the
+    call limits on their own inside it, such as Part 1 at one page of a three-page volume, are held to their own (PRO-990)."""
     pages: float
     sections: tuple[tuple[str, float], ...]
     outside: tuple[str, ...] = ()
     covered: tuple[str, ...] = ()   # every section under the limit, with or without a share of its own
+    parts: tuple[tuple[str, float], ...] = ()   # each part with a limit of its own, and its pages
 
     @property
     def words(self) -> int:
@@ -264,6 +306,36 @@ class Budget:
         """The words of the draft the limit counts, placeholders left out."""
         return text_words(self.inside(text))
 
+    def part_of(self, title: str) -> str | None:
+        """The part a heading names, or the part of the outline section it is under a shorter title, such as "1.1 Empirical
+        Feasibility" for the outline's "Part 1.1 Empirical Feasibility"; None for a heading of neither."""
+        named = next((part for part, _ in self.parts if _names(title, part)), None)
+        if named or not self.parts:
+            return named
+        key = _heading_key(title)
+        section = next((t for t in self.covered if _heading_key(t) == key), None)
+        return next((part for part, _ in self.parts if _names(section, part)), None) if section else None
+
+    def part_counts(self, text: str) -> dict[str, tuple[int, int]]:
+        """Each part's own words and placeholders, in the sections under the limit. A heading belongs to a part when it names
+        it, is one of its outline sections, or sits under a heading that belongs to it; the part runs to the next heading
+        beside or above it that does not."""
+        counted, found = self.inside(text), {part: "" for part, _ in self.parts}
+        above: list[tuple[int, str | None]] = []   # the headings over the current one, each with its part
+        current, start = None, 0
+        for m in HEADING.finditer(counted):
+            if current:
+                found[current] += counted[start:m.start()]
+            depth = len(m.group(1))
+            while above and above[-1][0] >= depth:
+                above.pop()
+            current = self.part_of(m.group(2)) or (above[-1][1] if above else None)
+            above.append((depth, current))
+            start = m.start()
+        if current:
+            found[current] += counted[start:]
+        return {part: (text_words(chunk), sum(placeholder_counts(chunk).values())) for part, chunk in found.items()}
+
     def lines(self, words_now: int | None = None, with_changes: int | None = None) -> str:
         """The budget as a prompt states it; with the draft's length once there is a draft, and what the changes
         reviewers proposed so far would make it."""
@@ -272,6 +344,10 @@ class Budget:
                 f"{self.words:,} words{' together' if self.outside else ''}, tables and captions included."]
         text += [f"- {title}: {pages:g} {'page' if pages == 1 else 'pages'}, about {round(pages * WORDS_PER_PAGE):,} words"
                  for title, pages in self.sections]
+        if self.parts:
+            text.append("Parts with a page limit of their own, inside the total: keep each within its own.")
+            text += [f"- {part}: {pages:g} {'page' if pages == 1 else 'pages'}, about {round(pages * WORDS_PER_PAGE):,} words"
+                     for part, pages in self.parts]
         if self.outside:
             text.append(f"Outside the page limit: {'; '.join(self.outside)}. Keep each of these in the document, whole; do not "
                         "count it or cut it to fit.")
@@ -310,8 +386,10 @@ def budget_for(pursuit_id: int) -> Budget | None:
     sections = [s for s in content.get("sections") or [] if isinstance(s, dict) and str(s.get("title") or "").strip()]
     outside = [s for s in sections if _outside(s)]
     shares = [(str(s["title"]).strip(), _pages(s.get("pages")) or _pages(s.get("share"))) for s in sections if s not in outside]
+    covered = tuple(title for title, _ in shares)
+    parts = tuple((part, limit) for part, limit in _parts(content) if any(_names(title, part) for title in covered))   # a part with sections
     return Budget(pages, tuple((title, share) for title, share in shares if share), tuple(str(s["title"]).strip() for s in outside),
-                  tuple(title for title, _ in shares))
+                  covered, parts)
 
 
 def _outside(section: Mapping[str, Any]) -> bool:
@@ -504,8 +582,9 @@ def call_effort(label: str) -> str | None:
 
 def page_fit(budget: Budget | None, document: str) -> dict[str, Any]:
     """Page fit (Final checks, the Submit gate and Check again): the final version's own words, placeholders left out,
-    in pages at WORDS_PER_PAGE, against the limit, with what is left for the placeholders still to fill. A twentieth
-    over still fits: the words-a-page figure is an estimate with a wider margin than that."""
+    in pages at WORDS_PER_PAGE, against the limit, with what is left for the placeholders still to fill; and each part
+    the call limits on its own against its own pages, the parts over it named first (PRO-990). A twentieth over still
+    fits: the words-a-page figure is an estimate with a wider margin than that."""
     if budget is None:
         return _check("Page fit", None, "the outline found no page limit to check against", "not run")
     counted = budget.inside(document)
@@ -514,12 +593,36 @@ def page_fit(budget: Budget | None, document: str) -> dict[str, Any]:
     rest = f"; {apart} {'section is' if apart == 1 else 'sections are'} outside the limit" if apart else ""
     about = (f"about {words / WORDS_PER_PAGE:.0f} pages of proposal text ({words:,} words at {WORDS_PER_PAGE} a page) "
              f"for a limit of {budget.pages:g} pages")
-    if words <= budget.words * 1.05:
+    fits = words <= budget.words * 1.05
+    if fits:
         room = budget.words - words
         left = f", with about {room:,} words of room" if room > 0 else ""
         filling = f" for the {open_items} {'placeholder' if open_items == 1 else 'placeholders'} still to fill" if open_items and room > 0 else ""
-        return _check("Page fit", True, about + left + filling + rest, "fits")
-    return _check("Page fit", False, f"{about}: cut about {words - budget.words:,} words{rest}", "over")
+        total = about + left + filling
+    else:
+        total = f"{about}: cut about {words - budget.words:,} words"
+    over, within = _part_fit(budget, document)
+    ok = fits and not over
+    return _check("Page fit", ok, "; ".join([*over, total, *within]) + rest, "fits" if ok else "over")
+
+
+def _part_fit(budget: Budget, document: str) -> tuple[list[str], list[str]]:
+    """Each part the call limits on its own against its own pages, with a twentieth of slack as the whole has: the parts
+    over it, and the parts within it with the room each has for its placeholders."""
+    over, within = [], []
+    counts = budget.part_counts(document)
+    for part, pages in budget.parts:
+        words, open_items = counts[part]
+        limit = round(pages * WORDS_PER_PAGE)
+        if words > limit * 1.05:
+            over.append(f"{part}: {words:,} words for {pages:g} {'page' if pages == 1 else 'pages'} (about {limit:,}): "
+                        f"cut about {words - limit:,}")
+            continue
+        room = limit - words
+        filling = (f", about {room:,} words of room for its {open_items} {'placeholder' if open_items == 1 else 'placeholders'}"
+                   if open_items and room > 0 else "")
+        within.append(f"{part}: {words:,} of about {limit:,} words{filling}")
+    return over, within
 
 
 def _past_bids(ctx: StepContext) -> tuple[past_bids.PastBids, list[dict[str, str]]]:
@@ -719,6 +822,7 @@ def outline(ctx: StepContext) -> StepResult:
     return StepResult(summary=summary, files=[saved, pink_saved, *bid_files],
                       content={"document": document, "sections": sections,
                                "page_limit": str(data.get("page_limit") or "").strip() or None, "pages": _pages(data.get("pages")),
+                               "part_limits": _part_limits(data.get("part_limits")),
                                "unmapped_criteria": strings(data.get("unmapped_criteria")), "evidence": strings(data.get("evidence")),
                                "direction": (ctx.pursuit.get("direction") or "").strip() or None, "pink_team": pink,
                                "question": QUESTIONS["outline"]})

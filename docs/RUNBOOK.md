@@ -502,9 +502,15 @@ On 2 Nov a final version ran 5,320 words, 1,110 of them inside 92 placeholders; 
   leaves out goes back as it was.
 - **Page fit:** one of the eight final checks. It passes up to a twentieth over the budget, since 350 words a
   page is an estimate with a wider margin than that, and says how many words are left for the placeholders still
-  to fill. Check again measures it once more on the final version as the owner left it, and the card shows that.
+  to fill. Where the call also limits parts of the volume on their own, such as Part 1 at one page of three, each
+  part is held to its own pages with the same twentieth (PRO-990). The check names a part that runs over first, then
+  each part's words, its limit and the room for its placeholders. A part runs from a heading that names it, or is one
+  of its outline sections, to the next heading beside or above it that is in no part. The Outline lists these parts in
+  `part_limits`; an outline that lists none has them read from its own text, such as "Part 1: 1 page", and a part
+  counts only when an outline section is in it. The cut at Final checks still aims at the whole budget. Check again
+  measures the fit once more on the final version as the owner left it, and the card shows that.
 - **Submit gate:** checks the page fit again on the final version as the owner left it, since filling the placeholders
-  adds words. A version over the budget shows on the gate's card with how much to
+  adds words. A version over the budget, or with a part over its own, shows on the gate's card with how much to
   cut.
 
 A call with no page limit gets no budget, and Page fit reads not run.
