@@ -389,8 +389,11 @@ def _claude_code_once(model: str, prompt: str, system: str, documents: Sequence[
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt", dir=folder, delete=False) as handle:
         handle.write(system or PLAIN_SYSTEM)
     system_file = Path(handle.name)
+    # The task budget the API route gives (TASK_BUDGET_BETA): without it a call at max effort can think through all its
+    # room, and Claude Code then drops that thinking and asks again, doubling the call's time and the plan's use.
+    budget = ("--task-budget", str(room)) if model in TASK_BUDGET_MODELS else ()
     args = [command, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-            "--model", model, "--effort", effort, "--system-prompt-file", str(system_file), *CLAUDE_CODE_FLAGS]
+            "--model", model, "--effort", effort, *budget, "--system-prompt-file", str(system_file), *CLAUDE_CODE_FLAGS]
     content = _content(prompt, documents)
     blocks = content if isinstance(content, list) else [{"type": "text", "text": content}]
     turn = json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n"
