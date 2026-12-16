@@ -541,18 +541,19 @@ def _put_back(before: str, after: str, note: str = "") -> tuple[str, list[str]]:
 
 
 def _tighten(ctx: StepContext, budget: Budget | None, text: str, title: str = "Draft v3") -> tuple[str, str]:
-    """A draft cut to the page budget when its own words, placeholders left out, run more than a twentieth over (Final
-    checks, and a round of fixes at Reviews), in a pass of its own: the formatting pass may not change wording. A pass aims a twentieth under
-    the budget, and a second follows when the first falls short. A cut that loses a placeholder or a heading, or cuts
-    nothing, is thrown away; the card says which. Sections outside the limit are set aside while it cuts."""
-    words = budget.count(text) if budget else 0
-    if budget is None or words <= budget.words * 1.05:
+    """A draft cut to the page budget when its own words, placeholders left out, run more than a twentieth over, as a whole
+    or in a part the call limits on its own (PRO-992), at Final checks and after a round of fixes at Reviews, in a pass of
+    its own: the formatting pass may not change wording. A pass aims a twentieth under the budget and under each part's
+    limit, and a second follows when the first falls short. A cut that loses a placeholder or a heading, or cuts nothing,
+    is thrown away; the card says which. Sections outside the limit are set aside while it cuts."""
+    if budget is None or not _over(budget, text):
         return text, ""
+    words, over = budget.count(text), _parts_over(budget, text)
     (current, aside), passes = _set_aside(budget, text), 0
     for _ in range(2):
         try:
-            cut = ctx.ask(Prompt(TIGHTEN_SYSTEM, f"{budget.lines(budget.count(current))}\n\nCut it to about "
-                                                 f"{round(budget.words * 0.95):,} words.\n\nTHE DRAFT\n{current}"),
+            cut = ctx.ask(Prompt(TIGHTEN_SYSTEM, f"{budget.lines(budget.count(current))}\n\n{_cut_to(budget, current)}\n\n"
+                                                 f"THE DRAFT\n{current}"),
                           TIGHTENING, pipeline.rewrite_room("7.5", current)).strip()
         except llm.PhaseError as exc:
             if not passes:
@@ -564,13 +565,38 @@ def _tighten(ctx: StepContext, budget: Budget | None, text: str, title: str = "D
                 return text, f"Tightening kept {title}: {why}"
             break   # the first pass's cut stands
         current, passes = cut, passes + 1
-        if budget.count(current) <= budget.words * 1.05:
+        if not _over(budget, current):
             break
-    now = budget.count(current)
+    now, counts = budget.count(current), budget.part_counts(current)
     for marker, body in aside.items():
         current = current.replace(marker, body)
-    return current, (f"Tightened from {words:,} to {now:,} words{' in two passes' if passes == 2 else ''} "
-                     f"for the {budget.pages:g}-page limit")
+    twice = " in two passes" if passes == 2 else ""
+    said = [f"from {words:,} to {now:,} words{twice} for the {budget.pages:g}-page limit"] if words > budget.words * 1.05 else []
+    for part, pages, before in over:
+        said.append(f"{part} from {before:,} to {counts[part][0]:,} words{'' if said else twice} for its {pages:g}-page limit")
+    return current, "Tightened " + "; ".join(said)
+
+
+def _parts_over(budget: Budget, text: str) -> list[tuple[str, float, int]]:
+    """Each part the call limits on its own that runs more than a twentieth over its pages, as Page fit counts it, with its
+    pages and its words now (PRO-992)."""
+    counts = budget.part_counts(text) if budget.parts else {}
+    return [(part, pages, counts[part][0]) for part, pages in budget.parts if counts[part][0] > round(pages * WORDS_PER_PAGE) * 1.05]
+
+
+def _over(budget: Budget, text: str) -> bool:
+    """Whether a draft runs more than a twentieth over its page budget, as a whole or in a part with a limit of its own."""
+    return budget.count(text) > budget.words * 1.05 or bool(_parts_over(budget, text))
+
+
+def _cut_to(budget: Budget, text: str) -> str:
+    """What a tightening pass is asked to cut: the whole to a twentieth under the budget when it runs over, and each part
+    over its own limit to a twentieth under that. When only parts run over, the rest stays as it is (PRO-992)."""
+    whole = budget.count(text) > budget.words * 1.05
+    asks = [f"Cut it to about {round(budget.words * 0.95):,} words."] if whole else []
+    asks += [f"Cut {part} from {words:,} to about {round(pages * WORDS_PER_PAGE * 0.95):,} words: it runs over its own "
+             f"{pages:g}-page limit." for part, pages, words in _parts_over(budget, text)]
+    return " ".join(asks) + ("" if whole else " Leave the other parts as they are.")
 
 
 def call_effort(label: str) -> str | None:

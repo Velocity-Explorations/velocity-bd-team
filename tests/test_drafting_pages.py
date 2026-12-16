@@ -4,6 +4,7 @@ pass of its own and reports the fit. Placeholders are left out of every count, s
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -333,3 +334,79 @@ def test_the_submit_gate_names_the_part_that_runs_over(ledger_db: str, tmp_path:
     outline_step(ctx.pursuit["id"], PARTS)
     over = steps.text_words(long)
     assert f"- Page fit: Part 1: {over:,} words for 1 page (about 350): cut about {over - 350:,}; " in write.submit(ctx).summary
+
+
+class PartCut(Model):
+    """A Final checks model whose tightening pass shortens Part 1's long section in the draft it is given, the set-aside
+    markers and all, to the words the test gives pass by pass, and whose formatting pass keeps the text."""
+
+    def __init__(self, *keep: int) -> None:
+        super().__init__()
+        self.keep = list(keep)
+
+    def __call__(self, prompt: Prompt, label: str, max_tokens: int) -> str:
+        if label == "tightening to the page budget":
+            self.asked.append((label, prompt, max_tokens))
+            draft = prompt.user.split("THE DRAFT\n", 1)[1]
+            return re.sub(r"(?:counted ){301,}", "counted " * self.keep.pop(0), draft, count=1)   # Part 2's runs are shorter
+        reply = super().__call__(prompt, label, max_tokens)
+        return prompt.user.split("DOCUMENT TO FORMAT:\n", 1)[-1] if label == "formatting document" else reply
+
+
+def _tightening(model: Model) -> list[Prompt]:
+    return [p for label, p, _ in model.asked if label == "tightening to the page budget"]
+
+
+OPENING = "The opening paragraph names the customer's problem, what the company offers and one proof point from its work."
+PITCH = "The pitch opens here. It names the problem. It names the offer."
+
+
+def _opened(part_1: str) -> str:
+    """A draft whose opening paragraph and abstract's first three sentences Final checks holds for a person to write,
+    leaving Part 1 and the rest of the abstract as they are."""
+    return _parted(part_1).replace("# The topic", f"# The topic\n\n{OPENING}", 1).replace(OUTSIDE, f"{PITCH} {OUTSIDE}", 1)
+
+
+def test_final_checks_cut_a_part_over_its_own_limit_though_the_volume_fits(ledger_db: str, tmp_path: Path) -> None:
+    """PRO-992: on 16 Dec 2026 a draft's Part 1 ran about 50 words over its one page while the volume fit as a whole, and
+    only Page fit said so."""
+    long, short = _part_1(450), _part_1(300)
+    model = PartCut(300)
+    ctx = _context(tmp_path, model, "final", {**EARLIER, "outline.md": "# Outline", "draft_v3.md": _opened(long)})
+    outline_step(ctx.pursuit["id"], PARTS)
+    result = write.final(ctx)
+    [cut] = _tightening(model)
+    over = steps.text_words(long)
+    assert f"Cut Part 1 from {over:,} to about {round(350 * 0.95):,} words: it runs over its own 1-page limit." in cut.user
+    assert "Leave the other parts as they are." in cut.user and "Cut it to about" not in cut.user   # the volume fits
+    assert f"- Tightened Part 1 from {over:,} to {steps.text_words(short):,} words for its 1-page limit" in result.summary
+    fit = next(c for c in result.content["checks"] if c["check"] == "Page fit")
+    assert (fit["ok"], fit["result"]) == (True, "fits") and f"Part 1: {steps.text_words(short):,} of about 350 words" in fit["detail"]
+    assert "apart" not in cut.user and OUTSIDE.strip() in result.content["document"]   # set aside while it cut, then whole
+
+
+def test_a_volume_and_a_part_both_over_are_cut_until_each_fits(ledger_db: str, tmp_path: Path) -> None:
+    long, halfway, short = _part_1(700), _part_1(500), _part_1(300)
+    model = PartCut(500, 300)
+    ctx = _context(tmp_path, model, "final", {**EARLIER, "outline.md": "# Outline", "draft_v3.md": _opened(long)})
+    outline_step(ctx.pursuit["id"], PARTS)
+    budget = write.page_budget(ctx)
+    whole, now = budget.count(_opened(long)), budget.count(_opened(short))
+    assert whole > budget.words * 1.05 > budget.count(_opened(halfway))
+    result = write.final(ctx)
+    first, second = _tightening(model)
+    assert f"Cut it to about {round(1_050 * 0.95):,} words." in first.user
+    assert f"Cut Part 1 from {steps.text_words(long):,} to about 332 words" in first.user and "Leave the other parts" not in first.user
+    assert "Cut it to about" not in second.user                                  # the first pass made the volume fit
+    assert f"Cut Part 1 from {steps.text_words(halfway):,} to about 332 words" in second.user and "Leave the other parts" in second.user
+    assert (f"- Tightened from {whole:,} to {now:,} words in two passes for the 3-page limit; Part 1 from "
+            f"{steps.text_words(long):,} to {steps.text_words(short):,} words for its 1-page limit") in result.summary
+    assert next(c for c in result.content["checks"] if c["check"] == "Page fit")["ok"] is True
+
+
+def test_a_draft_whose_parts_each_fit_is_not_cut(ledger_db: str, tmp_path: Path) -> None:
+    model = Model()
+    ctx = _context(tmp_path, model, "final", {**EARLIER, "outline.md": "# Outline", "draft_v3.md": _parted(_part_1(150))})
+    outline_step(ctx.pursuit["id"], PARTS)
+    write.final(ctx)
+    assert "tightening to the page budget" not in model.labels()
