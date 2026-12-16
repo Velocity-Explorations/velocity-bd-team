@@ -48,13 +48,15 @@ const STOPPED: Record<string, string> = { no_go: "No-go", submitted: "Submitted"
 
 /**
  * The workspace header (PW1, PW19, PW24; layout v2, WV2 and WV3): the logo, the breadcrumb with the stage, the title,
- * and the facts: the portal and format, the deadline, the owner, the people working with them, and the Drive folder's
- * path. The approval mode is in People, and the spend is not shown: the cap still stops a step (B2, B3). People and
- * History open panels under it; the checklist opens from the step list (WV10).
+ * and the facts: the portal and format, the deadline, the owner, the people working with them, the Drive folder's
+ * path, and the newest draft's Word file there, the first draft's final version once there is one (PRO-991). The
+ * approval mode is in People, and the spend is not shown: the cap still stops a step (B2, B3). People and History open
+ * panels under it; the checklist opens from the step list (WV10).
  */
-export function WorkspaceHeader({ call, pursuit, label, tz }: {
+export function WorkspaceHeader({ call, pursuit, draft, label, tz }: {
   call: WorkspaceCall;
   pursuit: PursuitRow;
+  draft: { label: string; link: string } | null;
   label: Label;
   tz: string;
 }) {
@@ -82,6 +84,12 @@ export function WorkspaceHeader({ call, pursuit, label, tz }: {
           <span>Owner: <PersonName by={pursuit.owner}>{label(pursuit.owner)}</PersonName></span>
           {collaborators.length ? <span>Working with: <PersonList names={collaborators} label={label} /></span> : null}
           <DriveFolder id={pursuit.drive_folder_id} name={pursuit.drive_folder_name} />
+          {draft ? (   // the draft people fill in, one click from the top of the page (PRO-991)
+            <a className="ws-draft-link" href={draft.link} target="_blank" rel="noreferrer" title="Open its Word file in Google Drive">
+              <FileText aria-hidden="true" />
+              {draft.label}
+            </a>
+          ) : null}
           {call.url ? (   // the call's page on its portal (PRO-955), as every table's title opens it
             <a className="ws-portal-link" href={call.url} target="_blank" rel="noreferrer">
               On {call.portal}

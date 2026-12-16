@@ -383,9 +383,10 @@ SAVED = "2026-12-10T21:05:00Z"
 
 
 def in_drive(found: FakeDrive, pursuit_id: int, name: str) -> dict[str, Any]:
-    """A file in the draft's 02_working, as it stands on Drive."""
+    """A file in the draft's 02_working, as it stands on Drive, by its name on this PC: draft_v1.docx is 01_First_Draft_v1.docx
+    there (PRO-991), which the read-back knows it by."""
     folder = lq.get_pursuit(pursuit_id)["drive_folder_id"]
-    item = found.find(found.find(folder, "02_working", folder=True)["id"], name, folder=False)
+    item = found.find(found.find(folder, "02_working", folder=True)["id"], drive.drive_name(name), folder=False)
     assert item is not None, name
     return item
 
@@ -590,7 +591,7 @@ def test_the_final_version_people_worked_in_is_kept_whole_when_the_draft_goes_ba
     assert in_drive(fake, pursuit_id, kept.replace(".md", ".docx"))["content"] == theirs                   # with their formatting
     assert "Signed off by hand." in next(c["prompt"] for c in model.calls if c["label"] == "formatting document")
     names = [i["name"] for i in fake.children(in_drive(fake, pursuit_id, "draft_final.docx")["parents"][0])]
-    assert any(n.startswith("draft_final (Shaun Jones, 2026-12-10") for n in names)                       # and never written over
+    assert any(n.startswith("00_First_Draft_FINAL (Shaun Jones, 2026-12-10") for n in names)                       # and never written over
 
 
 def test_a_file_that_cannot_be_read_is_told_once_and_never_written_over(ledger_db: str, local: Path, fake: FakeDrive) -> None:
@@ -606,7 +607,7 @@ def test_a_file_that_cannot_be_read_is_told_once_and_never_written_over(ledger_d
     assert worker.look_for_edits(fake, datetime.now(timezone.utc) + timedelta(hours=1)) == 0
     lq.ask_changes(lq.latest_steps(pursuit_id)["draft"]["id"], "David Wood", "Shorter")
     assert worker.work_once(generate=Model()) is True
-    assert item["content"] == b"not a Word file" and item["name"].startswith("draft_v1 (Shaun Jones, 2026-12-10")
+    assert item["content"] == b"not a Word file" and item["name"].startswith("01_First_Draft_v1 (Shaun Jones, 2026-12-10")
 
 
 def test_changes_made_in_a_draft_the_worker_has_made_again_are_not_mixed_in(ledger_db: str, local: Path, fake: FakeDrive) -> None:

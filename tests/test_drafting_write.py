@@ -822,6 +822,8 @@ def test_final_checks_apply_the_owners_decided_changes_first(ledger_db: str, tmp
     assert (ctx.work_dir / "draft_v3.md").read_text(encoding="utf-8") == "# Edge AI white paper\n\nWe will deliver X. Edited line. Keep this.\n"
     assert (result.content["changes_applied"], result.content["changes_missed"]) == (2, 1)
     assert "2 changes applied in Draft v3; 1 no longer matched the draft" in result.summary
+    assert [f["name"] for f in result.files][:2] == ["Final version", "Draft v3"]    # the draft it made goes to Drive too (PRO-991)
+    assert result.files[1]["word"].endswith("/draft_v3.docx")
 
 
 def test_final_checks_need_a_draft(ledger_db: str, tmp_path: Path) -> None:

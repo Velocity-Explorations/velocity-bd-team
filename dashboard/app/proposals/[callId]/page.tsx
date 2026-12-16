@@ -17,7 +17,7 @@ import { liveStepOf, stepProgress } from "@/lib/progress";
 import { firstParam } from "@/lib/text";
 import { allowlist, currentViewer, team } from "@/lib/viewer";
 import { displayPerson } from "@/lib/people";
-import { latestReport, latestSteps, openStep, parseJson, permissions, STEPS } from "@/lib/workspace";
+import { draftOnDrive, latestReport, latestSteps, openStep, parseJson, permissions, STEPS } from "@/lib/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -83,7 +83,7 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
   return (
     <Shell section="proposals">
       <div className="ws-page">
-        <WorkspaceHeader call={call} pursuit={pursuit} label={name} tz={tz} />
+        <WorkspaceHeader call={call} pursuit={pursuit} draft={draftOnDrive(found.steps)} label={name} tz={tz} />
         {row && !slop && !report ? null : <Flash error={error} />}
         <WorkspacePanels call={call} pursuit={pursuit} checklist={found.checklist} events={found.events} step={open} can={can}
           people={(await team()).map((person) => ({ name: person.name, label: label(person.name) }))} label={name} tz={tz} />

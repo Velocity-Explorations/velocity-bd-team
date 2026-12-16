@@ -438,10 +438,11 @@ def version(data: bytes) -> str:
 
 def changed(found: drive.Drive, folder_id: str, draft: Path, file_id: str = "") -> dict[str, Any] | None:
     """A draft's Word file on Drive, when someone has saved it since the worker uploaded or read it; else None. It is the file
-    of its name, or the one the worker uploaded (`file_id`), whatever people call it now."""
+    of its name, there or on this PC (PRO-991), or the one the worker uploaded (`file_id`), whatever people call it now."""
     made = draft.with_suffix(".docx")
+    names = {made.name, drive.drive_name(made.name)}
     working = found.find(folder_id, drive.WORKING, folder=True)
-    same = [i for i in found.children(working["id"]) if (i["name"] == made.name or i["id"] == file_id) and drive.saver(i)] if working else []
+    same = [i for i in found.children(working["id"]) if (i["name"] in names or i["id"] == file_id) and drive.saver(i)] if working else []
     item = max(same, key=lambda i: str(i.get("modifiedTime") or ""), default=None)
     seen = {*_record(draft.parent).get(made.name, {}).values(), version(made.read_bytes()) if made.is_file() else ""}
     return None if item is None or item.get("md5Checksum") in seen else item

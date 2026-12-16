@@ -12,6 +12,8 @@ The Proposal Library holds every proposal, white paper, RFI response and pitch V
   - `01_submitted/`: exactly what went in.
   - `02_working/`: drafts and working files. The drafting pipeline writes here, and reads back what people change in the
     newest draft's Word file. A file someone has saved is never written over: theirs stays, named for them and the time.
+    The first draft's final version heads the folder as `00_First_Draft_FINAL.docx`, and its earlier versions follow it as
+    `01_First_Draft_v1.docx`, `01_First_Draft_v2.docx` and on.
   - `03_outcome/`: the award letter or rejection, the debrief, evaluator comments.
 
 Portal slugs: vulcan-sof, ssc-front-door, sam-gov, nstxl, diu, afwerx, iarpa, space-force, doe-sbir, bidnet-co, bidnet-fl, dsip, apfit, xtech, antx, tencap, sofwerx, sparx, nasa-sbir, dhs-sbir, piee, tacfi, other.

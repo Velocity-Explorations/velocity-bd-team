@@ -321,8 +321,12 @@ and table row that changed into the draft's Markdown; every other line stays to 
 The workspace lists each reading under Changes made in Word: who saved the file, when, and each change. Formatting,
 pictures and comments stay in the Word file, which becomes this PC's copy too and is the one filed in `01_submitted`. A dash
 someone typed comes out of the draft, and the workspace says to take it out of the Word file too.
+- On Drive the drafts carry names that sort the first draft's final version to the top of `02_working` (PRO-991):
+  `draft_final` is `00_First_Draft_FINAL.docx`, and `draft_v1` and the rest are `01_First_Draft_v1.docx` and on. This PC
+  keeps the short names. The workspace header links the newest draft's Word file, as "First draft, final version" once
+  Final checks has made it.
 - A file someone has saved is never written over. When a step makes a draft of the same name again, theirs stays beside it
-  as `draft_final (<name>, 2026-12-10 1405).docx`.
+  as `00_First_Draft_FINAL (<name>, 2026-12-10 1405).docx`.
 - Only the newest draft's own Word file is read, renamed or not: not a copy of it, such as one saved as a Google Doc, an
   earlier draft, or the other documents. Changes saved while a step runs are told in the history, and stay in their file.
 - The sentences people set go to every later step with the instruction to keep them, the line editor leaves them alone, and a
@@ -738,8 +742,12 @@ Once Drive is set up, the worker (docs/RUNBOOK.md, The worker) makes each pursui
 the date is the day the draft started. Each step's Word files go to its `02_working/`, a new version replacing
 the last under the same link unless someone has saved it since (Editing a draft in Word, above), and the step's card links
 to them. If Drive fails, the files stay on this PC
-and the card says so. While idle the worker refreshes the library's index for Builds on every quarter of an hour
-(`drive_items`), and moves a no-go pursuit's folder to `02 Submissions/_no-go/`.
+and the card says so. Drafts uploaded before PRO-991 kept their short names (`draft_final.docx`); with the venv active,
+`python run.py --name-drafts --dry-run` lists what would change in every pursuit's `02_working`, and
+`python run.py --name-drafts` renames each draft in place, so its link still opens it, and puts up any numbered draft
+Drive lacks. A draft someone has saved is left for them to rename by hand, since a rename by the worker could let a later
+upload write over it. Restart the worker first, so it uploads under the new names. While idle the worker refreshes the
+library's index for Builds on every quarter of an hour (`drive_items`), and moves a no-go pursuit's folder to `02 Submissions/_no-go/`.
 
 Once a proposal is marked submitted at its Submit gate, the idle worker files it:
 - **The folder** is renamed to the day it went in. The library's submission_id carries that date.

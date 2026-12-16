@@ -453,17 +453,24 @@ export function latestReport(steps: StepRow[]): { text: string; done: number; of
   return null;
 }
 
-/** The newest draft's Word file on Drive, the one people fill in (PRO-983): its name on the step's card and its link. Null while
- *  no step has put one there. */
-export function draftOnDrive(steps: StepRow[]): { name: string; link: string } | null {
+/** The newest draft's Word file on Drive, the one people fill in (PRO-983): its name on the step's card, its link, and what
+ *  the workspace header calls it: the first draft's final version once Final checks has made it, else the version it is
+ *  (PRO-991). Null while no step has put one there. */
+export function draftOnDrive(steps: StepRow[]): { name: string; link: string; label: string } | null {
   for (const row of [...steps].sort((a, b) => b.id - a.id)) {
     if (!row.content || !["draft", "compliance", "reviews", "final"].includes(row.step)) continue;
     const made = row.step === "final" ? "draft_final.md" : parseJson<{ draft?: unknown }>(row.content, {}).draft;
     const files = parseJson<SavedFile[]>(row.files, []);
     const file = typeof made === "string" && Array.isArray(files) ? files.find((f) => f?.link && f.word?.endsWith(`/${made.replace(/\.md$/, ".docx")}`)) : undefined;
-    if (file?.link) return { name: file.name, link: file.link };
+    if (file?.link && typeof made === "string") return { name: file.name, link: file.link, label: firstDraftLabel(made) };
   }
   return null;
+}
+
+/** A draft as the header names it: "First draft, final version", or "First draft v2 (newest)" before there is one. */
+function firstDraftLabel(made: string): string {
+  const version = /^draft_(v\d+(?:\.\d+)*)\.md$/.exec(made)?.[1];
+  return version ? `First draft ${version} (newest)` : "First draft, final version";
 }
 
 /** What is still open in a draft's text: the findings the text could fix, the claims no fact supports, and how many

@@ -262,16 +262,59 @@ def saved_at(item: dict[str, Any]) -> datetime:
     return datetime.fromisoformat(str(item["modifiedTime"]).replace("Z", "+00:00")).astimezone()
 
 
+FIRST_DRAFT = re.compile(r"draft_(v\d+(?:\.\d+)*|final)(\.\w+)")   # a version of the first draft, as this PC names it
+
+
+def drive_name(name: str) -> str:
+    """A file's name in 02_working (PRO-991): the first draft's final version first, as 00_First_Draft_FINAL.docx, and each
+    earlier version under it, as 01_First_Draft_v1.docx and so on; every other file under its name on this PC."""
+    found = FIRST_DRAFT.fullmatch(name)
+    if not found:
+        return name
+    version, suffix = found.groups()
+    return f"00_First_Draft_FINAL{suffix}" if version == "final" else f"01_First_Draft_{version}{suffix}"
+
+
 def upload(found: Drive, folder_id: str, path: Path) -> dict[str, str]:
-    """A file into the pursuit's 02_working/, in place of the version the worker last put there. One someone has saved since
-    is never written over (PRO-983): it stays beside the new one, under the name in `aside`, which says whose it is."""
+    """A file into the pursuit's 02_working/ under its name there, in place of the version the worker last put there; one the
+    worker put up under its old name is renamed first, so its link stays (PRO-991). One someone has saved since is never
+    written over (PRO-983): it stays beside the new one, under the name in `aside`, which says whose it is."""
     working = _folder(found, folder_id, WORKING)
-    there, aside = found.find(working["id"], path.name, folder=False), {}
+    name, aside = drive_name(path.name), {}
+    there = found.find(working["id"], name, folder=False) or (found.find(working["id"], path.name, folder=False) if name != path.name else None)
     if there and saver(there):
-        aside = {"aside": f"{path.stem} ({saver(there)}, {saved_at(there):%Y-%m-%d %H%M}){path.suffix}"}
+        aside = {"aside": f"{Path(name).stem} ({saver(there)}, {saved_at(there):%Y-%m-%d %H%M}){Path(name).suffix}"}
         found.rename(there["id"], aside["aside"])
-    saved = found.upload(working["id"], path, path.name, MIME_TYPES.get(path.suffix.lower(), "application/octet-stream"))
+    elif there and there["name"] != name:   # the worker's own, under its old name: the same file, so its link stays
+        found.rename(there["id"], name)
+    saved = found.upload(working["id"], path, name, MIME_TYPES.get(path.suffix.lower(), "application/octet-stream"))
     return {"id": saved["id"], "link": saved.get("webViewLink") or f"https://drive.google.com/file/d/{saved['id']}/view", **aside}
+
+
+def name_drafts(found: Drive, folder_id: str, work_dir: Path, dry_run: bool = False) -> list[str]:
+    """A pursuit's drafts in its 02_working under their names there (PRO-991), what was done a line each: one the worker put
+    up under its old name is renamed in place, so its link stays; one Drive lacks is put up from this PC, such as a draft
+    Final checks numbered before it listed them. One someone has saved is left for them to rename: renamed by the worker,
+    Drive could count the worker as its last saver, and the next upload would write over theirs (PRO-983). A dry run says
+    the same and changes nothing."""
+    working = found.find(folder_id, WORKING, folder=True)
+    done: list[str] = []
+    for path in sorted(work_dir.glob("draft_*.docx")) if working else []:
+        name = drive_name(path.name)
+        if name == path.name or found.find(working["id"], name, folder=False):
+            continue
+        old = found.find(working["id"], path.name, folder=False)
+        if old and saver(old):
+            done.append(f"left {path.name} as it is, since {saver(old)} saved it: rename it {name} by hand")
+            continue
+        done.append(f"renamed {path.name} to {name}" if old else f"put up {name} from this PC")
+        if dry_run:
+            continue
+        if old:
+            found.rename(old["id"], name)
+        else:
+            found.upload(working["id"], path, name, MIME_TYPES[".docx"])
+    return done
 
 
 def move_to_no_go(found: Drive, library: str, folder_id: str) -> None:

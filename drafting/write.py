@@ -1367,25 +1367,26 @@ def _decided(ctx: StepContext, base: Path, look: Mapping[str, Any] | None) -> tu
     return current, applied, missed
 
 
-def _apply_changes(ctx: StepContext) -> tuple[Path, int, int]:
+def _apply_changes(ctx: StepContext) -> tuple[Path, int, int, dict[str, str] | None]:
     """Draft v3: the changes decided at the last look, in the draft it read, which is Draft v2 or the last round's
     (PRO-973). Once made it stands, so a redo of Final checks never applies the changes twice. Sent back to Final checks,
-    the final version it kept stands instead, since it has them (PRO-976)."""
+    the final version it kept stands instead, since it has them (PRO-976). With the draft's file entry when this step made
+    it, so it goes to Drive with the final version (PRO-991)."""
     latest = lq.latest_steps(ctx.pursuit["id"])
     look = latest.get("reviews")
     own = ctx.kept if ctx.sent_back else _own(ctx, "draft", "draft_v3.md")
     if own is None and look is None and (ctx.work_dir / "draft_v3.md").is_file():
         own = ctx.work_dir / "draft_v3.md"
     if own is not None:
-        return own, 0, 0
+        return own, 0, 0, None
     read = ctx.work_dir / str(lq.step_content(look or {}).get("draft") or "draft_v2.md")
     base = read if read.is_file() else next(iter(numbered_drafts(ctx.work_dir)), None)
     if base is None:
         raise llm.PhaseError("Final checks: there is no draft yet; run the First draft step first")
     current, applied, missed = _decided(ctx, base, look)
     name = next_draft(ctx.pursuit["id"], base)
-    ctx.save(name, current, draft_title(Path(name)))
-    return ctx.work_dir / name, applied, missed
+    made = ctx.save(name, current, draft_title(Path(name)))
+    return ctx.work_dir / name, applied, missed, made
 
 
 def _check(name: str, ok: bool | None, detail: str, result: str | None = None) -> dict[str, Any]:
@@ -1535,7 +1536,7 @@ def final(ctx: StepContext) -> StepResult:
     the final version; then the White glove's review of what the evaluator will receive, which moves the review stage
     forward to White glove (PRO-909); then the nine checks in words, the open placeholders, and the checklist
     updated."""
-    numbered, applied, missed = _apply_changes(ctx)
+    numbered, applied, missed, made = _apply_changes(ctx)
     title, budget = draft_title(numbered), page_budget(ctx)
     current, tightened = _tighten(ctx, budget, numbered.read_text(encoding="utf-8"), title)
     d, hooks = draft_inputs(ctx.record), _Quiet()
@@ -1560,7 +1561,8 @@ def final(ctx: StepContext) -> StepResult:
     slop = _scan(ctx, "draft_final.md")
     verdict = slop["verdict"]
     document = final_path.read_text(encoding="utf-8")
-    files = [ctx.entry("draft_final.md", "Final version"), ctx.entry("checklist.md", "Submission readiness checklist")]
+    files = [ctx.entry("draft_final.md", "Final version"), *([made] if made else []),
+             ctx.entry("checklist.md", "Submission readiness checklist")]
     if (ctx.work_dir / "slop_report.md").exists():
         files.append(ctx.entry("slop_report.md", "AI slop check report"))
     if report:
