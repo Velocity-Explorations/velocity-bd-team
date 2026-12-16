@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
+from drafting import llm
 from ledger import queries as lq
 from review import reviewer
 
@@ -203,3 +206,31 @@ def test_review_calls_writes_ledger_and_splits(ledger_db: str) -> None:
     row = lq.get_call("vulcan-1")
     assert row and row["ai_verdict"] == "no" and row["ai_reasoning"] == "hardware" and row["reviewed_at"]
     assert lq.latest_run_id() == run and lq.latest_run_id(portal="nope") is None
+
+
+def test_the_scans_claude_judge_runs_on_claude_code_when_CLAUDE_ROUTE_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PRO-993: the scans' Claude judge goes the way the Writer goes."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    assert isinstance(reviewer.claude_model(), reviewer.AnthropicModel)
+    monkeypatch.setenv("CLAUDE_ROUTE", "claude-code")
+    model = reviewer.claude_model()
+    assert isinstance(model, reviewer.ClaudeCodeModel) and model.model == reviewer.MODEL_ID
+    asked: list[dict[str, Any]] = []
+
+    def generate(prompt: str, **kwargs: Any) -> str:
+        asked.append({"prompt": prompt, **kwargs})
+        return "PASS: fits"
+
+    monkeypatch.setattr(llm, "generate", generate)
+    assert model.complete("Rate this call", timeout=90) == "PASS: fits"
+    assert asked == [{"prompt": "Rate this call", "model": reviewer.MODEL_ID, "max_tokens": reviewer.REVIEW_TOKENS,
+                      "timeout": 90, "phase_label": "reviewing a call", "effort": "low", "via": llm.CLAUDE_CODE}]
+
+
+def test_a_call_the_claude_plan_stopped_is_never_tried_again() -> None:
+    """A limit reached or a call on extra usage: another try would only fail again, or spend."""
+    stop = llm.PlanStop("reviewing a call: the Claude plan's five-hour limit is reached; it resets 23 Dec 09:00 UTC")
+    model = FakeModel([stop, "PASS: fits"])
+    with pytest.raises(llm.PlanStop):
+        reviewer.complete_text("p", model, sleep=lambda s: None)
+    assert len(model.prompts) == 1

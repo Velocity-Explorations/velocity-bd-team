@@ -40,7 +40,9 @@ UNKNOWN = Price(10.0, 50.0, 20.0, 1.0)   # the dearest of each kind, for a model
 
 
 def cost_of(usage: Usage) -> float:
-    """One call's cost in dollars."""
+    """One call's cost in dollars: none for a call on David's Claude plan, which bills no API account (PRO-993)."""
+    if not usage.billed:
+        return 0.0
     prompt = usage.input_tokens + usage.cache_read_tokens + usage.cache_write_tokens
     price = PRICES.get(usage.model, UNKNOWN)
     long = LONG_PRICES.get(usage.model)

@@ -78,15 +78,20 @@ def fake_slop_scanner(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def writer_on_its_default(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests draft with the default model whatever WRITER_MODEL the real .env names, and the Writer never
-    reaches xAI: a test of the Grok path puts a fake stream in its place."""
+    reaches xAI or Claude Code: a test of the Grok path or of the Claude Code route puts a fake in its place."""
     from drafting import llm
 
     monkeypatch.setenv("WRITER_MODEL", "")
+    monkeypatch.setenv("CLAUDE_ROUTE", "")   # the API route, whatever the real .env names (PRO-993)
 
     def refuse(*args: object, **kwargs: object) -> None:
         raise AssertionError("tests never reach xAI")
 
+    def refuse_claude_code(*args: object, **kwargs: object) -> None:
+        raise AssertionError("tests never reach Claude Code")
+
     monkeypatch.setattr(llm, "_open", refuse)
+    monkeypatch.setattr(llm, "_popen", refuse_claude_code)
 
 
 @pytest.fixture(autouse=True)
