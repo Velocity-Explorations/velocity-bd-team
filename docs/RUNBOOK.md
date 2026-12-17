@@ -249,11 +249,12 @@ is used ("on the Claude plan (seven-day limit 11% used)"). Unset, or `api`, call
 - **Each call** runs `claude.exe` (`CLAUDE_CODE_BIN`, else `claude` on the PATH) in an empty folder in the temp
   directory, with no tools, settings, MCP servers, skills, CLAUDE.md or saved session, the step's own system text in
   place of Claude Code's, and the prompt and any PDF on stdin. `ANTHROPIC_API_KEY` is left out of its environment, since
-  with a key there `claude -p` bills the key's account. The API's server-side fallbacks do not apply; a call at xhigh or
-  max still gets the whole 128,000-token output limit. Its task budget does: each call passes `--task-budget` (a hidden
-  Claude Code flag) the same budget the API route sends. Without it, on 16 Dec 2026, Final checks' checklist at max effort
-  thought through all 128,000 tokens without answering, Claude Code asked again, and the call took 30 minutes and 222,000
-  tokens where the API took 3 minutes and 22,000.
+  with a key there `claude -p` bills the key's account. The API's server-side fallbacks and task budgets do not apply;
+  a call at xhigh or max still gets the whole 128,000-token output limit. Anthropic does not support task budgets on
+  Claude Code. On 16 Dec 2026 a call with one (Claude Code's hidden `--task-budget`) declined to write Final checks'
+  formatted document, so none is passed. Without one a call at max effort can think through all 128,000 tokens without
+  answering; Claude Code then drops that thinking and asks again, so the call takes about twice as long (Final checks'
+  checklist: 30 minutes and 222,000 tokens on the plan, where the API took 3 minutes and 22,000 on 10 Dec).
 - **A limit reached** fails the step with the limit and when it resets, and is not tried again: Retry once it resets.
 - **Extra usage:** a call that ran on the plan's extra usage, which is paid, stops the step after it, and the card says
   so. Keep extra usage off for the plan; on 16 Dec 2026 it was off at the organization level.
