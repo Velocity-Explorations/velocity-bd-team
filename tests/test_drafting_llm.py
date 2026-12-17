@@ -557,14 +557,12 @@ def test_a_pdf_goes_to_claude_code_before_the_prompt(claude_code: Any) -> None:
         {"type": "text", "text": "What is the code?"}]
 
 
-def test_a_claude_code_call_carries_the_task_budget_the_api_gives(claude_code: Any) -> None:
-    """PRO-993: without one, Final checks' checklist at max effort thought through all 128,000 tokens and wrote nothing,
-    Claude Code dropped that and asked again, and the call took 30 minutes and 222,000 tokens where the API took 3 and 22,000."""
-    fake = claude_code(plan_events("checked"), plan_events("drafted"))
-    assert llm.generate("p") == "checked"
-    assert _flag(fake.started[0], "--task-budget") == str(llm.MAX_OUTPUT_TOKENS)
-    assert llm.generate("p", model="claude-sonnet-5", max_tokens=4000, effort="high") == "drafted"
-    assert "--task-budget" not in fake.started[1].args   # a model the API gives no task budget gets none here either
+def test_a_claude_code_call_carries_no_task_budget(claude_code: Any) -> None:
+    """PRO-993: Anthropic does not support task budgets on Claude Code. On 16 Dec 2026, with one, Final checks' formatting
+    pass declined to write the document ("it would be cut off partway through") and the reply became the final version."""
+    fake = claude_code(plan_events("formatted"))
+    assert llm.generate("p") == "formatted"
+    assert "--task-budget" not in fake.started[0].args
 
 
 def test_a_call_that_ran_on_extra_usage_stops_the_step_and_is_not_tried_again(claude_code: Any) -> None:
