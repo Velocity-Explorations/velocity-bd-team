@@ -51,6 +51,22 @@ def test_the_final_version_becomes_the_next_numbered_draft(ledger_db: str, tmp_p
     assert write.keep_final(ctx)["name"].startswith("Draft v4") and ctx.kept.name == "draft_v4.md"   # cut off, and run again
 
 
+def test_a_retry_keeps_the_draft_the_cut_off_attempt_kept(ledger_db: str, tmp_path: Path) -> None:
+    """16 Dec 2026 (PRO-1014): an attempt that kept the final version was cut off after its formatting pass wrote a new one,
+    and the retry kept that unfinished one over the draft before it."""
+    ctx = sent_back(tmp_path, Model(), "final", {"draft_v3.md": V2, "draft_final.md": V2.replace("Claim 3.", "Filled in by hand.")},
+                    {"draft": "draft_v3.md"})
+    write.keep_final(ctx)
+    word_file = ctx.work_dir / "draft_v4.docx"
+    word_file.write_bytes(b"the Word file as the first attempt left it")
+    (ctx.work_dir / "draft_final.md").write_text("I can't return the full reformatted document.", encoding="utf-8")
+    ctx.kept = None
+    entry = write.keep_final(ctx)
+    assert entry["name"].startswith("Draft v4") and ctx.kept.name == "draft_v4.md"
+    assert "Filled in by hand." in text_of(ctx, "draft_v4.md") and word_file.read_bytes() == b"the Word file as the first attempt left it"
+    assert not (ctx.work_dir / "draft_final.md").exists()
+
+
 def test_reviews_sent_back_work_from_the_final_version_and_what_was_found_in_it(ledger_db: str, tmp_path: Path) -> None:
     model = Answers(**{FIXING: fixed(FIXED)})
     final = V2.replace("Claim 1.", "Claim 1, as decided.")

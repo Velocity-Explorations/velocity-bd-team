@@ -313,7 +313,9 @@ round of fixes at Reviews, with `fixes_v2.1.md` saying what became of each findi
 (the reviewers' changes the owner accepted, put in at the start of Final checks) and `draft_final.md`
 (Final checks). When the owner sends a draft back (PRO-976), the worker keeps its final version, as it stands in
 the folder, as the next number (`draft_v4.md`), and each step after that makes the number after it, so no earlier
-draft is overwritten. `color_team_review.md`, with its Word file, is the Color Team Review (PRO-975): one report of what every color team checked, found and changed, replaced after
+draft is overwritten. A retry after an attempt that was cut off finds the draft that attempt kept and goes on from it,
+Word file and all; a final version the cut-off attempt left beside it is unfinished and is removed (PRO-1014: on 16 Dec
+2026 a retry kept one over the draft before it). `color_team_review.md`, with its Word file, is the Color Team Review (PRO-975): one report of what every color team checked, found and changed, replaced after
 each of their reviews. Each new draft gets the AI slop check: the worker first replaces dashes and removes
 tracking parameters from links, then runs the scanner from `AI_SLOP_SCAN`, or from the skill's default
 place in your profile, and keeps the result in the ledger (`slop_scans`); without the scanner the step
@@ -527,7 +529,10 @@ On 2 Nov a final version ran 5,320 words, 1,110 of them inside 92 placeholders; 
   pass follows when the first falls short. The cut keeps every section, fact, figure, name, table row and placeholder.
   A cut that loses a placeholder or a heading, or cuts nothing, is thrown away and the text before it stands;
   the card says which. Sections outside the limit are set aside while it cuts. A section the formatting pass then
-  leaves out goes back as it was. A part that runs more than a twentieth over its own pages is cut the same way, even
+  leaves out goes back as it was, and so does the title page (PRO-1014). A formatting reply with under half the draft's
+  words, or one that with those put back still drops a placeholder or a heading, loses text or breaks the budget, is not
+  used: the final version is the draft as it went in, and the Formatting check fails with the reason (on 16 Dec 2026 the
+  reply was a note saying the document would not fit, and it became the final version). A part that runs more than a twentieth over its own pages is cut the same way, even
   when the volume fits (PRO-992): the prompt names the part and aims a twentieth under its pages, and asks to leave
   the other parts as they are when the volume fits. The card names the part and its words before and after.
 - **Page fit:** one of the eight final checks. It passes up to a twentieth over the budget, since 350 words a
