@@ -134,23 +134,32 @@ def _draft(ctx: StepContext, label: str) -> tuple[Path, str]:
 def keep_final(ctx: StepContext) -> dict[str, str] | None:
     """A draft sent back past its final version (PRO-976): that version, with whatever people filled in it since, becomes the
     next numbered draft, which the steps go on from, and the folder has no final version until Final checks makes one. Its
-    file entry, or None when there was none. An attempt cut off after this finds the draft it kept."""
+    file entry, or None when there was none. An attempt cut off after this finds the draft it kept, with its Word file as
+    that attempt left it; a final version beside it is the cut-off attempt's own, unfinished, and goes (PRO-1014: on 16 Dec
+    2026 a retry kept one over the draft before it)."""
     final = ctx.work_dir / "draft_final.md"
     name = next_draft(ctx.pursuit["id"])
     label = f"{draft_title(Path(name))}, the final version before it went back"
-    if final.exists():
+    kept = ctx.work_dir / name
+    if kept.exists():
+        for path in (final, final.with_suffix(".docx")):
+            path.unlink(missing_ok=True)
+        made = kept.with_suffix(".docx")
+        left = made.read_bytes() if made.is_file() else b""
+        entry = ctx.entry(name, label)
+        if left:
+            made.write_bytes(left)
+    elif final.exists():
         made = final.with_suffix(".docx")
         theirs = made.read_bytes() if word_edits.theirs(made) else b""
         entry = ctx.save(name, final.read_text(encoding="utf-8"), label)
         if theirs:   # the Word file people worked in is kept as they left it, formatting and all (PRO-983)
-            (ctx.work_dir / name).with_suffix(".docx").write_bytes(theirs)
+            kept.with_suffix(".docx").write_bytes(theirs)
         for path in (final, final.with_suffix(".docx")):
             path.unlink(missing_ok=True)
-    elif (ctx.work_dir / name).exists():
-        entry = ctx.entry(name, label)
     else:
         return None
-    ctx.kept = ctx.work_dir / name
+    ctx.kept = kept
     return entry
 
 
@@ -481,12 +490,29 @@ def _lost(before_text: str, cut: str) -> str:
 
 
 def _unfit(before_text: str, fixed: str, budget: Budget | None) -> str:
-    """Why the re-check's corrected final version cannot stand: a placeholder or a heading it dropped, text it lost (a
-    reply cut short, or a rewrite), or a page budget it would break; empty when it can."""
+    """Why a rewrite of the final version, the re-check's corrected one or the formatting pass's (PRO-1014), cannot stand:
+    a placeholder or a heading it dropped, text it lost (a reply cut short, or a rewrite), or a page budget it would break;
+    empty when it can."""
     words, now = text_words(before_text), text_words(fixed)
     return (_dropped(before_text, fixed) or ("it lost text" if now < words * 0.9 else "")
             or ("it would run over the page budget" if budget
                 and budget.count(fixed) > budget.words * 1.05 >= budget.count(before_text) else ""))
+
+
+FORMAT_SHARE = 0.5   # a formatting reply with under half the draft's words is not the document (PRO-1014)
+
+
+def _formatted(current: str, reply: str, budget: Budget | None) -> tuple[str, list[str], str]:
+    """The final version the formatting pass makes: its reply with each section and the title page it left out put back
+    (PRO-972), and their titles. When the reply is far shorter than the draft, or with them put back still drops a
+    placeholder or a heading, loses text or breaks the page budget, it is the draft as it went in, with why (PRO-1014:
+    on 16 Dec 2026 the reply was a note saying the document would not fit, and it became the final version)."""
+    words, given = text_words(current), text_words(reply)
+    if given < words * FORMAT_SHARE:
+        return current, [], f"it returned {given:,} of the draft's {words:,} words"
+    whole, back = _put_back(current, reply)
+    unfit = _unfit(current, whole, budget)
+    return (current, [], unfit) if unfit else (whole, back, "")
 
 
 def _set_aside(budget: Budget, text: str) -> tuple[str, dict[str, str]]:
@@ -511,10 +537,25 @@ def _asked_out(title: str, note: str) -> bool:
     return bool(title) and bool(re.search(rf"\b(drop|remove|delete|cut|take out|leave out)\b[^.\n]{{0,80}}{re.escape(title)}", note, re.I))
 
 
+TITLE_PAGE = "the title page"
+
+
+def _title_page(text: str) -> tuple[str, str]:
+    """A draft's title page: what stands before its first main section when that holds one heading, the title, with the
+    title's words; empty for a draft with no main sections or no heading above them."""
+    blocks = _blocks(text)
+    if len(blocks) < 2 or blocks[0][0]:
+        return "", ""
+    found = list(HEADING.finditer(blocks[0][1]))
+    return (blocks[0][1].strip(), found[0].group(2)) if len(found) == 1 else ("", "")
+
+
 def _put_back(before: str, after: str, note: str = "") -> tuple[str, list[str]]:
     """A rewrite of a draft with each main section it left out put back as it was, after the section it followed, and
-    those sections' titles (PRO-972). A section under a new name is not a dropped one, and a section the owner's note
-    asks to take out stays out."""
+    those sections' titles (PRO-972); and the title page, with the company's details under the title, put back at the top
+    when the rewrite has no heading like the title (PRO-1014: on 16 Dec 2026 a note in place of the draft got the
+    sections back and lost it). A section under a new name is not a dropped one, and a section the owner's note asks to
+    take out stays out."""
     sections, there = _blocks(before), [m.group(2) for m in HEADING.finditer(after)]
     free = [title for title in there if _key(title) not in {_key(t) for t, _ in sections}]
     at: dict[str, str] = {}                                     # each section's title, as the rewrite has it
@@ -537,6 +578,10 @@ def _put_back(before: str, after: str, note: str = "") -> tuple[str, list[str]]:
         after = "\n\n".join([*parts[:place], block.strip(), *parts[place:]])
         at[title] = title
         back.append(title)
+    page, title = _title_page(before)
+    if page and not _asked_out(title, note) and not any(SequenceMatcher(None, _key(t), _key(title)).ratio() >= 0.6 for t in there):
+        after = f"{page}\n\n{after.lstrip()}"
+        back.insert(0, TITLE_PAGE)
     return after, back
 
 
@@ -1572,8 +1617,9 @@ def final(ctx: StepContext) -> StepResult:
     state.stats = {}
     pipeline.phase_75_polish(d, state, ctx.work_dir, hooks)
     final_path = ctx.work_dir / "draft_final.md"
-    whole, back = _put_back(current, final_path.read_text(encoding="utf-8"))
-    if back:
+    reply = final_path.read_text(encoding="utf-8")
+    whole, back, unused = _formatted(current, reply, budget)
+    if whole != reply:
         final_path.write_text(whole, encoding="utf-8")
     dashes = _undash(final_path)
     state.draft = final_path.read_text(encoding="utf-8")
@@ -1604,7 +1650,9 @@ def final(ctx: StepContext) -> StepResult:
     dashes_left = count_dashes(document)
     found = [f"{n} {kind if kind != 'other' else 'other bracketed notes'}" for kind, n in counts.items() if n]
     checks = [
-        _check("Formatting check", True, "the formatting pass ran on the final version", "done"),
+        _check("Formatting check", False, f"the formatting pass's reply was not used, since {unused}; the final version is the "
+               "draft as it went in", "not used") if unused
+        else _check("Formatting check", True, "the formatting pass ran on the final version", "done"),
         page_fit(budget, document),
         recheck,
         _check("Placeholder sweep", not left, f"{', '.join(found)}, for {ctx.pursuit['owner']}" if left else "none left",
@@ -1618,7 +1666,7 @@ def final(ctx: StepContext) -> StepResult:
         checklist_check(lq.checklist(ctx.pursuit["id"])),
         _check("Final version saved", True, "draft_final.md and its Word file; the numbered drafts are kept", "saved"),
     ]
-    lines = [f"AI slop check: {slop['said']}", placeholder_line(counts)]
+    lines = [f"AI slop check: {slop['said']}", placeholder_line(counts), *([f"Formatting pass not used: {unused}"] if unused else [])]
     if applied or missed:
         lines.insert(0, f"{applied} {'change' if applied == 1 else 'changes'} applied in {title}"
                         + (f"; {missed} no longer matched the draft" if missed else ""))

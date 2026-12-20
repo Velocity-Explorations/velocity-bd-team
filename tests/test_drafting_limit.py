@@ -142,6 +142,40 @@ def test_a_section_the_formatting_pass_drops_goes_back(ledger_db: str, tmp_path:
     assert "Put back as it was, since the formatting pass left it out: Vol 5 Resumes (two pages each)" in result.summary
 
 
+def test_a_rewrite_without_the_title_page_gets_it_back() -> None:
+    """16 Dec 2026 (PRO-1014): the sections a rewrite left out went back, and the title page above them did not."""
+    text, found = write._put_back(DRAFT, "\n\n".join(INSIDE[1:] + OUTSIDE))
+    assert found == ["the title page"] and text.startswith(f"{INSIDE[0]}\n\n## Part 1 Feasibility")
+    renamed = "\n\n".join(["# White paper (final)\n\nThe title page.", *INSIDE[1:], *OUTSIDE])
+    assert write._put_back(DRAFT, renamed) == (renamed, [])                         # renamed, not dropped
+    one = "# White paper\n\n## Part 1 Feasibility\n\nproof"                         # no main sections, so no title page
+    assert write._put_back(one, "## Part 1 Feasibility\n\nproof, formatted") == ("## Part 1 Feasibility\n\nproof, formatted", [])
+
+
+DECLINED = ("I can't return the full reformatted document in this reply because it would be cut off partway through.\n\n"
+            "## Changes needed\n\n- Put the labels in bold.\n\nLet me know if you'd like it one section at a time.")
+RATES = DRAFT.replace("cost cost", "cost [NEEDS INPUT: the hourly rates] cost", 1)
+
+
+@pytest.mark.parametrize(("draft", "reply", "reason"), [
+    (DRAFT, DECLINED, f"it returned {steps.text_words(DECLINED)} of the draft's {steps.text_words(DRAFT):,} words"),
+    (RATES, DRAFT, "it dropped 1 NEEDS INPUT placeholder"),
+], ids=["a note, not the document", "a placeholder dropped"])
+def test_a_formatting_reply_that_would_lose_the_draft_is_not_used(ledger_db: str, tmp_path: Path, draft: str, reply: str,
+                                                                    reason: str) -> None:
+    """16 Dec 2026 (PRO-1014): the formatting pass declined to format the draft, and its note, with the sections put back
+    after it, became the final version, without the title page."""
+    ctx = ready(ledger_db, tmp_path, Answers(formatting_document=reply), "final", {"draft_v3.md": draft})
+    result = write.final(ctx)
+    final = (ctx.work_dir / "draft_final.md").read_text(encoding="utf-8")
+    assert final.startswith("# White paper") and "can't return" not in final and final.split().count("resume") == 400
+    assert ("[NEEDS INPUT: the hourly rates]" in final) is (draft == RATES)
+    check = next(c for c in result.content["checks"] if c["check"] == "Formatting check")
+    assert (check["ok"], check["result"]) == (False, "not used")
+    assert check["detail"] == f"the formatting pass's reply was not used, since {reason}; the final version is the draft as it went in"
+    assert f"- Formatting pass not used: {reason}" in result.summary.splitlines()
+
+
 def test_reviewers_changes_outside_the_limit_do_not_count_against_it(ledger_db: str, tmp_path: Path) -> None:
     draft = DRAFT.replace("teaser teaser", "Claim 1. teaser", 1)                  # the stand-in's change lands in the abstract
     model = Model()
